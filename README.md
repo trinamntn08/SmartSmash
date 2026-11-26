@@ -1,22 +1,26 @@
 # SmartSmash
 
-SmartSmash is a new app project. The repository contains the development setup and planning docs. The app brief will establish the first user journey and target platform.
+SmartSmash helps badminton players record practice with one phone and replay their fastest measured smash. The first milestone uses the standard Pixel 6 to validate frame timing and manual measurement in a local desktop reviewer.
 
 ## Start here
 
 - [Project goals](GOALS.md) captures the app brief and initial success criteria.
 - [Current status](docs/status.md) records the verified baseline and next milestone.
-- [Development plan](PLANS.md) describes how to plan and verify the first release slice.
+- [First measurement plan](docs/plans/first-measurement.md) covers the Pixel pilot, implementation order, and validation.
+- [Development plan](PLANS.md) describes how to plan and verify later work.
 - [Codex setup](docs/codex-setup.md) documents repository instructions, custom agents, and skills.
 - [Prompt examples](PROMPTS.md) provides starting points for planning, implementation, and review.
 
 ## Development
 
-Open the Git root in your editor or Codex. Check the working branch and local edits before starting. For development work, create a focused topic branch from the intended baseline.
+Open the Git root in your editor or Codex. Check the working branch and local edits before starting. The first measurement work is on the local `feat/first-measurement` branch.
 
 ```powershell
 git status --short --branch
-git switch -c feat/first-app-slice
+git switch feat/first-measurement
+git log -1 --oneline
 ```
 
-See the latest checkpoint with `git log -1 --oneline`. Before committing, run `git diff --cached --check` and review the staged diff. The first app slice should add the runtime prerequisites and working install, run, and test commands here.
+Start the [Pixel 6 timing trial](docs/plans/first-measurement.md#1-qualify-the-pixel-6-camera-to-file-route) with FFmpeg and FFprobe. Keep original videos in a private folder outside the repository. The first coding change can proceed with the [measurement fixtures](docs/plans/first-measurement.md#3-implement-the-measurement-contract-and-fixtures) while the Pixel clips are collected.
+
+Use Node.js 24 LTS and npm for the first TypeScript slice. Google Chrome is the first browser test target. See [current status](docs/status.md) for the versions checked on the development machine. Add the working install, run, and test commands here with the app scaffold. Commit each completed coding change locally after its checks.

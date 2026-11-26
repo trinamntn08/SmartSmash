@@ -15,5 +15,5 @@
 
 ## Git and delegation
 
-- Use focused topic branches and commits. Review `git diff --cached` and `git diff --cached --check` before committing. Confirm the intended remote and publishing scope before pushing.
+- Use focused topic branches. After each completed coding change, run the applicable checks, review `git diff --cached` and `git diff --cached --check`, and create a local commit. The owner has authorized these commits without separate confirmation. Confirm the intended remote and publishing scope before pushing.
 - When delegation is authorized, use [the project roles](docs/codex-setup.md#custom-agents) for independent work. Assign specific paths, the baseline, acceptance criteria, and checks. The primary agent owns shared contracts, dependency manifests, integration, and final validation.
