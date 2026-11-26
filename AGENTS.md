@@ -9,6 +9,7 @@
 ## Implementation and verification
 
 - Define the observable user outcome. Use the app's normal entry point and preserve behavior outside the requested change.
+- For every change that touches the UI, the primary agent must assign the UI work to the [`ui-builder` subagent](.codex/agents/ui-builder.toml). This applies to design, layout, styling, user-facing copy, interactions, accessibility, and interface bug fixes, including the UI portion of larger changes. If the client cannot launch the role, the primary agent follows its instructions directly.
 - Keep UI, app rules, and persistence separate where their responsibilities differ. Reuse existing contracts and conventions. Record decisions that constrain later work in `docs/decisions/`.
 - Keep secrets, private data, and generated output out of Git. Document needed configuration using example values.
 - Run the smallest meaningful checks for the affected behavior. Add the actual install, run, and test commands to the [README](README.md) when the app scaffold introduces them. Record verified milestone changes and handoff blockers in [current status](docs/status.md).

@@ -8,11 +8,11 @@ If your client reports that project configuration is disabled, review the checke
 
 | Role | Work to assign |
 | --- | --- |
-| [`ui-builder`](../.codex/agents/ui-builder.toml) | Interface implementation, accessibility, and interaction states. |
+| [`ui-builder`](../.codex/agents/ui-builder.toml) | Required for all UI work, including design, implementation, accessibility, and verification. |
 | [`domain-builder`](../.codex/agents/domain-builder.toml) | App rules and the assigned persistence or integration boundary. |
 | [`change-reviewer`](../.codex/agents/change-reviewer.toml) | Independent review of an assigned diff. The role stays read-only by instruction and inherits the parent session's permissions. |
 
-When delegation is authorized, provide the role, baseline, owned paths, acceptance criteria, and expected checks. For a client without named role selection, the primary agent can use the role instructions directly.
+For any change that touches the UI, assign the UI portion to `ui-builder` under the [repository instructions](../AGENTS.md#implementation-and-verification). When assigning work, provide the role, baseline, owned paths, acceptance criteria, and expected checks. If the client cannot launch `ui-builder`, the primary agent follows its instructions directly.
 
 ## Project skills
 
