@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "width": 640,
+  "height": 360,
+  "framesPerSecond": 125,
+  "frameCount": 100,
+  "target": {
+    "frame": 1,
+    "corners": [[64, 320], [592, 320], [592, 72], [64, 72]],
+    "widthM": 5.28,
+    "heightM": 2.48,
+    "checkPoints": [[140, 240], [340, 240]],
+    "checkLengthM": 2,
+    "landmarks": [[34, 42], [607, 305]]
+  },
+  "cork": { "startX": 112, "y": 180, "pixelsPerMetre": 100 },
+  "shots": [
+    { "before": 17, "speedMps": 70, "expectedKmh": 252 },
+    { "before": 39, "speedMps": 50, "expectedKmh": 180 },
+    { "before": 61, "speedMps": 71, "expectedKmh": 255.6 },
+    { "before": 83, "speedMps": 78, "expectedKmh": 280.8 }
+  ]
+}

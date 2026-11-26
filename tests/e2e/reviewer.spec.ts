@@ -1,0 +1,275 @@
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import type { BrowserFixtureManifest } from '../../src/media/contracts';
+import fixture from '../fixtures/browser-v1.json' with { type: 'json' };
+
+const fixtureDirectory = new URL('../../.tmp/browser-fixtures/', import.meta.url);
+const recording = fileURLToPath(new URL('synthetic-smashes.mp4', fixtureDirectory));
+const timing = fileURLToPath(new URL('synthetic-smashes.timing.json', fixtureDirectory));
+const retimed = fileURLToPath(new URL('unverified-retimed.mp4', fixtureDirectory));
+
+type SourcePoint = readonly number[];
+
+async function readManifest(): Promise<BrowserFixtureManifest> {
+  return JSON.parse(await readFile(timing, 'utf8'));
+}
+
+function sourceFrameId(manifest: BrowserFixtureManifest, frameNumber: number): string {
+  const { trackId, sourceSha256 } = manifest.captureMap.clip;
+  return `${sourceSha256}:${trackId}:${frameNumber - 1}`;
+}
+
+async function importFixture(page: Page, withPrivateMetadata = false) {
+  await page.goto('/');
+  await page.getByLabel('Recording', { exact: true }).setInputFiles(recording);
+  const manifestField = page.getByLabel('Timing manifest', { exact: true });
+  const parsed = await readManifest();
+  if (withPrivateMetadata) {
+    const withExtras = {
+      ...parsed,
+      originalFilename: 'private-top-level.mp4',
+      captureMap: {
+        ...parsed.captureMap,
+        originalFilename: 'private-map.mp4',
+        clip: { ...parsed.captureMap.clip, originalFilename: 'private-clip.mp4' },
+      },
+      samples: parsed.samples.map((sample) => ({ ...sample, originalFilename: 'private-frame.mp4' })),
+    };
+    await manifestField.setInputFiles({
+      name: 'practice.timing.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(withExtras)),
+    });
+  } else {
+    await manifestField.setInputFiles(timing);
+  }
+  await page.getByRole('button', { name: 'Open recording', exact: true }).click();
+  await expect(page.getByText('Synthetic practice fixture', { exact: true }).first()).toBeVisible();
+  return parsed;
+}
+
+async function goToFrame(page: Page, manifest: BrowserFixtureManifest, frameNumber: number) {
+  const field = page.getByRole('spinbutton', { name: 'Frame number', exact: true });
+  await field.fill(String(frameNumber));
+  await field.press('Enter');
+  await expect(page.getByTestId('review-frame')).toHaveAttribute('data-frame-id', sourceFrameId(manifest, frameNumber));
+}
+
+async function placePoint(page: Page, [x, y]: SourcePoint) {
+  await page.getByLabel('Source X', { exact: true }).fill(String(x));
+  await page.getByLabel('Source Y', { exact: true }).fill(String(y));
+  await page.getByRole('button', { name: 'Place mark', exact: true }).click();
+}
+
+async function clickPoint(page: Page, [x, y]: SourcePoint) {
+  const canvas = page.getByTestId('review-frame');
+  const rect = await canvas.boundingBox();
+  if (!rect) throw new Error('The video frame is not visible.');
+  await canvas.click({ position: { x: x / fixture.width * rect.width, y: y / fixture.height * rect.height } });
+}
+
+async function placeSlot(page: Page, slot: string, point: SourcePoint) {
+  await page.getByRole('button', { name: slot, exact: true }).click();
+  await placePoint(page, point);
+}
+
+async function calibrateFixture(page: Page, manifest: BrowserFixtureManifest) {
+  const { target } = fixture;
+  await goToFrame(page, manifest, target.frame);
+  await page.getByLabel('Target width (m)', { exact: true }).fill(String(target.widthM));
+  await page.getByLabel('Target height (m)', { exact: true }).fill(String(target.heightM));
+  await page.getByLabel('Check length (m)', { exact: true }).fill(String(target.checkLengthM));
+  const names = ['Bottom-left corner', 'Bottom-right corner', 'Top-right corner', 'Top-left corner'];
+  for (const [index, point] of target.corners.entries()) await placeSlot(page, names[index], point);
+  await placeSlot(page, 'Check length start', target.checkPoints[0]);
+  await placeSlot(page, 'Check length end', target.checkPoints[1]);
+  await placeSlot(page, 'Target landmark 1', target.landmarks[0]);
+  await placeSlot(page, 'Target landmark 2', target.landmarks[1]);
+  await goToFrame(page, manifest, fixture.frameCount);
+  await placeSlot(page, 'End landmark 1', target.landmarks[0]);
+  await placeSlot(page, 'End landmark 2', target.landmarks[1]);
+  await page.getByRole('button', { name: 'Confirm calibration', exact: true }).click();
+}
+
+function corkPoint(shot: (typeof fixture.shots)[number], offset: number): SourcePoint {
+  const elapsedSeconds = (offset - 0.5) / fixture.framesPerSecond;
+  return [fixture.cork.startX + fixture.cork.pixelsPerMetre * shot.speedMps * elapsedSeconds, fixture.cork.y];
+}
+
+async function beginShot(page: Page, manifest: BrowserFixtureManifest, shot: (typeof fixture.shots)[number]) {
+  await goToFrame(page, manifest, shot.before);
+  await page.getByRole('button', { name: 'Add shot', exact: true }).click();
+}
+
+async function bracketShot(page: Page, manifest: BrowserFixtureManifest, before: number, after: number) {
+  await goToFrame(page, manifest, before);
+  await page.getByRole('button', { name: 'Mark last pre-contact frame', exact: true }).click();
+  await goToFrame(page, manifest, after);
+  await page.getByLabel('Impact evidence', { exact: true }).selectOption({ label: 'Departure' });
+  await page.getByRole('button', { name: 'Mark first contact frame', exact: true }).click();
+}
+
+async function markShot(page: Page, manifest: BrowserFixtureManifest, shot: (typeof fixture.shots)[number], checkPixels = false) {
+  await beginShot(page, manifest, shot);
+  await placeSlot(page, 'Shot landmark 1', fixture.target.landmarks[0]);
+  await placeSlot(page, 'Shot landmark 2', fixture.target.landmarks[1]);
+  await bracketShot(page, manifest, shot.before, shot.before + 1);
+  for (let offset = 1; offset <= 7; offset += 1) {
+    await goToFrame(page, manifest, shot.before + offset);
+    const point = corkPoint(shot, offset);
+    if (checkPixels && offset === 3) {
+      const canvas = page.getByTestId('review-frame');
+      const pixel = await canvas.evaluate((element, [x, y]) => Array.from(
+        (element as HTMLCanvasElement).getContext('2d')!.getImageData(Math.round(x), Math.round(y), 1, 1).data,
+      ), point);
+      expect(Math.min(...pixel.slice(0, 3))).toBeGreaterThan(215);
+      await page.getByLabel('Zoom', { exact: true }).selectOption('150');
+      await page.getByRole('button', { name: 'Mark cork', exact: true }).click();
+      await clickPoint(page, point);
+      await page.getByLabel('Zoom', { exact: true }).selectOption('100');
+    } else {
+      await placeSlot(page, 'Mark cork', point);
+    }
+  }
+  await page.getByRole('button', { name: 'Evaluate shot', exact: true }).click();
+}
+
+async function finalize(page: Page) {
+  await page.getByRole('button', { name: 'Finish review', exact: true }).click();
+}
+
+test('rejects files without verified timing and keeps the review on localhost', async ({ page }) => {
+  const remoteRequests: string[] = [];
+  page.on('request', (request) => {
+    if (/^https?:/.test(request.url()) && new URL(request.url()).hostname !== '127.0.0.1') {
+      remoteRequests.push(request.url());
+    }
+  });
+  await page.goto('/');
+  const source = page.getByLabel('Recording', { exact: true });
+  const manifest = page.getByLabel('Timing manifest', { exact: true });
+  const open = page.getByRole('button', { name: 'Open recording', exact: true });
+  await source.setInputFiles(retimed);
+  await open.click();
+  await expect(page.getByRole('alert')).toContainText(/timing|manifest/i);
+  await manifest.setInputFiles(timing);
+  await open.click();
+  await expect(page.getByRole('alert')).toContainText(/match|original|source/i);
+
+  const originalManifest = await readManifest();
+  const badContainer = Buffer.alloc(originalManifest.sourceByteLength);
+  const invalidManifest = {
+    ...originalManifest,
+    captureMap: {
+      ...originalManifest.captureMap,
+      clip: {
+        ...originalManifest.captureMap.clip,
+        sourceSha256: createHash('sha256').update(badContainer).digest('hex'),
+      },
+    },
+  };
+  await source.setInputFiles({ name: 'unreadable.mp4', mimeType: 'video/mp4', buffer: badContainer });
+  await manifest.setInputFiles({
+    name: 'unreadable.timing.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(invalidManifest)),
+  });
+  await open.click();
+  await expect(page.getByRole('alert')).toContainText(/decoder|decode/i);
+  await source.setInputFiles(recording);
+  await manifest.setInputFiles(timing);
+  await open.click();
+  await expect(page.getByText('Synthetic practice fixture', { exact: true }).first()).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Recording', { exact: true })).toHaveValue('');
+  await expect(page.getByTestId('review-frame')).toHaveCount(0);
+  expect(remoteRequests).toEqual([]);
+});
+
+test('measures a winner on decoded frames and counts skipped shots', async ({ page }) => {
+  const manifest = await importFixture(page, true);
+  await calibrateFixture(page, manifest);
+  await markShot(page, manifest, fixture.shots[0], true);
+  await beginShot(page, manifest, fixture.shots[3]);
+  await expect(page.getByRole('button', { name: 'Finish review', exact: true })).toBeDisabled();
+  await bracketShot(page, manifest, 1, 96);
+  await page.getByLabel('Skip reason (optional)', { exact: true }).fill('Cork leaves the calibrated plane');
+  await page.getByRole('button', { name: 'Skip shot', exact: true }).click();
+  await markShot(page, manifest, fixture.shots[1]);
+  await finalize(page);
+  await expect(page.getByRole('heading', { name: 'Fastest measured smash', exact: true })).toBeFocused();
+  await expect(page.getByText('Average speed 15–45 ms after impact', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('252 km/h', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('2 of 3 reviewed shots measurable', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Estimated in the calibrated flight plane', { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('spinbutton', { name: 'Frame number', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Play replay', exact: true }).click();
+  await expect(page.getByTestId('review-frame')).toHaveAttribute('data-frame-id', sourceFrameId(manifest, 27));
+  const downloadEvent = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export review', exact: true }).click();
+  const download = await downloadEvent;
+  const audit = await readFile(await download.path(), 'utf8');
+  expect(audit).toContain(manifest.captureMap.clip.sourceSha256);
+  expect(audit).toContain(sourceFrameId(manifest, 27));
+  expect(audit).not.toContain('synthetic-smashes.mp4');
+  expect(audit).not.toMatch(/private-(top-level|map|clip|frame)/);
+  await page.getByRole('button', { name: 'Edit shot review', exact: true }).click();
+  await page.getByRole('button', { name: 'Shot 1', exact: true }).click();
+  await goToFrame(page, manifest, 21);
+  await placeSlot(page, 'Mark cork', [309, fixture.cork.y]);
+  await expect(page.getByRole('button', { name: 'Finish review', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Evaluate shot', exact: true }).click();
+  await finalize(page);
+  await expect(page.getByText('252 km/h', { exact: true }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Edit shot review', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit calibration', exact: true }).click();
+  const width = page.getByLabel('Target width (m)', { exact: true });
+  await width.fill('6');
+  await page.getByRole('button', { name: 'Confirm calibration', exact: true }).click();
+  await expect(page.getByText(/independent length must agree/i).first()).toBeVisible();
+  await width.fill(String(fixture.target.widthM));
+  await page.getByRole('button', { name: 'Confirm calibration', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Finish review', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Shot 2', exact: true }).click();
+  await expect(page.getByLabel('Skip reason (optional)', { exact: true })).toHaveValue('Cork leaves the calibrated plane');
+  await page.getByRole('button', { name: 'Clear session', exact: true }).click();
+  await expect(page.getByTestId('review-frame')).toHaveCount(0);
+});
+
+test('counts two skipped drafts with the same defensible strike bracket once', async ({ page }) => {
+  const manifest = await importFixture(page);
+  await calibrateFixture(page, manifest);
+  const first = fixture.shots[0];
+  await beginShot(page, manifest, first);
+  await beginShot(page, manifest, { ...first, before: first.before + 1 });
+  await bracketShot(page, manifest, first.before, first.before + 1);
+  await page.getByRole('button', { name: 'Skip shot', exact: true }).click();
+  await page.getByRole('button', { name: 'Shot 1', exact: true }).click();
+  await bracketShot(page, manifest, first.before, first.before + 1);
+  await page.getByRole('button', { name: 'Skip shot', exact: true }).click();
+  await expect(page.getByText(/this strike is also listed/i)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Finish review', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Remove shot', exact: true }).click();
+  await finalize(page);
+  await expect(page.getByText('0 of 1 reviewed shots measurable', { exact: true }).first()).toBeVisible();
+});
+
+test('distinguishes sole, close and no measurable outcomes', async ({ page }) => {
+  const manifest = await importFixture(page);
+  await calibrateFixture(page, manifest);
+  await beginShot(page, manifest, fixture.shots[3]);
+  await page.getByRole('button', { name: 'Skip shot', exact: true }).click();
+  await finalize(page);
+  await expect(page.getByText('No measurable smash', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('0 of 1 reviewed shots measurable', { exact: true }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Edit shot review', exact: true }).click();
+  await markShot(page, manifest, fixture.shots[0]);
+  await finalize(page);
+  await expect(page.getByText('Only one shot measurable', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('1 of 2 reviewed shots measurable', { exact: true }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Edit shot review', exact: true }).click();
+  await markShot(page, manifest, fixture.shots[2]);
+  await finalize(page);
+  await expect(page.getByText('Too close to distinguish', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('2 of 3 reviewed shots measurable', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/example replay/i).first()).toBeVisible();
+});

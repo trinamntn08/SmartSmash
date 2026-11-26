@@ -3,8 +3,9 @@
 ## Repository baseline
 
 - The repository has Git, editor conventions, project-scoped Codex configuration, and planning and review workflows.
-- The local Codex CLI discovered `AGENTS.md` and both skills. This milestone used the named `domain-builder` and `change-reviewer` roles in the app client.
-- The first measurement work is on `feat/first-measurement`, based on `main` at `b8fcd4d`. The pure TypeScript core and Vitest harness cover sample timing, plane calibration, shot measurement, sensitivity, and ranking. `npm ci`, `npm run typecheck`, and `npm run test:unit` passed on Windows with 47 tests.
+- The local Codex CLI discovered `AGENTS.md` and both skills. This milestone used the named `domain-builder`, `ui-builder`, and `change-reviewer` roles in the app client.
+- The first measurement work is on `feat/first-measurement`, based on `main` at `b8fcd4d`. The TypeScript core and Chrome desktop reviewer are ready for [synthetic rehearsal](../README.md#development). The import checkpoint requires generated AVC and a [matching source-linked manifest](decisions/0002-source-linked-media-evidence.md).
+- On Windows, `npm ci`, `npm run typecheck`, `npm run test:unit` (61 tests), `npm run test:e2e` (5 Chrome tests), and `npm run build` passed. FFprobe verified 100 fixture samples at the expected 8 ms intervals, and frame hashes confirmed distinct decoded images. The reviewer selected the 252 km/h synthetic shot with the matching replay and 2 of 3 reviewed shots measurable.
 - On 26 November 2026, the Windows development machine had Node.js 24.19.0 LTS, npm 11.17.0, FFmpeg and FFprobe 8.1.1, and Google Chrome 158.0.8127.37. Android platform tools are available for the conditional capture experiment.
 - `origin` points to the [SmartSmash GitHub repository](https://github.com/trinamntn08/SmartSmash). The [commit and push workflow](../AGENTS.md#git-and-delegation) records the branch for each new commit.
 
@@ -20,6 +21,6 @@
 Build the manual fastest-smash journey in the [first milestone implementation plan](plans/first-measurement.md). The [product brief](../GOALS.md) and [measurement contract](decisions/0001-first-smash-metric.md) define the result.
 
 - Start the device work by filming a short 1/8× stock-camera timing trial on the standard Pixel 6, copying the untouched file over USB, and comparing the capture clock against the stored samples. Then test the measured target and straight-smash recordings. File timing, framing, cork visibility, and decoding determine the capture and import route.
-- Exercise the manual desktop reviewer with a generated recording while footage is collected.
+- Qualify the original-file route, then run the owner session. Independent reviewer agreement and paired-reference speed and winner-selection checks still need eligible recordings.
 
 Planning verified the published Pixel 6 specifications, ran the documented file inspection commands on a synthetic clip, probed the two public Collet smash MP4s at 30 fps presentation, and reproduced the approximately 234 km/h Figure 3 centre-of-mass benchmark under its inferred time convention. The original Pixel clips and suitable same-shot reference footage are still needed to verify the camera route and speed accuracy.

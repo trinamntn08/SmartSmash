@@ -1,0 +1,178 @@
+import { useEffect, useRef, useState } from 'react';
+import type { FormEvent, MouseEvent } from 'react';
+import type { ReviewMedia } from '../media/contracts';
+import type { IndexedFrame, Point } from '../measurement/contracts';
+import type { Placement } from './model';
+
+export interface OverlayMark {
+  readonly point: Point;
+  readonly label: string;
+  readonly kind: 'target' | 'reference' | 'cork' | 'excluded';
+}
+
+interface FrameViewerProps {
+  readonly media: ReviewMedia;
+  readonly position: number;
+  readonly frame: IndexedFrame;
+  readonly onNavigate: (position: number) => void;
+  readonly placement: Placement | null;
+  readonly marks: readonly OverlayMark[];
+  readonly onPlace: (point: Point) => void;
+  readonly onFrameReady: (id: string | null) => void;
+  readonly playback: boolean;
+  readonly onPlaybackChange: (playing: boolean) => void;
+  readonly showNavigation: boolean;
+}
+
+export function FrameViewer({
+  media, position, frame, onNavigate, placement, marks, onPlace, onFrameReady,
+  playback, onPlaybackChange, showNavigation,
+}: FrameViewerProps) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [loadedFrame, setLoadedFrame] = useState<string | null>(null);
+  const [failure, setFailure] = useState(false);
+  const [readAttempt, setReadAttempt] = useState(0);
+  const [zoom, setZoom] = useState('100');
+  const [positionDraft, setPositionDraft] = useState<{ from: number; text: string } | null>(null);
+  const [coords, setCoords] = useState({ x: '', y: '' });
+  const count = media.index.frames.length;
+  const width = Math.ceil(media.geometry.width);
+  const height = Math.ceil(media.geometry.height);
+  const ready = loadedFrame === frame.id && !failure;
+  const canPlace = ready && placement !== null && !playback;
+
+  useEffect(() => {
+    const request = new AbortController();
+    const context = canvas.current?.getContext('2d');
+    onFrameReady(null);
+    setLoadedFrame(null);
+    setFailure(false);
+    void media.readFrame(frame.id, request.signal).then((bitmap) => {
+      if (!request.signal.aborted && context) {
+        context.clearRect(0, 0, width, height);
+        context.drawImage(bitmap, 0, 0, width, height);
+        setLoadedFrame(frame.id);
+        onFrameReady(frame.id);
+      }
+      bitmap.close();
+    }).catch(() => {
+      if (!request.signal.aborted) {
+        setFailure(true);
+        onPlaybackChange(false);
+      }
+    });
+    return () => request.abort();
+  }, [media, frame.id, width, height, onFrameReady, onPlaybackChange, readAttempt]);
+
+  function navigateDraft() {
+    if (!positionDraft || positionDraft.from !== position) return;
+    const next = Number(positionDraft.text);
+    setPositionDraft(null);
+    if (Number.isInteger(next) && next >= 1 && next <= count) onNavigate(next - 1);
+  }
+
+  function place(point: Point) {
+    if (!canPlace || !Number.isFinite(point.x) || !Number.isFinite(point.y) ||
+        point.x < 0 || point.x >= media.geometry.width ||
+        point.y < 0 || point.y >= media.geometry.height) return;
+    const precise = {
+      x: Math.min(Number(point.x.toFixed(2)), media.geometry.width - 0.01),
+      y: Math.min(Number(point.y.toFixed(2)), media.geometry.height - 0.01),
+    };
+    onPlace(precise);
+    setCoords({ x: String(precise.x), y: String(precise.y) });
+  }
+
+  function clickFrame(event: MouseEvent<HTMLCanvasElement>) {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    place({
+      x: (event.clientX - bounds.left) * media.geometry.width / bounds.width,
+      y: (event.clientY - bounds.top) * media.geometry.height / bounds.height,
+    });
+  }
+
+  function submitPoint(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (coords.x.trim() && coords.y.trim()) place({ x: Number(coords.x), y: Number(coords.y) });
+  }
+
+  return (
+    <section aria-label="Frame workspace" className="frame-workspace">
+      <div className="frame-toolbar">
+        <div className="frame-indicator">
+          <span>Frame {position + 1} / {count}</span>
+          <span>{frame.captureUs === null ? 'Capture time unverified' : `${(frame.captureUs / 1000).toFixed(2)} ms capture`}</span>
+        </div>
+        <label className="inline-field">
+          <span>Zoom</span>
+          <select aria-label="Zoom" value={zoom} onChange={(event) => setZoom(event.target.value)}>
+            <option value="100">100%</option>
+            <option value="150">150%</option>
+            <option value="200">200%</option>
+            <option value="300">300%</option>
+          </select>
+        </label>
+      </div>
+      <div className="frame-viewport">
+        <div className="frame-image" style={{ width: `${zoom}%`, aspectRatio: `${width} / ${height}` }}>
+          <canvas
+            ref={canvas} width={width} height={height}
+            aria-label="Decoded source frame"
+            data-testid="review-frame" data-frame-id={ready ? frame.id : undefined}
+            className={canPlace ? 'can-mark' : undefined} onClick={clickFrame}
+          />
+          <div className="marker-layer" aria-hidden="true">
+            {ready && marks.map(({ point, label, kind }) => (
+              <span className={`marker marker-${kind}`} key={label}
+                style={{ left: `${point.x / media.geometry.width * 100}%`, top: `${point.y / media.geometry.height * 100}%` }}>
+                <span>{label}</span>
+              </span>
+            ))}
+          </div>
+          {!ready && <div className="frame-wait" role="status">
+            {failure ? <>
+              <p>This frame could not be decoded.</p>
+              <button type="button" onClick={() => setReadAttempt((previous) => previous + 1)}>Retry frame</button>
+            </> : 'Decoding frame…'}
+          </div>}
+        </div>
+      </div>
+      {showNavigation && <div className="frame-navigation">
+        <div className="frame-step">
+          <button type="button" onClick={() => onNavigate(position - 1)}
+            disabled={position === 0} aria-label="Previous frame">←</button>
+          <button type="button" onClick={() => onNavigate(position + 1)}
+            disabled={position === count - 1} aria-label="Next frame">→</button>
+        </div>
+        <label className="frame-slider">
+          <span className="sr-only">Scrub recording</span>
+          <input type="range" min={1} max={count} value={position + 1}
+            onChange={(event) => onNavigate(Number(event.target.value) - 1)} />
+        </label>
+        <label className="inline-field frame-lookup">
+          <span>Frame number</span>
+          <input type="number" min={1} max={count}
+            value={positionDraft?.from === position ? positionDraft.text : position + 1}
+            onChange={(event) => setPositionDraft({ from: position, text: event.target.value })}
+            onBlur={navigateDraft}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                navigateDraft();
+              }
+            }} />
+        </label>
+      </div>}
+      {placement && <form className="point-form" onSubmit={submitPoint}>
+        <span className="point-intent">{placement === 'Mark cork' ? 'Place the cork centre' : placement}</span>
+        <label className="inline-field"><span>Source X</span>
+          <input type="number" min={0} step="any" value={coords.x}
+            onChange={(event) => setCoords({ ...coords, x: event.target.value })} /></label>
+        <label className="inline-field"><span>Source Y</span>
+          <input type="number" min={0} step="any" value={coords.y}
+            onChange={(event) => setCoords({ ...coords, y: event.target.value })} /></label>
+        <button type="submit" disabled={!canPlace || !coords.x.trim() || !coords.y.trim()}>Place mark</button>
+      </form>}
+    </section>
+  );
+}

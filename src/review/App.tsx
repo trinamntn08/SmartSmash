@@ -1,0 +1,559 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import type { ReviewMedia } from '../media/contracts';
+import { openLocalMedia } from '../media/local-media';
+import { SCHEMA_VERSION } from '../measurement/contracts';
+import type { Calibration, Point, QualityIssue } from '../measurement/contracts';
+import { calibrate, checkFraming } from '../measurement/geometry';
+import { rankShots } from '../measurement/ranking';
+import { evaluateShot } from '../measurement/shot';
+import { FrameViewer } from './FrameViewer';
+import type { OverlayMark } from './FrameViewer';
+import {
+  calibrationInput, contactRange, corners, createShot, editShot, emptyCalibration, endLandmarks, replaceMark,
+  shotCandidate, shotLandmarks, shotName,
+} from './model';
+import type { CalibrationDraft, CalibrationSlot, Phase, Placement, ShotDraft, ShotSlot } from './model';
+import { CalibrationPanel, ResultPanel, ShotPanel } from './Panels';
+
+const replaySlowdown = 12;
+
+const markLabels: Record<CalibrationSlot | typeof shotLandmarks[number], string> = {
+  'Bottom-left corner': 'BL', 'Bottom-right corner': 'BR', 'Top-right corner': 'TR', 'Top-left corner': 'TL',
+  'Check length start': 'S1', 'Check length end': 'S2', 'Target landmark 1': 'L1', 'Target landmark 2': 'L2',
+  'End landmark 1': 'L1', 'End landmark 2': 'L2', 'Shot landmark 1': 'L1', 'Shot landmark 2': 'L2',
+};
+
+export function App() {
+  const activeMedia = useRef<ReviewMedia | null>(null);
+  const importRequest = useRef<AbortController | null>(null);
+  const exportUrl = useRef<string | null>(null);
+  const calibrationRevision = useRef(0);
+  const nextShot = useRef(1);
+  const [media, setMedia] = useState<ReviewMedia | null>(null);
+  const [recording, setRecording] = useState<File | null>(null);
+  const [manifest, setManifest] = useState<File | null>(null);
+  const [formKey, setFormKey] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [importIssue, setImportIssue] = useState<QualityIssue | null>(null);
+  const [phase, setPhase] = useState<Phase>('calibration');
+  const [position, setPosition] = useState(0);
+  const [readyFrame, setReadyFrame] = useState<string | null>(null);
+  const [placement, setPlacement] = useState<Placement | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [draft, setDraft] = useState<CalibrationDraft>(emptyCalibration);
+  const [calibration, setCalibration] = useState<Calibration | null>(null);
+  const [shots, setShots] = useState<ShotDraft[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [radius, setRadius] = useState('1');
+  const [calibrationIssue, setCalibrationIssue] = useState<string | null>(null);
+  const [reviewNotice, setReviewNotice] = useState<string | null>(null);
+
+  useEffect(() => () => {
+    importRequest.current?.abort();
+    activeMedia.current?.dispose();
+    if (exportUrl.current) URL.revokeObjectURL(exportUrl.current);
+  }, []);
+
+  const frames = media?.index.frames;
+  const frame = frames?.[position];
+  const positions = useMemo(() => new Map(frames?.map(({ id }, index) => [id, index])), [frames]);
+  const reviews = useMemo(() => {
+    if (!media || !calibration) return [];
+    return shots.map((shot) => evaluateShot(shotCandidate(shot, calibration, draft.points), media.index, calibration));
+  }, [media, calibration, shots, draft.points]);
+  const rank = useMemo(() => rankShots(reviews), [reviews]);
+  const selected = shots.find(({ candidate }) => candidate.id === selectedId);
+  const selectedReview = reviews.find(({ candidate }) => candidate.id === selectedId);
+  const selectedMark = selected?.candidate.marks.find(({ frameId }) => frameId === frame?.id);
+  const replayStart = rank.replay ? positions.get(rank.replay.startFrameId) : undefined;
+  const replayEnd = rank.replay ? positions.get(rank.replay.endFrameId) : undefined;
+
+  useEffect(() => {
+    if (!playing || !frames || !frame || readyFrame !== frame.id || replayEnd === undefined) return;
+    const next = frames.findIndex((candidate, index) => index > position && index <= replayEnd &&
+      candidate.captureUs !== null && candidate.segmentId === frame.segmentId && candidate.exposure === 'distinct');
+    if (next < 0 || frame.captureUs === null) {
+      setPlaying(false);
+      return;
+    }
+    const delay = (frames[next].captureUs! - frame.captureUs) / 1000 * replaySlowdown;
+    const timer = window.setTimeout(() => setPosition(next), Math.max(0, delay));
+    return () => window.clearTimeout(timer);
+  }, [playing, frames, frame, readyFrame, replayEnd, position]);
+
+  useEffect(() => {
+    if (!media) return;
+    const heading = document.getElementById(
+      phase === 'calibration' ? 'calibration-title' : phase === 'shots' ? 'review-title' : 'result-title',
+    );
+    heading?.focus({ preventScroll: true });
+  }, [media, phase]);
+
+  async function importRecording(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!recording || loading) return;
+    importRequest.current?.abort();
+    const request = new AbortController();
+    importRequest.current = request;
+    setLoading(true);
+    setImportIssue(null);
+    try {
+      const result = await openLocalMedia(recording, manifest, request.signal);
+      if (request.signal.aborted) {
+        if (result.ok) result.value.dispose();
+        return;
+      }
+      if (!result.ok) {
+        setImportIssue(result.issue);
+        return;
+      }
+      activeMedia.current = result.value;
+      setMedia(result.value);
+      setRecording(null);
+      setManifest(null);
+    } catch {
+      if (!request.signal.aborted) {
+        setImportIssue({
+          stage: 'decoder', code: 'review-import-failed', severity: 'blocking',
+          message: 'Try opening the generated practice recording and its matching timing manifest again.',
+        });
+      }
+    } finally {
+      if (importRequest.current === request) {
+        importRequest.current = null;
+        setLoading(false);
+      }
+    }
+  }
+
+  function clearSession() {
+    importRequest.current?.abort();
+    importRequest.current = null;
+    activeMedia.current?.dispose();
+    activeMedia.current = null;
+    if (exportUrl.current) URL.revokeObjectURL(exportUrl.current);
+    exportUrl.current = null;
+    calibrationRevision.current = 0;
+    nextShot.current = 1;
+    setMedia(null);
+    setRecording(null);
+    setManifest(null);
+    setLoading(false);
+    setImportIssue(null);
+    setFormKey((key) => key + 1);
+    setDraft(emptyCalibration);
+    setCalibration(null);
+    setShots([]);
+    setSelectedId(null);
+    setPhase('calibration');
+    setPosition(0);
+    setReadyFrame(null);
+    setPlacement(null);
+    setPlaying(false);
+    setRadius('1');
+    setCalibrationIssue(null);
+    setReviewNotice(null);
+  }
+
+  function navigate(next: number) {
+    if (!frames || next < 0 || next >= frames.length) return;
+    setPlaying(false);
+    setPosition(next);
+  }
+
+  function navigateTo(id: string | null) {
+    const next = id ? positions.get(id) : undefined;
+    if (next !== undefined) navigate(next);
+  }
+
+  function selectCalibrationSlot(slot: CalibrationSlot) {
+    setPlacement(slot);
+    if (slot === 'End landmark 1' || slot === 'End landmark 2') {
+      if (frames) navigate(frames.length - 1);
+    } else {
+      navigateTo(draft.targetFrameId);
+    }
+  }
+
+  function selectShotSlot(slot: ShotSlot) {
+    setPlacement(slot);
+    if (slot !== 'Mark cork' && selected) navigateTo(selected.candidate.navigationFrameId);
+  }
+
+  function placePoint(point: Point) {
+    if (!frame || !frames || readyFrame !== frame.id || !placement) return;
+    if (phase === 'calibration' && placement !== 'Mark cork' &&
+        placement !== 'Shot landmark 1' && placement !== 'Shot landmark 2') {
+      const isEnd = placement === 'End landmark 1' || placement === 'End landmark 2';
+      if ((isEnd && position !== frames.length - 1) ||
+          (!isEnd && draft.targetFrameId !== null && frame.id !== draft.targetFrameId)) {
+        setCalibrationIssue(isEnd ? 'Mark these landmarks on the final frame.' : 'Return to your target frame to place this mark.');
+        return;
+      }
+      setDraft({
+        ...draft, targetFrameId: draft.targetFrameId ?? (isEnd ? null : frame.id),
+        points: { ...draft.points, [placement]: point },
+      });
+      setCalibrationIssue(null);
+      return;
+    }
+    if (phase !== 'shots' || !selected) return;
+    if (placement === 'Shot landmark 1' || placement === 'Shot landmark 2') {
+      if (frame.id !== selected.candidate.navigationFrameId) {
+        setReviewNotice('Return to the candidate frame to check these landmarks.');
+        return;
+      }
+      saveShot(editShot(selected, { landmarks: { ...selected.landmarks, [placement]: point } }));
+    } else if (placement === 'Mark cork') {
+      if (frame.captureUs === null || frame.exposure !== 'distinct') {
+        setReviewNotice('Choose a distinct frame with verified capture time before marking the cork.');
+        return;
+      }
+      const radiusPx = Number(radius);
+      if (!Number.isFinite(radiusPx) || radiusPx < 1) {
+        setReviewNotice('Enter a mark uncertainty of at least one source pixel.');
+        return;
+      }
+      const marks = replaceMark(selected.candidate.marks, { frameId: frame.id, pointPx: point, radiusPx, status: 'usable' });
+      saveShot(editShot(selected, {}, { marks }));
+    }
+  }
+
+  function resetTarget() {
+    setDraft({
+      ...draft, targetFrameId: null,
+      points: { 'End landmark 1': draft.points['End landmark 1'], 'End landmark 2': draft.points['End landmark 2'] },
+    });
+    setCalibrationIssue(null);
+    setPlacement(corners[0]);
+  }
+
+  function confirmCalibration() {
+    if (!media) return;
+    const revision = calibrationRevision.current + 1;
+    const input = calibrationInput(draft, media, revision);
+    if (!input) {
+      setCalibrationIssue('Place all ten points, then enter the measured width, height, and check length.');
+      return;
+    }
+    const outcome = calibrate(input);
+    if (!outcome.ok) {
+      setCalibrationIssue(outcome.issue.message);
+      return;
+    }
+    const endIssue = checkFraming(outcome.value, {
+      framingId: media.framingId,
+      nearShotPx: outcome.value.input.landmarksPx,
+      endPx: [draft.points['End landmark 1']!, draft.points['End landmark 2']!],
+    });
+    if (endIssue) {
+      setCalibrationIssue(endIssue.message);
+      return;
+    }
+    calibrationRevision.current = revision;
+    setCalibration(outcome.value);
+    setShots((previous) => previous.map((shot) => shot.candidate.reviewState === 'skipped'
+      ? { ...shot, candidate: { ...shot.candidate, revision: shot.candidate.revision + 1, calibrationRevision: revision } }
+      : editShot(shot, {}, { calibrationRevision: revision })));
+    setCalibrationIssue(null);
+    setPlacement(selectedId ? 'Mark cork' : null);
+    setPhase('shots');
+  }
+
+  function editCalibration() {
+    setPlaying(false);
+    setCalibration(null);
+    setPlacement(null);
+    setPhase('calibration');
+    navigateTo(draft.targetFrameId);
+  }
+
+  function openShot(id: string) {
+    const shot = shots.find(({ candidate }) => candidate.id === id);
+    if (!shot) return;
+    setReviewNotice(null);
+    setSelectedId(id);
+    setPlacement('Mark cork');
+    setPhase('shots');
+    navigateTo(shot.candidate.navigationFrameId);
+  }
+
+  function addShot() {
+    if (!frame || !frames || !calibration) return;
+    const duplicate = shots.find((shot) => {
+      if (shot.candidate.navigationFrameId === frame.id) return true;
+      const range = contactRange(shot, frames, positions);
+      return range && position >= range.before && position <= range.after;
+    });
+    if (duplicate) {
+      openShot(duplicate.candidate.id);
+      setReviewNotice(`This strike is already listed as ${shotName(duplicate.candidate.id)}.`);
+      return;
+    }
+    if (readyFrame !== frame.id || frame.captureUs === null || frame.exposure !== 'distinct') {
+      setReviewNotice('Choose a decoded frame with verified capture time near the strike.');
+      return;
+    }
+    const shot = createShot(nextShot.current++, frame, calibration);
+    setShots([...shots, shot]);
+    setSelectedId(shot.candidate.id);
+    setPlacement('Mark cork');
+    setReviewNotice(null);
+  }
+
+  function saveShot(shot: ShotDraft) {
+    setReviewNotice(null);
+    setShots((previous) => previous.map((entry) => entry.candidate.id === shot.candidate.id ? shot : entry));
+  }
+
+  function markImpact(side: 'beforeId' | 'afterId') {
+    if (!selected || !frame || readyFrame !== frame.id || frame.captureUs === null || frame.exposure !== 'distinct') {
+      setReviewNotice('Choose a distinct decoded frame with verified capture time for the impact bracket.');
+      return;
+    }
+    saveShot(editShot(selected, { [side]: frame.id }));
+  }
+
+  function evaluateSelected() {
+    if (!selected || hasDuplicateContact(selected)) return;
+    saveShot({
+      ...selected,
+      candidate: {
+        ...selected.candidate, revision: selected.candidate.revision + 1,
+        reviewState: 'reviewed', skipReason: undefined,
+      },
+    });
+  }
+
+  function hasDuplicateContact(selected: ShotDraft): boolean {
+    if (!frames) return false;
+    const range = contactRange(selected, frames, positions);
+    if (!range) return false;
+    const duplicate = shots.find((shot) => {
+      if (shot.candidate.id === selected.candidate.id) return false;
+      const other = contactRange(shot, frames, positions);
+      return other && other.segment === range.segment &&
+        Math.max(range.before, other.before) < Math.min(range.after, other.after);
+    });
+    if (!duplicate) return false;
+    setReviewNotice(`This strike is also listed as ${shotName(duplicate.candidate.id)}. Correct the bracket or remove the duplicate shot.`);
+    return true;
+  }
+
+  function skipSelected(reason: string) {
+    if (!selected || hasDuplicateContact(selected)) return;
+    saveShot({
+      ...selected,
+      candidate: {
+        ...selected.candidate, revision: selected.candidate.revision + 1,
+        reviewState: 'skipped', skipReason: reason.trim() || undefined,
+      },
+    });
+  }
+
+  function removeSelected() {
+    if (selected?.candidate.reviewState !== 'unfinished') return;
+    setShots((previous) => previous.filter(({ candidate }) => candidate.id !== selected.candidate.id));
+    setSelectedId(null);
+    setPlacement(null);
+    setReviewNotice(null);
+  }
+
+  function finishReview() {
+    if (!calibration || !rank.reviewedCount || rank.unfinishedCount) return;
+    setPlacement(null);
+    setPlaying(false);
+    setPhase('result');
+    if (replayStart !== undefined) setPosition(replayStart);
+  }
+
+  function backToReview() {
+    setPlaying(false);
+    if (selectedId) openShot(selectedId);
+    else setPhase('shots');
+  }
+
+  function toggleReplay() {
+    if (playing) setPlaying(false);
+    else if (replayStart !== undefined) {
+      setPosition(replayStart);
+      setPlaying(true);
+    }
+  }
+
+  function downloadReview() {
+    if (!media || !calibration || phase !== 'result') return;
+    const data = {
+      schemaVersion: SCHEMA_VERSION,
+      source: {
+        ...media.index.clip, byteLength: media.byteLength, codec: media.codec,
+        framingId: media.framingId, geometry: media.geometry, timeBase: media.index.timeBase,
+        captureMap: media.index.map, frames: media.index.frames,
+      },
+      calibration, endLandmarks: {
+        frameId: media.index.frames.at(-1)?.id,
+        pointsPx: endLandmarks.map((slot) => draft.points[slot]),
+      },
+      reviews, result: rank,
+    };
+    if (exportUrl.current) URL.revokeObjectURL(exportUrl.current);
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+    exportUrl.current = url;
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'smartsmash-review.json';
+    link.click();
+    window.setTimeout(() => {
+      URL.revokeObjectURL(url);
+      if (exportUrl.current === url) exportUrl.current = null;
+    }, 0);
+  }
+
+  function overlays(): OverlayMark[] {
+    const items: OverlayMark[] = [];
+    if (phase === 'calibration' && frame && frames) {
+      for (const slot of Object.keys(draft.points) as CalibrationSlot[]) {
+        const point = draft.points[slot];
+        const endSlot = slot === 'End landmark 1' || slot === 'End landmark 2';
+        if (point && (endSlot ? position === frames.length - 1 : frame.id === draft.targetFrameId)) {
+          const kind = corners.some((corner) => corner === slot) ? 'target' : 'reference';
+          items.push({ point, label: markLabels[slot], kind });
+        }
+      }
+    }
+    if (phase === 'shots' && selected && frame?.id === selected.candidate.navigationFrameId) {
+      for (const slot of shotLandmarks) {
+        const point = selected.landmarks[slot];
+        if (point) items.push({ point, label: markLabels[slot], kind: 'reference' });
+      }
+    }
+    if (phase === 'shots' && selectedMark) {
+      items.push({ point: selectedMark.pointPx, label: 'Cork', kind: selectedMark.status === 'usable' ? 'cork' : 'excluded' });
+    }
+    return items;
+  }
+
+  function frameLabel(id: string | null) {
+    const index = id ? positions.get(id) : undefined;
+    return index === undefined ? 'Unset' : `Frame ${index + 1}`;
+  }
+
+  return <>
+    <header className="site-header">
+      <div className="brand"><span className="brand-mark" aria-hidden="true" /><h1>SmartSmash</h1></div>
+      <div className="header-actions">
+        <span className="local-status"><span aria-hidden="true" /> Local session</span>
+        {(media || loading) && <button type="button" onClick={clearSession}>Clear session</button>}
+      </div>
+    </header>
+    {!media && <main className="start-layout">
+      <section className="start-message" aria-labelledby="start-title">
+        <h2 id="start-title">Review your<br />fastest smash.</h2>
+        <p>Use decoded frames to calibrate the court, mark the shuttle’s cork and compare measured speeds.</p>
+        <div className="court-lines" aria-hidden="true"><span /><span /><span /></div>
+      </section>
+      <form key={formKey} className="panel open-panel" onSubmit={importRecording}>
+        <h2>Open a recording</h2>
+        <p>Pixel 6 qualification is pending. Use the generated practice recording with its matching timing manifest.</p>
+        <label className="file-field"><span>Recording</span>
+          <input type="file" accept="video/mp4,.mp4" disabled={loading}
+            onChange={(event) => { setRecording(event.target.files?.[0] ?? null); setImportIssue(null); }} />
+        </label>
+        <label className="file-field"><span>Timing manifest</span>
+          <input type="file" accept="application/json,.json" disabled={loading}
+            onChange={(event) => { setManifest(event.target.files?.[0] ?? null); setImportIssue(null); }} />
+        </label>
+        <button className="primary" type="submit" disabled={!recording || loading}>
+          {loading ? 'Checking recording…' : 'Open recording'}
+        </button>
+        {importIssue && <div className="alert" role="alert">
+          <strong>{importIssue.stage === 'timing' ? 'Capture timing unverified' : 'Recording could not be decoded'}</strong>
+          <p>{importIssue.message}</p>
+        </div>}
+        <p className="privacy-note">The recording and marks stay in this browser tab.</p>
+      </form>
+    </main>}
+    {media && frame && <main className="review-layout">
+      <div className="recording-bar">
+        <div className="recording-title">
+          <span className="fixture-status">Synthetic practice fixture</span>
+          <p title={media.label}>{media.label}</p>
+          <small>Pixel 6 qualification pending</small>
+        </div>
+        <nav className="workflow" aria-label="Review workflow">
+          <button type="button" aria-current={phase === 'calibration' ? 'step' : undefined}
+            onClick={editCalibration} disabled={phase === 'calibration'}>Calibration</button>
+          <button type="button" aria-current={phase === 'shots' ? 'step' : undefined}
+            onClick={backToReview} disabled={!calibration || phase === 'shots'}>Review shots</button>
+          <button type="button" aria-current={phase === 'result' ? 'step' : undefined}
+            onClick={finishReview} disabled={!rank.reviewedCount || rank.unfinishedCount > 0 || phase === 'result'}>Result</button>
+        </nav>
+      </div>
+      <div className="workspace-grid">
+        <div className="workspace-column">
+          <FrameViewer media={media} position={position} frame={frame} onNavigate={navigate}
+            placement={placement} marks={overlays()} onPlace={placePoint} onFrameReady={setReadyFrame}
+            playback={playing} onPlaybackChange={setPlaying} showNavigation={phase !== 'result'} />
+          {calibration && phase === 'shots' && <section className="panel shots-panel" aria-labelledby="review-title">
+            <div className="section-heading">
+              <div><h2 id="review-title" tabIndex={-1}>Review shots</h2>
+                <p>{rank.reviewedCount} reviewed · {rank.unfinishedCount} unfinished</p></div>
+              <button className="primary" type="button" onClick={addShot}>Add shot</button>
+            </div>
+            {shots.length === 0 && <p>Find a frame near a strike and add a shot to start marking it.</p>}
+            {shots.length > 0 && <ul className="candidate-list" aria-label="Candidate shots">
+              {shots.map(({ candidate }) => {
+                const review = reviews.find((entry) => entry.candidate.id === candidate.id);
+                const status = candidate.reviewState === 'unfinished' ? 'Unfinished' : candidate.reviewState === 'skipped'
+                  ? 'Skipped' : review?.measurement ? 'Measurable' : 'Unusable';
+                return <li key={candidate.id}>
+                  <button type="button" aria-label={shotName(candidate.id)} aria-pressed={selectedId === candidate.id}
+                    onClick={() => openShot(candidate.id)}>
+                    <strong>{shotName(candidate.id)}</strong><small>{status}</small>
+                  </button>
+                </li>;
+              })}
+            </ul>}
+            {reviewNotice && <p className="notice" role="status">{reviewNotice}</p>}
+            <div className="actions">
+              <button type="button" onClick={editCalibration}>Edit calibration</button>
+              <button className="primary" type="button" onClick={finishReview}
+                disabled={!rank.reviewedCount || Boolean(rank.unfinishedCount)}>Finish review</button>
+            </div>
+          </section>}
+        </div>
+        {phase === 'calibration' && <CalibrationPanel draft={draft} placement={placement} issue={calibrationIssue}
+          onSelect={selectCalibrationSlot} onEdit={(patch) => { setDraft({ ...draft, ...patch }); setCalibrationIssue(null); }}
+          onResetTarget={resetTarget} onConfirm={confirmCalibration} />}
+        {phase === 'shots' && selected && <ShotPanel key={selected.candidate.id} shot={selected} review={selectedReview}
+          placement={placement} frameLabel={frameLabel} mark={selectedMark} radius={radius}
+          onStart={() => markImpact('beforeId')} onEnd={() => markImpact('afterId')}
+          onEvidence={(evidence) => saveShot(editShot(selected, { evidence }))}
+          onSelect={selectShotSlot} onRadius={setRadius}
+          onMarkStatus={(status, reason) => {
+            if (!selectedMark) return;
+            const marks = replaceMark(selected.candidate.marks, {
+              ...selectedMark, status, reason: status === 'usable' ? undefined : reason.trim(),
+            });
+            saveShot(editShot(selected, {}, { marks }));
+          }}
+          onRemoveMark={() => {
+            const marks = selected.candidate.marks.filter(({ frameId }) => frameId !== frame.id);
+            saveShot(editShot(selected, {}, { marks }));
+          }}
+          onPlane={(plane) => saveShot(editShot(selected, {}, { plane }))}
+          onTrack={(trackStatus) => saveShot(editShot(selected, {}, { trackStatus }))}
+          onEvaluate={evaluateSelected} onSkip={skipSelected} onRemove={removeSelected}
+        />}
+        {phase === 'shots' && !selected && <aside className="panel action-panel">
+          <h2>Flight plane calibrated</h2>
+          <p>Independent length residual {((calibration?.relativeResidual ?? 0) * 100).toFixed(2)}%.</p>
+          <p>Add a shot to bracket impact and mark the cork.</p>
+        </aside>}
+        {phase === 'result' && <ResultPanel rank={rank} reviews={reviews} playing={playing}
+          onPlay={toggleReplay} onEdit={backToReview} onExport={downloadReview} />}
+      </div>
+    </main>}
+  </>;
+}
