@@ -23,6 +23,9 @@ build/
 coverage/
 test-results/
 playwright-report/
+*.apk
+android/.gradle/
+android/local.properties
 
 # Local tools and workspace state
 .cache/

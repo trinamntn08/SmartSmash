@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -139,5 +139,24 @@ execFileSync('ffmpeg', [
   '-v', 'error', '-y', '-i', recording, '-an', '-vf', 'setpts=2*PTS,fps=30',
   '-c:v', 'libx264', '-pix_fmt', 'yuv420p', retimed,
 ], { stdio: 'inherit', windowsHide: true });
+
+const demo = fileURLToPath(new URL('../.tmp/web-public/demo/', import.meta.url));
+mkdirSync(demo, { recursive: true });
+copyFileSync(recording, join(demo, 'synthetic-smashes.mp4'));
+copyFileSync(manifest, join(demo, 'synthetic-smashes.timing.json'));
+
+const frames = join(demo, 'frames');
+mkdirSync(frames, { recursive: true });
+execFileSync('ffmpeg', [
+  '-v', 'error', '-y', '-i', recording, '-map', '0:v:0', '-an', '-fps_mode', 'passthrough',
+  '-frames:v', String(frameCount), '-threads', '1', '-start_number', '1', join(frames, 'frame-%04d.png'),
+], { stdio: 'inherit', windowsHide: true });
+const frameSha256 = samples.map(({ ordinal }) => {
+  const name = `frame-${String(ordinal + 1).padStart(4, '0')}.png`;
+  return createHash('sha256').update(readFileSync(join(frames, name))).digest('hex');
+});
+writeFileSync(join(demo, 'synthetic-smashes.frames.json'), JSON.stringify({
+  schemaVersion: fixture.schemaVersion, sourceSha256: clip.sourceSha256, frameSha256,
+}) + '\n');
 
 console.log(`Verified ${samples.length} generated AVC samples with FFprobe in ${output}`);

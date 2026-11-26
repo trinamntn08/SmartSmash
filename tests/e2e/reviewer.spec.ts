@@ -139,6 +139,33 @@ async function finalize(page: Page) {
   await page.getByRole('button', { name: 'Finish review', exact: true }).click();
 }
 
+test('opens the bundled demo without selecting files at a phone-sized viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open demo recording', exact: true }).press('Enter');
+  const manifest = await readManifest();
+  await expect(page.getByTestId('review-frame')).toHaveAttribute('data-frame-id', sourceFrameId(manifest, 1));
+  await expect(page.getByLabel('Target width (m)', { exact: true })).toHaveValue('5.28');
+  await expect(page.getByLabel('Target height (m)', { exact: true })).toHaveValue('2.48');
+  await expect(page.getByLabel('Check length (m)', { exact: true })).toHaveValue('2');
+});
+
+test('reviews the Android demo using source-linked bundled images', async ({ page }) => {
+  const requests: string[] = [];
+  page.on('request', (request) => requests.push(new URL(request.url()).pathname));
+  await page.goto('/?preview=android');
+  await page.getByRole('button', { name: 'Open demo recording', exact: true }).click();
+  const manifest = await readManifest();
+  await expect(page.getByTestId('review-frame')).toHaveAttribute('data-frame-id', sourceFrameId(manifest, 1));
+  await calibrateFixture(page, manifest);
+  await markShot(page, manifest, fixture.shots[0], true);
+  await finalize(page);
+  await expect(page.getByText('252 km/h', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Only one shot measurable', { exact: true })).toBeVisible();
+  expect(requests).toContain('/demo/frames/frame-0020.png');
+  expect(requests).not.toContain('/src/media/media.worker.ts');
+});
+
 test('rejects files without verified timing and keeps the review on localhost', async ({ page }) => {
   const remoteRequests: string[] = [];
   page.on('request', (request) => {

@@ -12,7 +12,9 @@
     "fixture:browser": "node scripts/generate-browser-fixture.mjs",
     "test:e2e": "npm run fixture:browser && playwright test",
     "dev": "vite",
-    "build": "vite build"
+    "build": "npm run fixture:browser && vite build",
+    "preview": "vite preview",
+    "apk": "npm run build && node scripts/build-android-preview.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",

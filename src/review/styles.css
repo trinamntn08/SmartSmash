@@ -172,6 +172,14 @@ summary { cursor: pointer; color: #dcebe3; }
   gap: 1rem;
 }
 .open-panel .privacy-note, .export-note { font-size: .83rem; }
+.local-import {
+  display: grid;
+  gap: .7rem;
+  padding-top: .9rem;
+  border-top: 1px solid var(--line);
+}
+.local-import h3 { font-size: 1rem; margin: 0; }
+.local-import p { font-size: .88rem; }
 .file-field, .stacked-field {
   display: flex;
   flex-direction: column;
@@ -365,11 +373,13 @@ legend { font-weight: 650; padding: 0; color: #edf6ef; }
 .review-details ol { padding-inline-start: 1.3rem; margin: .65rem 0 0; }
 .review-details li + li { margin-top: .48rem; }
 .review-details small { display: block; }
+.demo-guide { font-size: .85rem; }
+.demo-guide p { margin-top: .4rem; }
 .contender { color: #f5dd9f; }
 
 @media (max-width: 850px) {
   .start-layout { grid-template-columns: minmax(0, 1fr); min-height: auto; }
-  .start-message { min-height: 18rem; }
+  .start-message { min-height: 0; }
   .workspace-grid { grid-template-columns: minmax(0, 1fr); }
   .frame-workspace { position: static; }
 }

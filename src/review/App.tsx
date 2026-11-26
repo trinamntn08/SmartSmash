@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import demoFixture from '../../tests/fixtures/browser-v1.json';
 import type { ReviewMedia } from '../media/contracts';
+import { openBundledFrameMedia } from '../media/demo-frames';
 import { openLocalMedia } from '../media/local-media';
 import { SCHEMA_VERSION } from '../measurement/contracts';
 import type { Calibration, Point, QualityIssue } from '../measurement/contracts';
@@ -16,7 +18,23 @@ import {
 import type { CalibrationDraft, CalibrationSlot, Phase, Placement, ShotDraft, ShotSlot } from './model';
 import { CalibrationPanel, ResultPanel, ShotPanel } from './Panels';
 
+declare global {
+  interface Window {
+    SmartSmashHost?: { postMessage(message: string): void };
+  }
+}
+
 const replaySlowdown = 12;
+
+async function demoFile(name: string, type: string, signal: AbortSignal): Promise<File> {
+  const response = await fetch(`${import.meta.env.BASE_URL}demo/${name}`, {
+    signal, mode: 'same-origin', redirect: 'error',
+  });
+  if (!response.ok || response.headers.get('content-type')?.includes('text/html')) {
+    throw new Error('Demo asset unavailable');
+  }
+  return new File([await response.blob()], name, { type });
+}
 
 const markLabels: Record<CalibrationSlot | typeof shotLandmarks[number], string> = {
   'Bottom-left corner': 'BL', 'Bottom-right corner': 'BR', 'Top-right corner': 'TR', 'Top-left corner': 'TL',
@@ -34,7 +52,8 @@ export function App() {
   const [recording, setRecording] = useState<File | null>(null);
   const [manifest, setManifest] = useState<File | null>(null);
   const [formKey, setFormKey] = useState(0);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState<'demo' | 'local' | null>(null);
+  const [demo, setDemo] = useState(false);
   const [importIssue, setImportIssue] = useState<QualityIssue | null>(null);
   const [phase, setPhase] = useState<Phase>('calibration');
   const [position, setPosition] = useState(0);
@@ -90,16 +109,22 @@ export function App() {
     heading?.focus({ preventScroll: true });
   }, [media, phase]);
 
-  async function importRecording(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!recording || loading) return;
-    importRequest.current?.abort();
+  async function openRecording(files?: { recording: File; manifest: File | null }) {
+    if (importRequest.current) return;
     const request = new AbortController();
     importRequest.current = request;
-    setLoading(true);
+    setLoading(files ? 'local' : 'demo');
     setImportIssue(null);
     try {
-      const result = await openLocalMedia(recording, manifest, request.signal);
+      const [clip, timing] = files ? [files.recording, files.manifest] : await Promise.all([
+        demoFile('synthetic-smashes.mp4', 'video/mp4', request.signal),
+        demoFile('synthetic-smashes.timing.json', 'application/json', request.signal),
+      ]);
+      const useBundledFrames = !files && timing !== null &&
+        new URLSearchParams(window.location.search).get('preview') === 'android';
+      const result = useBundledFrames
+        ? await openBundledFrameMedia(clip, timing, new URL(`${import.meta.env.BASE_URL}demo/`, window.location.origin), request.signal)
+        : await openLocalMedia(clip, timing, request.signal);
       if (request.signal.aborted) {
         if (result.ok) result.value.dispose();
         return;
@@ -110,21 +135,37 @@ export function App() {
       }
       activeMedia.current = result.value;
       setMedia(result.value);
+      setDemo(!files);
+      if (!files) {
+        setDraft({
+          ...emptyCalibration,
+          width: String(demoFixture.target.widthM),
+          height: String(demoFixture.target.heightM),
+          checkLength: String(demoFixture.target.checkLengthM),
+        });
+      }
       setRecording(null);
       setManifest(null);
     } catch {
       if (!request.signal.aborted) {
         setImportIssue({
-          stage: 'decoder', code: 'review-import-failed', severity: 'blocking',
-          message: 'Try opening the generated practice recording and its matching timing manifest again.',
+          stage: 'decoder', code: files ? 'review-import-failed' : 'demo-unavailable', severity: 'blocking',
+          message: files ? 'Try opening the practice recording and its matching timing manifest again.' :
+            'Try opening the demo again, or choose a practice recording and its matching timing manifest.',
         });
+        request.abort();
       }
     } finally {
       if (importRequest.current === request) {
         importRequest.current = null;
-        setLoading(false);
+        setLoading(null);
       }
     }
+  }
+
+  function importRecording(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (recording) void openRecording({ recording, manifest });
   }
 
   function clearSession() {
@@ -139,7 +180,8 @@ export function App() {
     setMedia(null);
     setRecording(null);
     setManifest(null);
-    setLoading(false);
+    setLoading(null);
+    setDemo(false);
     setImportIssue(null);
     setFormKey((key) => key + 1);
     setDraft(emptyCalibration);
@@ -382,7 +424,7 @@ export function App() {
     }
   }
 
-  function downloadReview() {
+  function exportReview() {
     if (!media || !calibration || phase !== 'result') return;
     const data = {
       schemaVersion: SCHEMA_VERSION,
@@ -397,8 +439,14 @@ export function App() {
       },
       reviews, result: rank,
     };
+    const json = JSON.stringify(data, null, 2);
+    const host = window.SmartSmashHost;
+    if (typeof host?.postMessage === 'function') {
+      host.postMessage(json);
+      return;
+    }
     if (exportUrl.current) URL.revokeObjectURL(exportUrl.current);
-    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
     exportUrl.current = url;
     const link = document.createElement('a');
     link.href = url;
@@ -453,26 +501,34 @@ export function App() {
         <p>Use decoded frames to calibrate the court, mark the shuttle’s cork and compare measured speeds.</p>
         <div className="court-lines" aria-hidden="true"><span /><span /><span /></div>
       </section>
-      <form key={formKey} className="panel open-panel" onSubmit={importRecording}>
-        <h2>Open a recording</h2>
-        <p>Pixel 6 qualification is pending. Use the generated practice recording with its matching timing manifest.</p>
-        <label className="file-field"><span>Recording</span>
-          <input type="file" accept="video/mp4,.mp4" disabled={loading}
-            onChange={(event) => { setRecording(event.target.files?.[0] ?? null); setImportIssue(null); }} />
-        </label>
-        <label className="file-field"><span>Timing manifest</span>
-          <input type="file" accept="application/json,.json" disabled={loading}
-            onChange={(event) => { setManifest(event.target.files?.[0] ?? null); setImportIssue(null); }} />
-        </label>
-        <button className="primary" type="submit" disabled={!recording || loading}>
-          {loading ? 'Checking recording…' : 'Open recording'}
+      <section className="panel open-panel" aria-labelledby="open-title">
+        <h2 id="open-title">Try a practice recording</h2>
+        <p>Open the built-in demo to test calibration, marking, and replay.</p>
+        <button className="primary" type="button" disabled={loading !== null} onClick={() => void openRecording()}>
+          {loading === 'demo' ? 'Opening demo…' : 'Open demo recording'}
         </button>
+        <form key={formKey} className="local-import" onSubmit={importRecording}>
+          <h3>Open local files</h3>
+          <p>Choose a practice recording and its matching timing manifest. Pixel 6 qualification is pending.</p>
+          <label className="file-field"><span>Recording</span>
+            <input type="file" accept="video/mp4,.mp4" disabled={loading !== null}
+              onChange={(event) => { setRecording(event.target.files?.[0] ?? null); setImportIssue(null); }} />
+          </label>
+          <label className="file-field"><span>Timing manifest</span>
+            <input type="file" accept="application/json,.json" disabled={loading !== null}
+              onChange={(event) => { setManifest(event.target.files?.[0] ?? null); setImportIssue(null); }} />
+          </label>
+          <button type="submit" disabled={!recording || loading !== null}>
+            {loading === 'local' ? 'Checking recording…' : 'Open recording'}
+          </button>
+        </form>
         {importIssue && <div className="alert" role="alert">
-          <strong>{importIssue.stage === 'timing' ? 'Capture timing unverified' : 'Recording could not be decoded'}</strong>
+          <strong>{importIssue.code === 'demo-unavailable' ? 'Demo recording could not be opened' :
+            importIssue.stage === 'timing' ? 'Capture timing unverified' : 'Recording could not be decoded'}</strong>
           <p>{importIssue.message}</p>
         </div>}
-        <p className="privacy-note">The recording and marks stay in this browser tab.</p>
-      </form>
+        <p className="privacy-note">Recordings and marks stay on this device.</p>
+      </section>
     </main>}
     {media && frame && <main className="review-layout">
       <div className="recording-bar">
@@ -502,6 +558,10 @@ export function App() {
               <button className="primary" type="button" onClick={addShot}>Add shot</button>
             </div>
             {shots.length === 0 && <p>Find a frame near a strike and add a shot to start marking it.</p>}
+            {demo && <details className="demo-guide">
+              <summary>Try the first demo shot</summary>
+              <p>Add a shot at frame 17. Mark both orange landmarks there. Bracket impact with frames 17 and 18, then mark the white cork on frames 18 to 24.</p>
+            </details>}
             {shots.length > 0 && <ul className="candidate-list" aria-label="Candidate shots">
               {shots.map(({ candidate }) => {
                 const review = reviews.find((entry) => entry.candidate.id === candidate.id);
@@ -523,7 +583,7 @@ export function App() {
             </div>
           </section>}
         </div>
-        {phase === 'calibration' && <CalibrationPanel draft={draft} placement={placement} issue={calibrationIssue}
+        {phase === 'calibration' && <CalibrationPanel draft={draft} placement={placement} issue={calibrationIssue} demo={demo}
           onSelect={selectCalibrationSlot} onEdit={(patch) => { setDraft({ ...draft, ...patch }); setCalibrationIssue(null); }}
           onResetTarget={resetTarget} onConfirm={confirmCalibration} />}
         {phase === 'shots' && selected && <ShotPanel key={selected.candidate.id} shot={selected} review={selectedReview}
@@ -552,7 +612,7 @@ export function App() {
           <p>Add a shot to bracket impact and mark the cork.</p>
         </aside>}
         {phase === 'result' && <ResultPanel rank={rank} reviews={reviews} playing={playing}
-          onPlay={toggleReplay} onEdit={backToReview} onExport={downloadReview} />}
+          onPlay={toggleReplay} onEdit={backToReview} onExport={exportReview} />}
       </div>
     </main>}
   </>;

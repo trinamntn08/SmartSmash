@@ -9,6 +9,7 @@ interface CalibrationPanelProps {
   readonly draft: CalibrationDraft;
   readonly placement: Placement | null;
   readonly issue: string | null;
+  readonly demo: boolean;
   readonly onSelect: (slot: CalibrationSlot) => void;
   readonly onEdit: (patch: Partial<CalibrationDraft>) => void;
   readonly onResetTarget: () => void;
@@ -17,7 +18,7 @@ interface CalibrationPanelProps {
 
 type DimensionKey = 'width' | 'height' | 'checkLength' | 'widthTolerance' | 'heightTolerance' | 'checkTolerance' | 'cornerRadius';
 
-export function CalibrationPanel({ draft, placement, issue, onSelect, onEdit, onResetTarget, onConfirm }: CalibrationPanelProps) {
+export function CalibrationPanel({ draft, placement, issue, demo, onSelect, onEdit, onResetTarget, onConfirm }: CalibrationPanelProps) {
   function fields(inputs: readonly { key: DimensionKey; label: string; min?: number }[]) {
     return inputs.map(({ key, label, min = 0 }) => (
       <label key={key} className="stacked-field">
@@ -41,7 +42,8 @@ export function CalibrationPanel({ draft, placement, issue, onSelect, onEdit, on
 
   return <section className="panel action-panel" aria-labelledby="calibration-title">
     <h2 id="calibration-title" tabIndex={-1}>Calibrate flight plane</h2>
-    <p>Find a frame showing your measured target. Select a point below, then click the frame or enter its source coordinates.</p>
+    <p>{demo ? 'On frame 1, mark the green target corners, the ends of the blue line, and both orange landmarks. Recheck the orange landmarks on the final frame.' :
+      'Find a frame showing your measured target. Select a point below, then click the frame or enter its source coordinates.'}</p>
     <fieldset>
       <legend>Target corners</legend>
       {pointActions(corners)}
@@ -242,6 +244,6 @@ export function ResultPanel({ rank, reviews, playing, onPlay, onEdit, onExport }
       <button type="button" onClick={onEdit}>Edit shot review</button>
       <button type="button" onClick={onExport}>Export review</button>
     </div>
-    <p className="export-note">Export saves review measurements to your downloads. Video and the recording name stay in this session.</p>
+    <p className="export-note">Save measurements and source frame references as a JSON file.</p>
   </section>;
 }
