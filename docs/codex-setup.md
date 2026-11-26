@@ -1,0 +1,29 @@
+# SmartSmash Codex setup
+
+Open the Git root as a Codex project and start a fresh session to pick up repository guidance. Codex reads the root [AGENTS.md](../AGENTS.md) and applicable instructions on the path to the working directory. Trusted projects in supported clients load [.codex/config.toml](../.codex/config.toml). SmartSmash sets the same three-subagent concurrency cap as SmartBot and SmartLingo and inherits the active model and permissions. [Repository instructions](https://learn.chatgpt.com/docs/agent-configuration/agents-md) · [Subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents)
+
+If your client reports that project configuration is disabled, review the checked-in settings and mark SmartSmash as trusted in Codex to enable the custom roles and concurrency cap.
+
+## Custom agents
+
+| Role | Work to assign |
+| --- | --- |
+| [`ui-builder`](../.codex/agents/ui-builder.toml) | Interface implementation, accessibility, and interaction states. |
+| [`domain-builder`](../.codex/agents/domain-builder.toml) | App rules and the assigned persistence or integration boundary. |
+| [`change-reviewer`](../.codex/agents/change-reviewer.toml) | Independent review of an assigned diff. The role stays read-only by instruction and inherits the parent session's permissions. |
+
+When delegation is authorized, provide the role, baseline, owned paths, acceptance criteria, and expected checks. For a client without named role selection, the primary agent can use the role instructions directly.
+
+## Project skills
+
+- [`$smartsmash-deliver-feature`](../.agents/skills/smartsmash-deliver-feature/SKILL.md) takes an agreed user journey through implementation and verification.
+- [`$smartsmash-review-change`](../.agents/skills/smartsmash-review-change/SKILL.md) reviews a change against its intended baseline and acceptance criteria.
+
+Codex discovers project skills in `.agents/skills/`. Use the client skill picker or invoke a skill by name. [Skill discovery](https://learn.chatgpt.com/docs/build-skills)
+
+## Verify changes to this setup
+
+- Parse the TOML and skill frontmatter, check repository links, and run `git diff --cached --check` after staging.
+- In a fresh Codex session, check that the project guidance and both project skills are available. Verify role selection when you next use a named role for authorized work.
+
+The [development plan](../PLANS.md), [goals](../GOALS.md), and [prompt examples](../PROMPTS.md) follow the lightweight workflow conventions in the [OpenAI Codex Cookbook](https://developers.openai.com/cookbook/examples/codex/iterating-development-workflows-with-codex).

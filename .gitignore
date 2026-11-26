@@ -1,0 +1,40 @@
+# Credentials and machine-local configuration
+.[eE][nN][vV]
+.[eE][nN][vV].*
+!.env.example
+!.env.*.example
+!.env.sample
+*.local
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+
+# Dependencies, build output, and test artifacts
+node_modules/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+dist/
+build/
+coverage/
+test-results/
+playwright-report/
+
+# Local tools and workspace state
+.cache/
+.tmp/
+.worktrees/
+*.log
+.codex/*.local.toml
+.codex/sessions/
+.codex/log/
+.codex/history.jsonl
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
