@@ -15,5 +15,7 @@
 
 ## Git and delegation
 
-- Use focused topic branches. After each completed coding change, run the applicable checks, review `git diff --cached` and `git diff --cached --check`, and create a local commit. The owner has authorized these commits without separate confirmation. Confirm the intended remote and publishing scope before pushing.
+- Use focused topic branches. The owner has authorized committing and pushing to `origin`, the [SmartSmash GitHub repository](https://github.com/trinamntn08/SmartSmash). Verify the remote URL before pushing.
+- After each completed change, run the applicable checks and review `git diff --cached` and `git diff --cached --check` before committing. Add a `Branch: <branch-name>` trailer to the commit message using the current branch name.
+- Push each commit directly to its matching branch on `origin` before starting the next change. Use `git push --set-upstream origin HEAD` on the first push of a branch and `git push origin HEAD` on subsequent pushes. Verify that the remote branch points to the pushed commit. Report the branch, commit SHA, and GitHub commit link in the handoff. If a push fails, report the branch, local commit SHA, and Git error.
 - When delegation is authorized, use [the project roles](docs/codex-setup.md#custom-agents) for independent work. Assign specific paths, the baseline, acceptance criteria, and checks. The primary agent owns shared contracts, dependency manifests, integration, and final validation.

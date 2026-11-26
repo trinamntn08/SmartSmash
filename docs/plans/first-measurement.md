@@ -252,7 +252,7 @@ npm run validate:reference -- --manifest 'D:\SmartSmash-pilot\reference\paired.j
 
 ## Handoff
 
-Start from local `feat/first-measurement`, based on `main` at `b8fcd4d`. For the first device task, film the short 1/8× Pixel 6 stock-camera clock trial, copy the untouched file over USB, and compare decoded samples with the clock in Step 1. The first coding task is the pure TypeScript measurement core and synthetic verification from Step 3. That work can proceed while originals and reference footage are being collected. Record device findings in [current status](../status.md) and commit each completed coding change locally after its checks.
+Start from `feat/first-measurement`, based on `main` at `b8fcd4d`. For the first device task, film the short 1/8× Pixel 6 stock-camera clock trial, copy the untouched file over USB, and compare decoded samples with the clock in Step 1. The first coding task is the pure TypeScript measurement core and synthetic verification from Step 3. That work can proceed while originals and reference footage are being collected. Record device findings in [current status](../status.md). Follow the [commit and push workflow](../../AGENTS.md#git-and-delegation) after each completed change.
 
 Move forward with the desktop reviewer when the capture mapping and cork visibility qualify. Use the local decoding branch if a verified original fails browser decoding. Use the Android experiment if viable stock footage has lost its timebase. If paired results show bias, resolve scale, depth and contact timing before reducing human review.
 

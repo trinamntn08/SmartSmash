@@ -13,7 +13,7 @@ SmartSmash helps badminton players record practice with one phone and replay the
 
 ## Development
 
-Open the Git root in your editor or Codex. Check the working branch and local edits before starting. The first measurement work is on the local `feat/first-measurement` branch.
+Open the Git root in your editor or Codex. Check the working branch and local edits before starting. The first measurement work is on `feat/first-measurement`.
 
 ```powershell
 git status --short --branch
@@ -23,4 +23,6 @@ git log -1 --oneline
 
 Start the [Pixel 6 timing trial](docs/plans/first-measurement.md#1-qualify-the-pixel-6-camera-to-file-route) with FFmpeg and FFprobe. Keep original videos in a private folder outside the repository. The first coding change can proceed with the [measurement fixtures](docs/plans/first-measurement.md#3-implement-the-measurement-contract-and-fixtures) while the Pixel clips are collected.
 
-Use Node.js 24 LTS and npm for the first TypeScript slice. Google Chrome is the first browser test target. See [current status](docs/status.md) for the versions checked on the development machine. Add the working install, run, and test commands here with the app scaffold. Commit each completed coding change locally after its checks.
+Use Node.js 24 LTS and npm for the first TypeScript slice. Google Chrome is the first browser test target. See [current status](docs/status.md) for the versions checked on the development machine. Add the working install, run, and test commands here with the app scaffold.
+
+The Git remote `origin` points to the [SmartSmash GitHub repository](https://github.com/trinamntn08/SmartSmash). After checks pass, record the branch in the commit message and push each commit to the matching GitHub branch. See the [commit and push workflow](AGENTS.md#git-and-delegation) for the trailer format and handoff details.

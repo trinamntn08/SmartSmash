@@ -4,9 +4,16 @@
 
 - The repository has Git, editor conventions, project-scoped Codex configuration, and planning and review workflows.
 - The local Codex CLI discovered `AGENTS.md` and both skills. The project concurrency cap loaded with temporary trust during validation. Persistent trust and named role execution are pending in the current client.
-- The first measurement work is on local `feat/first-measurement`, based on `main` at `b8fcd4d`. The app, test harness, and deployment setup are pending. Commit each completed coding change locally after its checks.
+- The first measurement work is on `feat/first-measurement`, based on `main` at `b8fcd4d`. The app, test harness, and deployment setup are pending.
 - On 26 November 2026, the Windows development machine had Node.js 24.19.0 LTS, npm 11.17.0, FFmpeg and FFprobe 8.1.1, and Google Chrome 158.0.8127.37. Android platform tools are available for the conditional capture experiment.
-- Remote hosting is pending a SmartSmash repository destination.
+- `origin` points to the [SmartSmash GitHub repository](https://github.com/trinamntn08/SmartSmash). The [commit and push workflow](../AGENTS.md#git-and-delegation) records the branch for each new commit.
+
+## Initial Git history
+
+| Branch | Commit | Change |
+| --- | --- | --- |
+| `main` | `b8fcd4d` | Bootstrapped the SmartSmash repository. |
+| `feat/first-measurement` | `acf79c3` | Prepared the first measurement milestone. |
 
 ## Next milestone
 
