@@ -246,14 +246,15 @@ npm run validate:reference -- --manifest 'D:\SmartSmash-pilot\reference\paired.j
 | --- | --- |
 | Public source checks | Official camera and decoder documentation consulted. The two public Collet MP4s and Figure 3 values were checked as described above. |
 | Inspection command smoke test | FFmpeg and FFprobe 8.1.1 produced the documented JSON, frame hashes, PNG frames, and retimed copy from a temporary synthetic AVC MP4. The Pixel-specific interpretation is pending. |
-| Calculation fixtures, browser flow and native adapter | Pending implementation. |
+| Calculation fixtures | `npm ci`, `npm run typecheck`, and `npm run test:unit` passed. All 47 tests cover source timing, geometry, impact and mark eligibility, the fixed-window arithmetic, sensitivity, and ranking against versioned synthetic vectors. The track screen flags definite backtracking; ambiguous visual evidence still needs manual review. |
+| Browser flow and native adapter | The desktop fixture journey is the next checkpoint. The native experiment depends on the camera qualification. |
 | Pixel file timing, quality and owner usability | Pending the original Pixel 6 pilot clips. |
 | Paired reference speed error and winner selection | Pending suitable same-shot footage, geometry, timing and trace provenance. |
 
 ## Handoff
 
-Start from `feat/first-measurement`, based on `main` at `b8fcd4d`. For the first device task, film the short 1/8× Pixel 6 stock-camera clock trial, copy the untouched file over USB, and compare decoded samples with the clock in Step 1. The first coding task is the pure TypeScript measurement core and synthetic verification from Step 3. That work can proceed while originals and reference footage are being collected. Record device findings in [current status](../status.md). Follow the [commit and push workflow](../../AGENTS.md#git-and-delegation) after each completed change.
+Continue on `feat/first-measurement`, based on `main` at `b8fcd4d`. The pure TypeScript core and synthetic fixtures cover the calculation portion of Step 3. For the first device task, film the short 1/8× Pixel 6 stock-camera clock trial, copy the untouched file over USB, and compare decoded samples with the clock in Step 1. Record device findings in [current status](../status.md). Follow the [commit and push workflow](../../AGENTS.md#git-and-delegation) after each completed change.
 
-Move forward with the desktop reviewer when the capture mapping and cork visibility qualify. Use the local decoding branch if a verified original fails browser decoding. Use the Android experiment if viable stock footage has lost its timebase. If paired results show bias, resolve scale, depth and contact timing before reducing human review.
+Exercise the desktop reviewer against generated media while the original files are being collected. Qualify the production import route when the capture mapping and cork visibility have evidence. Use the local decoding branch if a verified original fails browser decoding. Use the Android experiment if viable stock footage has lost its timebase. If paired results show bias, resolve scale, depth and contact timing before reducing human review.
 
 After the manual measurement and accuracy gates, suggest impact brackets and cork tracks for confirmation and measure correction effort and false successes. Release native Android capture on qualified devices using the same contract. Qualify iOS capture/import with the same fixtures and device evidence, and retain the web reviewer. Next, detect rally boundaries and candidate smashes automatically, ranking only measurable shots and keeping the close and unavailable states. Add history and personal bests once results remain comparable across sessions.

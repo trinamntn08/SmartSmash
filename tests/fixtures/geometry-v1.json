@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "absoluteMetreTolerance": 1e-9,
+  "planeCornersM": [{"x": 0, "y": 0}, {"x": 4, "y": 0}, {"x": 4, "y": 2}, {"x": 0, "y": 2}],
+  "affineCornersPx": [{"x": 100, "y": 400}, {"x": 500, "y": 400}, {"x": 500, "y": 200}, {"x": 100, "y": 200}],
+  "affineCheckPx": [{"x": 200, "y": 300}, {"x": 400, "y": 300}],
+  "projectionFormula": "u=(100+90x+15y)/(1+0.05x+0.1y), v=(370+10x-98y)/(1+0.05x+0.1y)",
+  "projectiveCornersPx": [{"x": 100, "y": 370}, {"x": 383.33333333333337, "y": 341.6666666666667}, {"x": 350, "y": 152.85714285714286}, {"x": 108.33333333333334, "y": 145}],
+  "projectiveCheckPx": [{"x": 178.26086956521738, "y": 245.21739130434779}, {"x": 308, "y": 241.6}],
+  "checkLengthM": 2,
+  "testPointM": {"x": 2.75, "y": 0.8},
+  "affineTestPointPx": {"x": 375, "y": 320},
+  "projectiveTestPointPx": {"x": 295.2772073921971, "y": 262.09445585215605}
+}

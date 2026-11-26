@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "metricVersion": "plane-cork-15-45ms-v1",
+  "calibration": {
+    "planeM": [
+      { "x": 0, "y": 0 },
+      { "x": 4, "y": 0 },
+      { "x": 4, "y": 2 },
+      { "x": 0, "y": 2 }
+    ],
+    "orientedPixels": [
+      { "x": 100, "y": 400 },
+      { "x": 500, "y": 400 },
+      { "x": 500, "y": 200 },
+      { "x": 100, "y": 200 }
+    ],
+    "checkEndpointsPx": [{ "x": 150, "y": 300 }, { "x": 450, "y": 300 }],
+    "checkLengthM": 3
+  },
+  "straight": {
+    "impactBracketRelativeUs": [-4000, 4000],
+    "marks": [
+      { "captureRelativeUs": 10000, "pointPx": { "x": 210, "y": 300 } },
+      { "captureRelativeUs": 18000, "pointPx": { "x": 258, "y": 300 } },
+      { "captureRelativeUs": 26000, "pointPx": { "x": 306, "y": 300 } },
+      { "captureRelativeUs": 34000, "pointPx": { "x": 354, "y": 300 } },
+      { "captureRelativeUs": 42000, "pointPx": { "x": 402, "y": 300 } },
+      { "captureRelativeUs": 50000, "pointPx": { "x": 450, "y": 300 } }
+    ],
+    "expected": {
+      "intervalRelativeUs": [15000, 45000],
+      "endpointsM": [{ "x": 1.4, "y": 1 }, { "x": 3.2, "y": 1 }],
+      "pathM": 1.8,
+      "chordM": 1.8,
+      "nominalKmh": 216,
+      "toleranceKmh": 0.000001
+    }
+  },
+  "bend": {
+    "impactBracketRelativeUs": [-1, 1],
+    "marks": [
+      { "captureRelativeUs": 10000, "pointPx": { "x": 140, "y": 300 } },
+      { "captureRelativeUs": 20000, "pointPx": { "x": 180, "y": 300 } },
+      { "captureRelativeUs": 30000, "pointPx": { "x": 220, "y": 300 } },
+      { "captureRelativeUs": 40000, "pointPx": { "x": 220, "y": 260 } },
+      { "captureRelativeUs": 50000, "pointPx": { "x": 220, "y": 220 } }
+    ],
+    "expected": {
+      "intervalRelativeUs": [15000, 45000],
+      "endpointsM": [{ "x": 0.6, "y": 1 }, { "x": 1.2, "y": 1.6 }],
+      "pathM": 1.2,
+      "chordM": 0.848528137423857,
+      "nominalKmh": 144,
+      "toleranceKmh": 0.000001
+    }
+  },
+  "ranking": {
+    "speedsMPerSecond": [50, 70, 60, 75],
+    "expectedSortedIds": ["shot-2", "shot-3", "shot-1"],
+    "expectedWinnerKmh": 252,
+    "expectedReviewed": 4,
+    "expectedMeasurable": 3,
+    "closeSpeedsMPerSecond": [60, 61],
+    "closeExpectedKmh": [216, 219.6]
+  }
+}

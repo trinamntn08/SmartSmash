@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "trackTimeBase": { "numerator": 1, "denominator": 30000 },
+  "ptsOriginTicks": 9000,
+  "captureOriginUs": 20000,
+  "samples": [
+    { "ordinal": 10, "ptsTicks": 9000, "dtsTicks": 8000, "durationTicks": 1000, "presentationUs": 450000, "sync": true, "exposure": "distinct" },
+    { "ordinal": 11, "ptsTicks": 11000, "dtsTicks": 9000, "durationTicks": 1000, "presentationUs": 516667, "sync": false, "exposure": "distinct" },
+    { "ordinal": 12, "ptsTicks": 10000, "dtsTicks": 10000, "durationTicks": 1000, "presentationUs": 483333, "sync": false, "exposure": "distinct" },
+    { "ordinal": 13, "ptsTicks": 14000, "dtsTicks": 11000, "durationTicks": 1000, "presentationUs": 616667, "sync": false, "exposure": "distinct" }
+  ],
+  "expectedOrdinals": [10, 12, 11, 13],
+  "expected4xCaptureUs": [20000, 28333, 36667, 61667],
+  "expected8xCaptureUs": [20000, 24167, 28333, 40833]
+}

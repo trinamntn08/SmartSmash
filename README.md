@@ -21,8 +21,16 @@ git switch feat/first-measurement
 git log -1 --oneline
 ```
 
-Start the [Pixel 6 timing trial](docs/plans/first-measurement.md#1-qualify-the-pixel-6-camera-to-file-route) with FFmpeg and FFprobe. Keep original videos in a private folder outside the repository. The first coding change can proceed with the [measurement fixtures](docs/plans/first-measurement.md#3-implement-the-measurement-contract-and-fixtures) while the Pixel clips are collected.
+Start the [Pixel 6 timing trial](docs/plans/first-measurement.md#1-qualify-the-pixel-6-camera-to-file-route) with FFmpeg and FFprobe. Keep original videos in a private folder outside the repository. The [measurement fixtures](docs/plans/first-measurement.md#3-implement-the-measurement-contract-and-fixtures) exercise the core while the Pixel clips are collected.
 
-Use Node.js 24 LTS and npm for the first TypeScript slice. Google Chrome is the first browser test target. See [current status](docs/status.md) for the versions checked on the development machine. Add the working install, run, and test commands here with the app scaffold.
+Use Node.js 24 LTS and npm. The measurement package uses TypeScript and Vitest, with versions pinned in [package.json](package.json).
+
+```powershell
+npm ci
+npm run typecheck
+npm run test:unit
+```
+
+The unit suite checks capture-time mapping, plane calibration, speed and sensitivity, eligibility, and ranking. The [first measurement plan](docs/plans/first-measurement.md#exact-calculation-and-adapter-fixtures) describes the expected results.
 
 The Git remote `origin` points to the [SmartSmash GitHub repository](https://github.com/trinamntn08/SmartSmash). After checks pass, record the branch in the commit message and push each commit to the matching GitHub branch. See the [commit and push workflow](AGENTS.md#git-and-delegation) for the trailer format and handoff details.
