@@ -10,6 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test:unit": "vitest run tests/unit",
     "fixture:browser": "node scripts/generate-browser-fixture.mjs",
+    "fetch:reference": "node scripts/fetch-reference.mjs",
+    "validate:reference": "npm run build && vitest run tests/reference",
     "test:e2e": "npm run fixture:browser && playwright test",
     "dev": "vite",
     "build": "npm run fixture:browser && vite build",

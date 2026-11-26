@@ -185,6 +185,13 @@ Publish portable versioned JSON descriptions, synthetic input vectors, and expec
 - Verified the `Figure3.txt` MD5 `93d0a4f1a5458ff6ed51c9221b8cae3d`. Parse the first three tab-separated fields using decimal commas. The header labels time as ms, but the numeric spacing of approximately 0.000338 matches the published sub-millisecond capture cadence only when the numeric values are seconds. Consecutive position differences on that scale also yield velocities of the order reported in the table. Use seconds explicitly and record the inferred header discrepancy. The series starts near `t = 0` and `x = 0` and the paper measures distance from racket impact. This supports an impact-relative origin. The exact contact-frame convention/offset remains undocumented for this export, so use the supplied zero as a provisional numerical anchor only. [Figure 3 source file](https://zenodo.org/records/18142286/files/Figure3.txt?download=1) · [Author preprint, Figure 3 and method](https://arxiv.org/pdf/2601.01412)
 - Reproduced the benchmark using endpoints at numeric times 0.015 and 0.045, bracketed by 0.014880/0.015218 and 0.044978/0.045316 seconds. Linear interpolation gives metre endpoints (1.308408, 2.757331) and (3.207492, 2.332527). The sampled 2D path length between them is 1.954162 m or 234.499 km/h. The chord is 1.946016 m or 233.522 km/h. The ~234 km/h number is a centre-of-mass numerical benchmark using the inferred zero. It supplies no paired video or Pixel speed-error result. Keep the source file outside Git and use the stated endpoints and calculation for reproduction. [Zenodo dataset](https://zenodo.org/records/18142286)
 
+**Public reference run**
+
+- Downloaded and verified `Figure3.txt`, `Figure4.txt`, `Figure5.txt`, and both smash MP4s under CC BY 4.0. The two companion speed tables use distance as their independent variable. The clips show the strike and shuttle, and inspection found no visible capture time or independent flight-plane scale for this comparison. [Dataset and checksums](https://zenodo.org/records/18142286) · [Dataset license](https://datasetcatalog.nlm.nih.gov/dataset?q=0001941932)
+- The production calculation core returned **234.499 km/h** on the Figure 3 numerical benchmark and **233.522 km/h** for its chord diagnostic. The median source interval was 338 µs using the inferred seconds. Across all downsampling phases, the maximum absolute change from the dense result was 1.083 km/h near 247 samples/s and 1.626 km/h near 123 samples/s. A sample near 60 samples/s failed the mark-gap check. This measures sensitivity to sampling on one published trace.
+- FFprobe decoded 722 and 150 frames at 30 fps presentation. The browser file picker rejected both recordings with no manifest and rejected the same two recordings with the unrelated synthetic timing manifest. The run yielded zero paired speed comparisons and zero paired winner groups.
+- TrackNetV2/3 provides image-coordinate annotations, which can support later tracking tests. The stereo speed study releases trajectories and annotations on request and withholds raw footage. The event-camera study offers its reference trial data on request. None of these releases supplied a downloadable same-shot cork-speed pair for this run. [TrackNet dataset](https://hackmd.io/@TUIK/rJkRW54cU) · [Stereo validation study](https://arxiv.org/abs/2611.00031) · [Event-camera validation study](https://arxiv.org/pdf/2605.28011)
+
 **Run the owner workflow**
 
 - Use 1/8× as the predeclared primary stock mode. Keep each original and the calibration sequence linked by hashes. Have the owner complete one uninterrupted file-to-result run. Time import, marking/replay responsiveness and review effort. For each of the ten primary attempts record whether timing passes, the number and spacing of clear cork samples, impact bracket, calibration residual, score or primary failure and relevant secondary issues. Compare the five 1/4× attempts and the 60 fps control separately. Keep the denominator at ten primary attempts even if some attempts fail. If an alternate mode becomes primary, test a fresh set of ten attempts.
@@ -236,15 +243,19 @@ npm run build
 npm run dev -- --host 127.0.0.1
 ```
 
-Configure `test:e2e` to start a local test server on its own and use the installed Google Chrome channel, with the synthetic media included in test fixtures. Use the printed localhost URL from `dev` for the manual owner rehearsal. After exporting reviews, run a future `validate:reference` script against a manifest containing verified source hashes, timing, calibrated trajectory or speed trace, contact alignment, feature type, uncertainty and group ID. Include rejection and coverage statistics in its output.
+The browser suite starts its own server using installed Chrome. Use the printed localhost URL from `dev` for the manual owner rehearsal. Run the public checks with the commands below. They generate `.tmp/reference/collet-validation.json`.
 
 ```powershell
-npm run validate:reference -- --manifest 'D:\SmartSmash-pilot\reference\paired.json' --reviews 'D:\SmartSmash-pilot\reviews' --out '.tmp/reference/results.json'
+npm run fetch:reference
+npm run validate:reference
 ```
+
+Once eligible paired recordings are available, compare exported reviews against a manifest containing the verified source hashes, capture timing, calibrated trajectory or speed trace, contact alignment, feature type, uncertainty and group ID. Include rejection and coverage statistics.
 
 | Verification | Current evidence |
 | --- | --- |
 | Public source checks | Official camera and decoder documentation consulted. The two public Collet MP4s and Figure 3 values were checked as described above. |
+| Public reference validation | Five downloaded files verified. The production-core benchmark and downsampling checks passed, and Chrome blocked scoring both unqualified clips. See the public reference run above. |
 | Inspection command smoke test | FFmpeg and FFprobe 8.1.1 produced the documented JSON, frame hashes, PNG frames, and retimed copy from a temporary synthetic AVC MP4. The Pixel-specific interpretation is pending. |
 | Calculation and manifest fixtures | `npm ci`, `npm run typecheck`, and `npm run test:unit` passed with 61 tests. The track screen flags definite backtracking. Ambiguous visual evidence still needs manual review. |
 | Desktop fixture flow | `npm run test:e2e` passed all five tests in installed Chrome. The fixture generator verifies 100 sample timestamps and frame order with FFprobe and distinct images with FFmpeg frame hashes. In Chrome, 2 of 3 reviewed shots were measurable, the 252 km/h leader replayed its source frames, and sole, close, and no-measurement outcomes were correct. Verified timing and decode failures, frame cancellation, zoomed marking, duplicate handling, calibration edits, export privacy, and session cleanup. `npm run build` passed. The built app also imported the fixture and drew its first source sample in Chrome through Vite preview. |

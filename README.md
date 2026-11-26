@@ -63,4 +63,15 @@ npm run apk
 
 Install `.tmp/deliverables/SmartSmash-preview.apk` on the test phone, open **SmartSmash Preview**, and tap **Open demo recording**. The APK is debug-signed and bundles the same review UI and synthetic demo. The [Android preview decision](docs/decisions/0003-package-the-android-preview.md) describes the asset route and remaining device validation.
 
+## Public reference checks
+
+Use `curl`, FFmpeg, FFprobe, and installed Chrome. The download caches the open Collet files, checks each published MD5, and keeps media outside Git. The validation command measures the published centre-of-mass trace through the calculation core and checks that the app rejects the two real clips with unverified capture timing.
+
+```powershell
+npm run fetch:reference
+npm run validate:reference
+```
+
+The recordings and tables are in `.tmp/reference/collet-18142286/`, and the results are in `.tmp/reference/collet-validation.json`. The [reference validation plan](docs/plans/first-measurement.md#5-validate-reference-accuracy-and-the-owner-workflow) describes what these checks establish and what a paired speed comparison still needs.
+
 The Git remote `origin` points to the [SmartSmash GitHub repository](https://github.com/trinamntn08/SmartSmash). After checks pass, record the branch in the commit message and push each commit to the matching GitHub branch. See the [commit and push workflow](AGENTS.md#git-and-delegation) for the trailer format and handoff details.
