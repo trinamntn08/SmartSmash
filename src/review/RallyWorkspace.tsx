@@ -42,27 +42,28 @@ const cornerShortLabels: Record<CourtCorner, string> = {
 export function RallyWorkspace({ media, reviews, session, onChange, position, onNavigate }: RallyWorkspaceProps) {
   const frameArea = useRef<HTMLDivElement>(null);
   const focusPoint = useRef(false);
-  const playbackClock = useRef<{ startedAtMs: number; captureUs: number } | null>(null);
+  const playbackClock = useRef<{ startedAtMs: number; timeUs: number } | null>(null);
   const [readyFrame, setReadyFrame] = useState<string | null>(null);
   const [placement, setPlacement] = useState<RallyPlacement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const { draft, courtFrameId, courtMarks } = session;
   const frames = media.index.frames;
+  const { timeline } = media;
   const frame = frames[position];
   const positions = useMemo(() => new Map(frames.map(({ id }, index) => [id, index])), [frames]);
-  const analysis = useMemo(() => analyzeRally(draft, frames, reviews), [draft, frames, reviews]);
+  const analysis = useMemo(() => analyzeRally(draft, frames, reviews, timeline), [draft, frames, reviews, timeline]);
   const playbackFrames = useMemo(() => Array.from(analysis.frames.values()).map((entry) => ({
-    captureUs: entry.captureUs, position: positions.get(entry.id)!,
+    timeUs: entry.timeUs, position: positions.get(entry.id)!,
   })), [analysis.frames, positions]);
   const view = rallyFrame(analysis, frame.id);
-  const canAnnotate = !playing && readyFrame === frame.id && isRallyTimeFrame(frame);
+  const canAnnotate = !playing && readyFrame === frame.id && isRallyTimeFrame(frame, timeline);
   const inRally = view.elapsedUs !== null;
   const courtChanged = courtCornerLabels.some((corner, index) => courtMarks[corner] !== draft.courtCorners?.[index]);
   const calibratedRallyFrame = inRally && !courtChanged && draft.courtCorners !== null;
   const canTrack = canAnnotate && calibratedRallyFrame;
   const placementLabel = !placement ? null : 'corner' in placement
-    ? (isRallyTimeFrame(frame) && (courtFrameId === null || courtFrameId === frame.id) ? `${placement.corner} court corner` : null)
+    ? (isRallyTimeFrame(frame, timeline) && (courtFrameId === null || courtFrameId === frame.id) ? `${placement.corner} court corner` : null)
     : calibratedRallyFrame ? `Place ${draft.players.find(({ id }) => id === placement.playerId)?.name || 'player'} on the floor` : null;
 
   useEffect(() => {
@@ -73,11 +74,11 @@ export function RallyWorkspace({ media, reviews, session, onChange, position, on
       setPlaying(false);
       return;
     }
-    const deadline = clock.startedAtMs + (playbackFrames[nextIndex].captureUs - clock.captureUs) / 1000;
+    const deadline = clock.startedAtMs + (playbackFrames[nextIndex].timeUs - clock.timeUs) / 1000;
     const timer = window.setTimeout(() => {
-      const targetCaptureUs = clock.captureUs + (performance.now() - clock.startedAtMs) * 1000;
+      const targetUs = clock.timeUs + (performance.now() - clock.startedAtMs) * 1000;
       let target = nextIndex;
-      while (target + 1 < playbackFrames.length && playbackFrames[target + 1].captureUs <= targetCaptureUs) target++;
+      while (target + 1 < playbackFrames.length && playbackFrames[target + 1].timeUs <= targetUs) target++;
       onNavigate(playbackFrames[target].position);
     }, Math.max(0, deadline - performance.now()));
     return () => window.clearTimeout(timer);
@@ -118,11 +119,11 @@ export function RallyWorkspace({ media, reviews, session, onChange, position, on
     const range = analysis.range;
     if (!range) return;
     const current = analysis.frames.get(frame.id);
-    const start = current && current.captureUs < range.end.captureUs ? current : range.start;
+    const start = current && current.timeUs < range.end.timeUs ? current : range.start;
     setPlacement(null);
     setNotice(null);
     seek(start.id);
-    playbackClock.current = { startedAtMs: performance.now(), captureUs: start.captureUs };
+    playbackClock.current = { startedAtMs: performance.now(), timeUs: start.timeUs };
     setPlaying(true);
   }
 
@@ -130,8 +131,10 @@ export function RallyWorkspace({ media, reviews, session, onChange, position, on
     if (id !== null && !canAnnotate) return;
     const patch = { [kind]: id };
     const next = { ...draft, ...patch };
-    if (next.startFrameId && next.endFrameId && !analyzeRally(next, frames, []).range) {
-      setNotice('The start must precede the end within one verified timing segment. Clear the other bound to move the rally.');
+    if (next.startFrameId && next.endFrameId && !analyzeRally(next, frames, [], timeline).range) {
+      setNotice(timeline === 'presentation'
+        ? 'Choose a start before the end on the video timeline. Clear the other bound to move the rally.'
+        : 'The start must precede the end within one verified timing segment. Clear the other bound to move the rally.');
       return;
     }
     patchDraft(patch);
@@ -226,10 +229,11 @@ export function RallyWorkspace({ media, reviews, session, onChange, position, on
       <FrameViewer media={media} position={position} frame={frame} onNavigate={navigate} placement={placementLabel}
         marks={corners} onPlace={placePoint} onFrameReady={setReadyFrame} playback={playing} onPlaybackChange={setPlaying}
         showNavigation reviewedCount={0} resultSpeedKmh={null} rally={view} />
-      <RallyAnalytics view={view} />
+      <RallyAnalytics view={view} presentation={timeline === 'presentation'} />
     </div>
     <RallyControls draft={draft} courtMarks={courtMarks} courtFrameId={courtFrameId} frame={frame} frameLabel={frameLabel}
-      contacts={analysis.contacts} placement={placement} notice={notice} playing={playing} canAnnotate={canAnnotate} inRally={inRally}
+      contacts={analysis.contacts} placement={placement} notice={notice} playing={playing} canAnnotate={canAnnotate}
+      inRally={inRally} presentation={timeline === 'presentation'}
       onBoundary={setBoundary} onSeek={seek} onStroke={changeStroke}
       onCourtCorner={(corner, fromKeyboard) => selectPlacement({ corner }, fromKeyboard)} onConfirmCourt={confirmCourt} onResetCourt={resetCourt}
       onPlayerName={changePlayerName} onPlayerSelect={(playerId, fromKeyboard) => selectPlacement({ playerId }, fromKeyboard)}

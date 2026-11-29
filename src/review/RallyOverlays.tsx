@@ -17,10 +17,16 @@ function elapsedTime(microseconds: number): string {
   return `${minutes}:${seconds}.${tenths % 10}`;
 }
 
-export function RallyFrameMetrics({ view }: { readonly view: RallyFrameView }) {
-  return <RallyMetrics label="Rally metrics" metrics={[
-    { label: 'Rally time', value: view.elapsedUs === null ? '—' : elapsedTime(view.elapsedUs) },
-    { label: 'Strokes', value: view.strokeCount ?? '—' },
+export function RallyFrameMetrics({ view, videoTimeUs }: {
+  readonly view: RallyFrameView;
+  readonly videoTimeUs?: number;
+}) {
+  const rallyTime = { label: 'Rally time', value: view.elapsedUs === null ? '—' : elapsedTime(view.elapsedUs) };
+  const strokes = { label: 'Strokes', value: view.strokeCount ?? '—' };
+  return <RallyMetrics label="Rally metrics" metrics={videoTimeUs !== undefined ? [
+    { label: 'Video time', value: elapsedTime(videoTimeUs) }, rallyTime, strokes,
+  ] : [
+    rallyTime, strokes,
     { label: 'Shuttle speed', value: view.speedKmh === null ? '—' : Math.round(view.speedKmh),
       unit: view.speedKmh === null ? undefined : 'km/h' },
   ]} />;
@@ -75,7 +81,7 @@ function CourtMap({ players }: { readonly players: readonly RallyPlayerView[] })
   </section>;
 }
 
-export function RallyAnalytics({ view }: { readonly view: RallyFrameView }) {
+export function RallyAnalytics({ view, presentation }: { readonly view: RallyFrameView; readonly presentation: boolean }) {
   const greatestDistance = Math.max(0, ...view.players.map(({ distanceM }) => distanceM ?? 0));
   return <div className="rally-analytics">
     <section className="rally-distances broadcast-panel" aria-labelledby="rally-distance-title">
@@ -87,7 +93,8 @@ export function RallyAnalytics({ view }: { readonly view: RallyFrameView }) {
             <span style={{ width: greatestDistance > 0 ? `${(distanceM ?? 0) / greatestDistance * 100}%` : 0 }} />
           </span>
           <span className="movement-distance">{distanceM === null ? '—' : `${distanceM.toFixed(1)} m`}</span>
-          <small>{coverage === null ? 'No coverage yet' : `${Math.round(coverage * 100)}% tracked`}</small>
+          <small>{coverage === null ? (presentation ? 'No video-time coverage yet' : 'No coverage yet') :
+            `${Math.round(coverage * 100)}% ${presentation ? 'video-time coverage' : 'tracked'}`}</small>
         </li>)}
       </ul>
       <p>Distances estimate movement during tracked portions of the rally.</p>

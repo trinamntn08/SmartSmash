@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 
-import { openAvcSource } from './avc-source';
+import { openAvcSource, openPresentationAvcSource } from './avc-source';
 import { FrameReader } from './frame-reader';
 import { aborted, failureIssue, MediaError } from './media-error';
 import type { MediaRequest, MediaResponse } from './messages';
@@ -33,7 +33,9 @@ worker.onmessage = ({ data: request }: MessageEvent<MediaRequest>) => {
     try {
       signal.throwIfAborted();
       if (request.type === 'open') {
-        const source = await openAvcSource(request.recording, request.manifest, signal);
+        const source = request.manifest
+          ? await openAvcSource(request.recording, request.manifest, signal)
+          : await openPresentationAvcSource(request.recording, signal);
         reader = new FrameReader(request.recording, source);
         await reader.probe(signal);
         send({ type: 'opened', id: request.id, media: source.metadata });

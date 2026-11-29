@@ -37,6 +37,22 @@ describe('rally analysis', () => {
     expect(rallyFrame(analysis, '6')).toMatchObject({ elapsedUs: 1_250_000, strokeCount: 2 });
   });
 
+  it('uses video time when presentation frames have no capture evidence', () => {
+    const videoFrames = frames.map((frame) => ({
+      ...frame, captureUs: null, segmentId: null, exposure: 'uncertain' as const,
+      presentationUs: 100_000 * frame.ordinal,
+    }));
+    const marked = draft([
+      { frameId: '1', pointPx: pixel(1, 1) },
+      { frameId: '3', pointPx: pixel(4, 5) },
+    ]);
+    expect(analyzeRally(marked, videoFrames, []).range).toBeNull();
+    const analysis = analyzeRally(marked, videoFrames, [], 'presentation');
+    expect(rallyFrame(analysis, '2')).toMatchObject({ elapsedUs: 100_000, strokeCount: 1, speedKmh: null });
+    expect(rallyFrame(analysis, '3').players[0].distanceM).toBeCloseTo(5, 8);
+    expect(analysis.range?.start.captureUs).toBeNull();
+  });
+
   it('rejects cross-segment, reversed, and unverified rally ranges', () => {
     const interrupted = frames.map((frame) => frame.id === '5' ? { ...frame, segmentId: 'other' } : frame);
     expect(analyzeRally(draft(), interrupted, []).range).toBeNull();

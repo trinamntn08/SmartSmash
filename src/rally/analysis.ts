@@ -1,3 +1,4 @@
+import type { MediaTimeline } from '../media/contracts';
 import type { IndexedFrame, Matrix3, Point, Quad, ShotReview } from '../measurement/contracts';
 import { fitHomography, invertMatrix3, projectPoint } from '../measurement/geometry';
 
@@ -25,7 +26,7 @@ export interface RallyDraft {
   readonly players: readonly RallyPlayer[];
 }
 
-type RallyTimeFrame = IndexedFrame & { readonly captureUs: number; readonly segmentId: string };
+type RallyTimeFrame = IndexedFrame & { readonly timeUs: number };
 
 interface RallyRange {
   readonly start: RallyTimeFrame;
@@ -96,25 +97,37 @@ function blockingTiming(frame: IndexedFrame): boolean {
   return frame.issues.some(({ stage, severity }) => stage === 'timing' && severity === 'blocking');
 }
 
-export function isRallyTimeFrame(frame: IndexedFrame | undefined): frame is RallyTimeFrame {
-  return frame !== undefined && frame.exposure === 'distinct' && frame.captureUs !== null &&
-    Number.isSafeInteger(frame.captureUs) && Boolean(frame.segmentId) && !blockingTiming(frame);
+function rallyTime(frame: IndexedFrame | undefined, timeline: MediaTimeline): number | null {
+  if (!frame || blockingTiming(frame)) return null;
+  if (timeline === 'presentation') {
+    return Number.isSafeInteger(frame.presentationUs) && frame.presentationUs >= 0 ? frame.presentationUs : null;
+  }
+  return frame.exposure === 'distinct' && frame.captureUs !== null &&
+    Number.isSafeInteger(frame.captureUs) && frame.segmentId ? frame.captureUs : null;
+}
+
+export function isRallyTimeFrame(frame: IndexedFrame | undefined, timeline: MediaTimeline = 'capture'): boolean {
+  return rallyTime(frame, timeline) !== null;
 }
 
 function rallyRange(
-  draft: RallyDraft, frames: readonly IndexedFrame[],
+  draft: RallyDraft, frames: readonly IndexedFrame[], timeline: MediaTimeline,
 ): { range: RallyRange; timed: readonly RallyTimeFrame[] } | null {
   const startIndex = frames.findIndex(({ id }) => id === draft.startFrameId);
   const endIndex = frames.findIndex(({ id }) => id === draft.endFrameId);
   if (startIndex < 0 || endIndex <= startIndex) return null;
   const start = frames[startIndex];
-  const end = frames[endIndex];
-  if (!isRallyTimeFrame(start) || !isRallyTimeFrame(end) || end.captureUs <= start.captureUs) return null;
   const between = frames.slice(startIndex, endIndex + 1);
-  if (between.some((frame) => frame.segmentId !== start.segmentId || blockingTiming(frame))) return null;
-  const timed = between.filter(isRallyTimeFrame);
-  if (timed.some((frame, index) => index > 0 && frame.captureUs <= timed[index - 1].captureUs)) return null;
-  return { range: { start, end }, timed };
+  if (between.some((frame) => blockingTiming(frame) || (timeline === 'capture' && frame.segmentId !== start.segmentId))) return null;
+  const timed = between.flatMap((frame) => {
+    const timeUs = rallyTime(frame, timeline);
+    return timeUs === null ? [] : [{ ...frame, timeUs }];
+  });
+  const first = timed[0];
+  const last = timed[timed.length - 1];
+  if (first?.id !== start.id || last?.id !== frames[endIndex].id ||
+    timed.some((frame, index) => index > 0 && frame.timeUs <= timed[index - 1].timeUs)) return null;
+  return { range: { start: first, end: last }, timed };
 }
 
 function measuredSpeeds(reviews: readonly ShotReview[]): Map<string, number | null> {
@@ -141,7 +154,7 @@ function playerTrack(
     const frame = frames.get(frameId);
     if (!frame) continue;
     const pointM = pointPx && toCourt && courtSide(toCourt, pointPx) === side ? projectPoint(toCourt, pointPx) : null;
-    projected.set(frameId, { time: frame.captureUs, pointPx, pointM });
+    projected.set(frameId, { time: frame.timeUs, pointPx, pointM });
   }
   const marks = Array.from(projected.values()).sort((left, right) => left.time - right.time);
   const edges: TrackEdge[] = [];
@@ -166,14 +179,15 @@ function playerTrack(
 
 export function analyzeRally(
   draft: RallyDraft, frames: readonly IndexedFrame[], reviews: readonly ShotReview[],
+  timeline: MediaTimeline = 'capture',
 ): RallyAnalysis {
-  const bounded = rallyRange(draft, frames);
+  const bounded = rallyRange(draft, frames, timeline);
   const rallyFrames = new Map(bounded?.timed.map((frame) => [frame.id, frame]));
-  const speeds = measuredSpeeds(reviews);
+  const speeds = measuredSpeeds(timeline === 'capture' ? reviews : []);
   const contacts = Array.from(new Set(draft.contactFrameIds)).flatMap((id) => {
     const frame = rallyFrames.get(id);
     return frame ? [{ frame, speedKmh: speeds.get(id) ?? null }] : [];
-  }).sort((left, right) => left.frame.captureUs - right.frame.captureUs);
+  }).sort((left, right) => left.frame.timeUs - right.frame.timeUs);
   const toCourt = draft.courtCorners ? calibrateCourt(draft.courtCorners) : null;
   const side = toCourt && draft.courtCorners ? courtSide(toCourt, draft.courtCorners[0]) : 0;
   return {
@@ -213,13 +227,13 @@ function playerView(
   if (!range || !frame) {
     return { id, name, pointPx: null, pointM: null, trailM: [], distanceM: null, coverage: null };
   }
-  const time = frame.captureUs;
+  const time = frame.timeUs;
   const atFrame = track.marks.find((mark) => mark.time === time);
   const edge = track.edges.findLast(({ fromTime }) => fromTime < time);
   const hasPosition = edge && time <= edge.toTime;
   const pointM = atFrame ? atFrame.pointM : hasPosition ? interpolate(edge, time) : null;
   const pointPx = atFrame ? atFrame.pointPx : pointM && toSource ? projectPoint(toSource, pointM) : null;
-  const elapsedUs = time - range.start.captureUs;
+  const elapsedUs = time - range.start.timeUs;
   const duration = edge ? Math.min(time, edge.toTime) - edge.fromTime : 0;
   const distanceM = edge ? edge.earlierDistanceM + edge.distanceM * duration / (edge.toTime - edge.fromTime) : null;
   const coverage = edge && elapsedUs > 0 ? (edge.earlierTimeUs + duration) / elapsedUs : null;
@@ -229,9 +243,9 @@ function playerView(
 export function rallyFrame(analysis: RallyAnalysis, frameId: string): RallyFrameView {
   const { range, contacts, frames, tracks, toSource } = analysis;
   const frame = frames.get(frameId);
-  const contact = frame ? contacts.findLastIndex((entry) => entry.frame.captureUs <= frame.captureUs) : -1;
+  const contact = frame ? contacts.findLastIndex((entry) => entry.frame.timeUs <= frame.timeUs) : -1;
   return {
-    elapsedUs: range && frame ? frame.captureUs - range.start.captureUs : null,
+    elapsedUs: range && frame ? frame.timeUs - range.start.timeUs : null,
     strokeCount: frame ? contact + 1 : null,
     speedKmh: contacts[contact]?.speedKmh ?? null,
     players: tracks.map((track) => playerView(track, range, frame, toSource)),

@@ -56,6 +56,7 @@ export async function openBundledFrameMedia(
     return {
       ok: true,
       value: {
+        timeline: 'capture',
         label: recording.name,
         byteLength: recording.size,
         framingId: `${sourceSha256}:${index.value.clip.trackId}:${geometry.value.width}x${geometry.value.height}:identity`,

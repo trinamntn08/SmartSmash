@@ -313,6 +313,57 @@ summary { cursor: pointer; color: #ddeaf4; }
 }
 .file-field input, .stacked-field input, .stacked-field select { min-width: 0; width: 100%; }
 
+.video-link-dialog {
+  width: min(34rem, calc(100% - 2rem));
+  max-width: none;
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: .68rem;
+  background: var(--surface);
+  color: #eef6fc;
+  overscroll-behavior: contain;
+}
+.video-link-dialog::backdrop { background: #050d14bc; }
+.link-dialog-content { display: grid; gap: 1.1rem; padding: clamp(.9rem, 4vw, 1.45rem); }
+.link-dialog-header, .link-reference-header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.link-reference-header { flex-wrap: wrap; }
+.link-import-form, .link-bookmark-form, .link-manifest-field { display: grid; gap: .65rem; min-width: 0; }
+.link-manifest-field { gap: .3rem; }
+.link-import-form > p, .link-reference p { font-size: .88rem; }
+.link-reference { display: grid; gap: .9rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.link-reference-header h3:focus { outline: none; }
+.video-link-dialog a { color: var(--accent); }
+.video-link-action { min-height: 2.45rem; display: inline-flex; align-items: center; font-weight: 600; }
+.video-link-dialog a:focus-visible, .video-link-dialog textarea:focus-visible {
+  outline: 2px solid #b6f3fb;
+  outline-offset: 3px;
+}
+.link-bookmark-form textarea {
+  min-width: 0;
+  width: 100%;
+  padding: .5rem .62rem;
+  border: 1px solid var(--line);
+  border-radius: .42rem;
+  background: var(--field);
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+.link-bookmark-list { display: grid; gap: .5rem; margin: 0; padding: 0; list-style: none; }
+.link-bookmark-list li {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: .6rem;
+  padding: .5rem;
+  border: 1px solid var(--line);
+  border-radius: .42rem;
+  font-size: .84rem;
+}
+.link-bookmark-list li span { overflow-wrap: anywhere; white-space: pre-wrap; }
+.link-bookmark-list button { padding-inline: .45rem; min-height: 2rem; }
+
 .review-layout { max-width: 90rem; margin: 0 auto; padding: 1.25rem var(--page-gutter) 2rem; }
 .recording-bar {
   display: flex;
@@ -597,6 +648,8 @@ legend { font-weight: 650; padding: 0; color: #edf6fc; }
 }
 @media (max-width: 525px) {
   .header-actions:has(button) .local-status { display: none; }
+  .header-actions:has(.review-link-trigger) { gap: .35rem; flex-wrap: wrap; justify-content: flex-end; }
+  .header-actions:has(.review-link-trigger) button { padding-inline: .45rem; font-size: .8rem; }
   .start-layout { gap: .95rem; }
   .start-intro h2 { font-size: clamp(1.56rem, 7.2vw, 2rem); }
   .start-intro p { font-size: .94rem; }

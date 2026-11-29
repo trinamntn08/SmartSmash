@@ -10,6 +10,8 @@ const fixtureDirectory = new URL('../../.tmp/browser-fixtures/', import.meta.url
 const recording = fileURLToPath(new URL('synthetic-smashes.mp4', fixtureDirectory));
 const timing = fileURLToPath(new URL('synthetic-smashes.timing.json', fixtureDirectory));
 const retimed = fileURLToPath(new URL('unverified-retimed.mp4', fixtureDirectory));
+const linkedOrigin = 'https://clips.example';
+const appOrigin = 'http://127.0.0.1:4173';
 
 type SourcePoint = readonly number[];
 
@@ -138,6 +140,136 @@ async function markShot(page: Page, manifest: BrowserFixtureManifest, shot: (typ
 async function finalize(page: Page) {
   await page.getByRole('button', { name: 'Finish review', exact: true }).click();
 }
+
+async function openLinkDialog(page: Page) {
+  await page.getByRole('button', { name: 'Open link', exact: true }).click();
+  return page.getByRole('dialog', { name: 'Open link', exact: true });
+}
+
+test('keeps a timestamped YouTube reference and bookmarks without loading it automatically', async ({ page }) => {
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).origin !== appOrigin) requests.push(request.url());
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const dialog = await openLinkDialog(page);
+  await dialog.getByRole('textbox', { name: 'Video URL' }).fill('https://youtu.be/aB1cD2eF3_4?t=83');
+  await dialog.getByRole('button', { name: 'Open video link', exact: true }).click();
+  const reference = page.getByRole('region', { name: 'YouTube reference', exact: true });
+  await expect(reference.getByRole('link', { name: 'Open on YouTube', exact: true })).toHaveAttribute('href',
+    'https://www.youtube.com/watch?v=aB1cD2eF3_4&t=83s');
+  await reference.getByLabel('Bookmark time', { exact: true }).fill('1:35');
+  await reference.getByLabel('Bookmark note', { exact: true }).fill('Clear view of the doubles court');
+  await reference.getByRole('button', { name: 'Add bookmark', exact: true }).click();
+  await expect(reference.getByRole('link', { name: 'Open 1:35 on YouTube', exact: true })).toHaveAttribute('href',
+    'https://www.youtube.com/watch?v=aB1cD2eF3_4&t=95s');
+  await expect(reference).toContainText('Clear view of the doubles court');
+  expect(requests).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+test('reviews a linked retimed MP4 using video time and court-scaled distances', async ({ page }) => {
+  const url = `${linkedOrigin}/recording?signature=example`;
+  const bytes = await readFile(retimed);
+  const hash = createHash('sha256').update(bytes).digest('hex');
+  await page.route(url, (route) => route.fulfill({
+    body: bytes, contentType: 'video/mp4', headers: { 'access-control-allow-origin': appOrigin },
+  }));
+  await page.goto('/');
+  const dialog = await openLinkDialog(page);
+  await dialog.getByRole('textbox', { name: 'Video URL' }).fill(url);
+  await dialog.getByRole('button', { name: 'Open video link', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Rally analysis', exact: true })).toBeVisible();
+  await expect(page.getByText('Smash speed requires verified capture timing.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Review shots', exact: true })).toHaveCount(0);
+  const canvas = page.getByTestId('review-frame');
+  const firstSample = `${hash}:1:0`;
+  await expect(canvas).toHaveAttribute('data-frame-id', firstSample);
+  await page.getByRole('button', { name: 'Set rally start', exact: true }).click();
+
+  const corners = ['Mark near left', 'Mark near right', 'Mark far right', 'Mark far left'];
+  for (const [index, corner] of corners.entries()) await placeSlot(page, corner, fixture.target.corners[index]);
+  await page.getByRole('button', { name: 'Confirm court', exact: true }).click();
+  const frameNumber = page.getByRole('spinbutton', { name: 'Frame number', exact: true });
+  await frameNumber.fill('10');
+  await frameNumber.press('Enter');
+  await expect.poll(async () => {
+    const id = await canvas.getAttribute('data-frame-id');
+    return id?.startsWith(hash) && id !== firstSample;
+  }).toBe(true);
+  await page.getByRole('button', { name: 'Set rally end', exact: true }).click();
+  await page.getByRole('button', { name: 'Go to rally start', exact: true }).click();
+  await expect(canvas).toHaveAttribute('data-frame-id', firstSample);
+  await placeSlot(page, 'Mark player 1 position', [180, 220]);
+  await page.getByRole('button', { name: 'Go to rally end', exact: true }).click();
+  await placeSlot(page, 'Mark player 1 position', [391.2, 220]);
+  await page.getByRole('button', { name: 'Mark stroke', exact: true }).click();
+  const metrics = page.getByLabel('Rally metrics', { exact: true });
+  await expect(metrics.getByText('Video time', { exact: true }).locator('..').getByText('00:00.3', { exact: true })).toBeVisible();
+  const distances = page.getByRole('region', { name: 'Player distances', exact: true });
+  await expect(distances).toContainText('2.4 m');
+  await expect(distances).toContainText('100% video-time coverage');
+  await expect(page.getByText('signature=example')).toHaveCount(0);
+});
+
+test('preserves the active recording on link failure and accepts its matching manifest for a verified link', async ({ page }) => {
+  const manifest = await importFixture(page);
+  await goToFrame(page, manifest, 10);
+  const canvas = page.getByTestId('review-frame');
+  const bytes = await readFile(recording);
+  const fileHeaders = { 'access-control-allow-origin': appOrigin };
+  await page.route(`${linkedOrigin}/share`, (route) => route.fulfill({
+    body: '<title>Share page</title>', contentType: 'text/html', headers: fileHeaders,
+  }));
+  await page.route(`${linkedOrigin}/expired.mp4`, (route) => route.fulfill({
+    status: 403, body: 'expired', headers: fileHeaders,
+  }));
+  await page.route(`${linkedOrigin}/blocked.mp4`, (route) => route.abort('failed'));
+  await page.route(`${linkedOrigin}/fixture.mp4`, (route) => route.fulfill({
+    body: bytes, contentType: 'video/mp4', headers: fileHeaders,
+  }));
+  const dialog = await openLinkDialog(page);
+  const url = dialog.getByRole('textbox', { name: 'Video URL' });
+  const open = dialog.getByRole('button', { name: 'Open video link', exact: true });
+  const alert = dialog.getByRole('alert');
+  for (const [path, message] of [
+    ['share', /did not return an MP4/i],
+    ['expired.mp4', /unavailable/i],
+    ['blocked.mp4', /browser could not read/i],
+  ] as const) {
+    await url.fill(`${linkedOrigin}/${path}`);
+    await open.click();
+    await expect(alert).toContainText(message);
+    await expect(canvas).toHaveAttribute('data-frame-id', sourceFrameId(manifest, 10));
+  }
+
+  const slow = `${linkedOrigin}/slow.mp4`;
+  let releaseDownload!: () => void;
+  const stalled = new Promise<void>((resolve) => { releaseDownload = resolve; });
+  await page.route(slow, async (route) => {
+    await stalled;
+    await route.fulfill({ body: bytes, contentType: 'video/mp4', headers: fileHeaders }).catch(() => undefined);
+  });
+  try {
+    await url.fill(slow);
+    const request = page.waitForRequest(slow);
+    await open.click();
+    await request;
+    await dialog.getByRole('button', { name: 'Cancel import', exact: true }).click();
+    await expect(open).toBeEnabled();
+    await expect(canvas).toHaveAttribute('data-frame-id', sourceFrameId(manifest, 10));
+  } finally {
+    releaseDownload();
+  }
+
+  await url.fill(`${linkedOrigin}/fixture.mp4`);
+  await dialog.getByLabel('Timing manifest (optional)', { exact: true }).setInputFiles(timing);
+  await open.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(canvas).toHaveAttribute('data-frame-id', sourceFrameId(manifest, 1));
+  await expect(page.getByRole('heading', { name: 'Calibrate flight plane', exact: true })).toBeVisible();
+});
 
 test('shows the rally preview and opens the bundled demo at a phone-sized viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

@@ -23,6 +23,7 @@ interface RallyControlsProps {
   readonly playing: boolean;
   readonly canAnnotate: boolean;
   readonly inRally: boolean;
+  readonly presentation: boolean;
   readonly onBoundary: (kind: 'startFrameId' | 'endFrameId', id: string | null) => void;
   readonly onSeek: (id: string) => void;
   readonly onStroke: (id: string, marked: boolean) => void;
@@ -35,7 +36,7 @@ interface RallyControlsProps {
 }
 
 export function RallyControls({
-  draft, courtMarks, courtFrameId, frame, frameLabel, contacts, placement, notice, playing, canAnnotate, inRally,
+  draft, courtMarks, courtFrameId, frame, frameLabel, contacts, placement, notice, playing, canAnnotate, inRally, presentation,
   onBoundary, onSeek, onStroke, onCourtCorner, onConfirmCourt, onResetCourt, onPlayerName, onPlayerSelect, onPlayerMark,
 }: RallyControlsProps) {
   const markedStroke = draft.contactFrameIds.includes(frame.id);
@@ -69,7 +70,8 @@ export function RallyControls({
     </fieldset>
     <fieldset>
       <legend>Racket contacts</legend>
-      <p>Mark the first frame showing each contact or departure. Linked smash speeds are averages 15–45 ms after impact.</p>
+      <p>Mark the first frame showing each contact or departure.
+        {!presentation && ' Linked smash speeds are averages 15–45 ms after impact.'}</p>
       <div className="actions">
         <button type="button" disabled={!canAnnotate || !inRally || markedStroke} onClick={() => onStroke(frame.id, true)}>Mark stroke</button>
         <button type="button" disabled={!canAnnotate || !markedStroke} onClick={() => onStroke(frame.id, false)}>
@@ -81,7 +83,7 @@ export function RallyControls({
           <button type="button" aria-current={contact.id === frame.id ? 'true' : undefined} onClick={() => onSeek(contact.id)}
             aria-label={`Go to stroke ${index + 1}, ${frameLabel(contact.id).toLowerCase()}`}>
             <span>Stroke {index + 1} · {frameLabel(contact.id)}</span>
-            <small>{speedKmh === null ? 'Speed unavailable' : `${Math.round(speedKmh)} km/h`}</small>
+            {!presentation && <small>{speedKmh === null ? 'Speed unavailable' : `${Math.round(speedKmh)} km/h`}</small>}
           </button>
           <button type="button" disabled={playing} className="link-button" aria-label={`Remove stroke ${index + 1}`}
             onClick={() => onStroke(contact.id, false)}>Remove</button>
@@ -111,7 +113,7 @@ export function RallyControls({
     </fieldset>
     <fieldset>
       <legend>Players</legend>
-      <p>Set the rally bounds and confirm the court. Mark the floor between each player’s feet at turns and at least every 500 ms. Mark occlusions to break the path.</p>
+      <p>Set the rally bounds and confirm the court. Mark the floor between each player’s feet at turns and at least every 500 ms{presentation ? ' of video time' : ''}. Mark occlusions to break the path.</p>
       <ul className="rally-player-controls">
         {draft.players.map(({ id, name, marks }, index) => {
           const label = playerLabel(index);

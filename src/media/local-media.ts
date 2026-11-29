@@ -22,7 +22,17 @@ export async function openLocalMedia(
         'Capture timing is unverified. Select the timing manifest generated with the synthetic recording.').issue,
     };
   }
+  return openMedia(recording, manifest, signal);
+}
 
+export function openPresentationMedia(recording: File, signal?: AbortSignal): Promise<Outcome<ReviewMedia>> {
+  return openMedia(recording, null, signal);
+}
+
+async function openMedia(
+  recording: File, manifest: File | null, signal?: AbortSignal,
+): Promise<Outcome<ReviewMedia>> {
+  signal?.throwIfAborted();
   let worker: Worker;
   try {
     worker = new Worker(new URL('./media.worker.ts', import.meta.url), { type: 'module' });

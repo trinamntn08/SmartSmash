@@ -15,7 +15,7 @@ export function failureIssue(error: unknown): QualityIssue {
     : {
         stage: 'decoder',
         code: 'media-decode-failed',
-        message: 'Chrome could not decode the recording. Use the generated AVC fixture with its matching timing manifest.',
+        message: 'Chrome could not decode the recording. Try a supported AVC MP4.',
         severity: 'blocking',
       };
 }

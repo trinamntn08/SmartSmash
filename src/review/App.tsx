@@ -4,6 +4,8 @@ import demoFixture from '../../tests/fixtures/browser-v1.json';
 import type { ReviewMedia } from '../media/contracts';
 import { openBundledFrameMedia } from '../media/demo-frames';
 import { openLocalMedia } from '../media/local-media';
+import { openLinkedMedia } from '../media/video-link';
+import type { Mp4Link } from '../media/video-link';
 import { SCHEMA_VERSION } from '../measurement/contracts';
 import type { Calibration, Point, QualityIssue } from '../measurement/contracts';
 import { calibrate, checkFraming } from '../measurement/geometry';
@@ -19,6 +21,7 @@ import type { CalibrationDraft, CalibrationSlot, Phase, Placement, ShotDraft, Sh
 import { CalibrationPanel, ResultPanel, ShotPanel } from './Panels';
 import { RallyPreview } from './RallyPreview';
 import { createRallySession, RallyWorkspace } from './RallyWorkspace';
+import { VideoLinkDialog } from './VideoLinkDialog';
 
 declare global {
   interface Window {
@@ -28,6 +31,11 @@ declare global {
 
 const replaySlowdown = 12;
 
+type RecordingImport =
+  | { readonly kind: 'demo' }
+  | { readonly kind: 'local'; readonly recording: File; readonly manifest: File | null }
+  | { readonly kind: 'link'; readonly source: Mp4Link; readonly manifest: File | null };
+
 async function demoFile(name: string, type: string, signal: AbortSignal): Promise<File> {
   const response = await fetch(`${import.meta.env.BASE_URL}demo/${name}`, {
     signal, mode: 'same-origin', redirect: 'error',
@@ -36,6 +44,18 @@ async function demoFile(name: string, type: string, signal: AbortSignal): Promis
     throw new Error('Demo asset unavailable');
   }
   return new File([await response.blob()], name, { type });
+}
+
+async function loadRecording(input: RecordingImport, offline: boolean, signal: AbortSignal) {
+  if (input.kind === 'link') return openLinkedMedia(input.source, input.manifest, signal);
+  if (input.kind === 'local') return openLocalMedia(input.recording, input.manifest, signal);
+  const [clip, timing] = await Promise.all([
+    demoFile('synthetic-smashes.mp4', 'video/mp4', signal),
+    demoFile('synthetic-smashes.timing.json', 'application/json', signal),
+  ]);
+  return offline
+    ? openBundledFrameMedia(clip, timing, new URL(`${import.meta.env.BASE_URL}demo/`, window.location.origin), signal)
+    : openLocalMedia(clip, timing, signal);
 }
 
 const markLabels: Record<CalibrationSlot | typeof shotLandmarks[number], string> = {
@@ -54,9 +74,12 @@ export function App() {
   const [recording, setRecording] = useState<File | null>(null);
   const [manifest, setManifest] = useState<File | null>(null);
   const [formKey, setFormKey] = useState(0);
-  const [loading, setLoading] = useState<'demo' | 'local' | null>(null);
+  const [loading, setLoading] = useState<RecordingImport['kind'] | null>(null);
   const [demo, setDemo] = useState(false);
   const [importIssue, setImportIssue] = useState<QualityIssue | null>(null);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [linkIssue, setLinkIssue] = useState<QualityIssue | null>(null);
+  const [linkSessionKey, setLinkSessionKey] = useState(0);
   const [phase, setPhase] = useState<Phase>('calibration');
   const [position, setPosition] = useState(0);
   const [readyFrame, setReadyFrame] = useState<string | null>(null);
@@ -72,6 +95,7 @@ export function App() {
   const [rallyOpen, setRallyOpen] = useState(false);
   const [rallyPosition, setRallyPosition] = useState<number | null>(null);
   const [rallySession, setRallySession] = useState(createRallySession);
+  const offline = new URLSearchParams(window.location.search).get('preview') === 'android';
 
   useEffect(() => () => {
     importRequest.current?.abort();
@@ -83,7 +107,7 @@ export function App() {
   const frame = frames?.[position];
   const positions = useMemo(() => new Map(frames?.map(({ id }, index) => [id, index])), [frames]);
   const reviews = useMemo(() => {
-    if (!media || !calibration) return [];
+    if (media?.timeline !== 'capture' || !calibration) return [];
     return shots.map((shot) => evaluateShot(shotCandidate(shot, calibration, draft.points), media.index, calibration));
   }, [media, calibration, shots, draft.points]);
   const rank = useMemo(() => rankShots(reviews), [reviews]);
@@ -115,34 +139,29 @@ export function App() {
     heading?.focus({ preventScroll: true });
   }, [media, phase, rallyOpen]);
 
-  async function openRecording(files?: { recording: File; manifest: File | null }) {
+  async function openRecording(input: RecordingImport) {
     if (importRequest.current) return;
     const request = new AbortController();
+    const reportIssue = input.kind === 'link' ? setLinkIssue : setImportIssue;
     importRequest.current = request;
-    setLoading(files ? 'local' : 'demo');
-    setImportIssue(null);
+    setLoading(input.kind);
+    reportIssue(null);
     try {
-      const [clip, timing] = files ? [files.recording, files.manifest] : await Promise.all([
-        demoFile('synthetic-smashes.mp4', 'video/mp4', request.signal),
-        demoFile('synthetic-smashes.timing.json', 'application/json', request.signal),
-      ]);
-      const useBundledFrames = !files && timing !== null &&
-        new URLSearchParams(window.location.search).get('preview') === 'android';
-      const result = useBundledFrames
-        ? await openBundledFrameMedia(clip, timing, new URL(`${import.meta.env.BASE_URL}demo/`, window.location.origin), request.signal)
-        : await openLocalMedia(clip, timing, request.signal);
+      const result = await loadRecording(input, offline, request.signal);
       if (request.signal.aborted) {
         if (result.ok) result.value.dispose();
         return;
       }
       if (!result.ok) {
-        setImportIssue(result.issue);
+        reportIssue(result.issue);
         return;
       }
+      resetReview();
       activeMedia.current = result.value;
       setMedia(result.value);
-      setDemo(!files);
-      if (!files) {
+      setRallyOpen(result.value.timeline === 'presentation');
+      setDemo(input.kind === 'demo');
+      if (input.kind === 'demo') {
         setDraft({
           ...emptyCalibration,
           width: String(demoFixture.target.widthM),
@@ -150,14 +169,14 @@ export function App() {
           checkLength: String(demoFixture.target.checkLengthM),
         });
       }
-      setRecording(null);
-      setManifest(null);
+      if (input.kind === 'link') setLinkOpen(false);
     } catch {
       if (!request.signal.aborted) {
-        setImportIssue({
-          stage: 'decoder', code: files ? 'review-import-failed' : 'demo-unavailable', severity: 'blocking',
-          message: files ? 'Try opening the practice recording and its matching timing manifest again.' :
-            'Try opening the demo again, or choose a practice recording and its matching timing manifest.',
+        reportIssue({
+          stage: 'decoder', code: input.kind === 'demo' ? 'demo-unavailable' : 'review-import-failed', severity: 'blocking',
+          message: input.kind === 'link' ? 'Try opening a direct HTTPS MP4 link again.' :
+            input.kind === 'local' ? 'Try opening the practice recording and its matching timing manifest again.' :
+              'Try opening the demo again, or choose a practice recording and its matching timing manifest.',
         });
         request.abort();
       }
@@ -171,22 +190,30 @@ export function App() {
 
   function importRecording(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (recording) void openRecording({ recording, manifest });
+    if (recording) void openRecording({ kind: 'local', recording, manifest });
   }
 
-  function clearSession() {
+  function cancelImport() {
     importRequest.current?.abort();
     importRequest.current = null;
+    setLoading(null);
+  }
+
+  function closeLink() {
+    if (loading === 'link') cancelImport();
+    setLinkOpen(false);
+    setLinkIssue(null);
+  }
+
+  function resetReview() {
     activeMedia.current?.dispose();
     activeMedia.current = null;
     if (exportUrl.current) URL.revokeObjectURL(exportUrl.current);
     exportUrl.current = null;
     calibrationRevision.current = 0;
     nextShot.current = 1;
-    setMedia(null);
     setRecording(null);
     setManifest(null);
-    setLoading(null);
     setDemo(false);
     setImportIssue(null);
     setFormKey((key) => key + 1);
@@ -207,6 +234,15 @@ export function App() {
     setRallySession(createRallySession());
   }
 
+  function clearSession() {
+    cancelImport();
+    resetReview();
+    setMedia(null);
+    setLinkOpen(false);
+    setLinkIssue(null);
+    setLinkSessionKey((key) => key + 1);
+  }
+
   function openRally() {
     setPlaying(false);
     setReadyFrame(null);
@@ -215,6 +251,7 @@ export function App() {
   }
 
   function openSmashPhase(next: Phase) {
+    if (media?.timeline !== 'capture') return;
     setRallyOpen(false);
     if (phase === next) return;
     if (next === 'calibration') editCalibration();
@@ -296,7 +333,7 @@ export function App() {
   }
 
   function confirmCalibration() {
-    if (!media) return;
+    if (media?.timeline !== 'capture') return;
     const revision = calibrationRevision.current + 1;
     const input = calibrationInput(draft, media, revision);
     if (!input) {
@@ -449,7 +486,7 @@ export function App() {
   }
 
   function exportReview() {
-    if (!media || !calibration || phase !== 'result') return;
+    if (media?.timeline !== 'capture' || !calibration || phase !== 'result') return;
     const data = {
       schemaVersion: SCHEMA_VERSION,
       source: {
@@ -516,6 +553,8 @@ export function App() {
       <div className="brand"><span className="brand-mark" aria-hidden="true" /><h1>SmartSmash</h1></div>
       <div className="header-actions">
         <span className="local-status"><span aria-hidden="true" /> Local session</span>
+        {!offline && media && <button className="review-link-trigger" type="button" disabled={loading !== null}
+          onClick={() => setLinkOpen(true)}>Open link</button>}
         {(media || loading) && <button type="button" onClick={clearSession}>Clear session</button>}
       </div>
     </header>
@@ -528,9 +567,10 @@ export function App() {
       <section className="panel open-panel" aria-labelledby="open-title" aria-busy={loading !== null}>
         <h3 id="open-title">Practice recording</h3>
         <p>Try the measurement workflow with a synthetic recording.</p>
-        <button className="primary" type="button" disabled={loading !== null} onClick={() => void openRecording()}>
+        <button className="primary" type="button" disabled={loading !== null} onClick={() => void openRecording({ kind: 'demo' })}>
           {loading === 'demo' ? 'Opening demo…' : 'Open demo recording'}
         </button>
+        {!offline && <button type="button" disabled={loading !== null} onClick={() => setLinkOpen(true)}>Open link</button>}
         <form key={formKey} className="local-import" onSubmit={importRecording}>
           <h4>Open local files</h4>
           <p>Choose a supported MP4 and its matching timing manifest. Pixel 6 qualification is pending.</p>
@@ -557,11 +597,13 @@ export function App() {
     {media && frame && <main className="review-layout">
       <div className="recording-bar">
         <div className="recording-title">
-          <span className="fixture-status">{media.index.map.route === 'synthetic' ? 'Synthetic practice fixture' : 'Practice recording'}</span>
+          <span className="fixture-status">{media.timeline === 'presentation' ? 'Video-time review' :
+            media.index.map.route === 'synthetic' ? 'Synthetic practice fixture' : 'Practice recording'}</span>
           <p title={media.label}>{media.label}</p>
-          {media.index.map.route === 'synthetic' && <small>Pixel 6 qualification pending</small>}
+          {media.timeline === 'capture' && media.index.map.route === 'synthetic' && <small>Pixel 6 qualification pending</small>}
+          {media.timeline === 'presentation' && <small>Smash speed requires verified capture timing.</small>}
         </div>
-        <nav className="workflow" aria-label="Review workflow">
+        {media.timeline === 'capture' && <nav className="workflow" aria-label="Review workflow">
           <button type="button" aria-current={!rallyOpen && phase === 'calibration' ? 'step' : undefined}
             onClick={() => openSmashPhase('calibration')} disabled={!rallyOpen && phase === 'calibration'}>Calibration</button>
           <button type="button" aria-current={!rallyOpen && phase === 'shots' ? 'step' : undefined}
@@ -571,12 +613,12 @@ export function App() {
             disabled={!rank.reviewedCount || rank.unfinishedCount > 0 || (!rallyOpen && phase === 'result')}>Result</button>
           <button type="button" aria-current={rallyOpen ? 'step' : undefined} onClick={openRally}
             disabled={rallyOpen}>Rally analysis</button>
-        </nav>
+        </nav>}
       </div>
-      {rallyOpen ? <RallyWorkspace media={media} reviews={reviews} session={rallySession} onChange={setRallySession}
+      {rallyOpen || media.timeline === 'presentation' ? <RallyWorkspace key={formKey} media={media} reviews={reviews} session={rallySession} onChange={setRallySession}
         position={rallyPosition ?? position} onNavigate={setRallyPosition} /> : <div className="workspace-grid">
         <div className="workspace-column">
-          <FrameViewer media={media} position={position} frame={frame} onNavigate={navigate}
+          <FrameViewer key={formKey} media={media} position={position} frame={frame} onNavigate={navigate}
             placement={placement} marks={overlays()} onPlace={placePoint} onFrameReady={setReadyFrame}
             playback={playing} onPlaybackChange={setPlaying} showNavigation={phase !== 'result'}
             reviewedCount={rank.reviewedCount} resultSpeedKmh={winningMeasurement?.nominalKmh ?? null} />
@@ -644,5 +686,8 @@ export function App() {
           onPlay={toggleReplay} onEdit={backToReview} onExport={exportReview} />}
       </div>}
     </main>}
+    {!offline && <VideoLinkDialog key={linkSessionKey} open={linkOpen} loading={loading === 'link'} issue={linkIssue?.message ?? null}
+      onOpenMp4={(source, timing) => void openRecording({ kind: 'link', source, manifest: timing })}
+      onClearIssue={() => setLinkIssue(null)} onCancelImport={cancelImport} onClose={closeLink} />}
   </>;
 }

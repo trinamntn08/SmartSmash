@@ -22,9 +22,11 @@ export class FrameReader {
     if (typeof VideoDecoder === 'undefined' || typeof EncodedVideoChunk === 'undefined'
       || typeof createImageBitmap === 'undefined' || !(await VideoDecoder.isConfigSupported(this.source.config)).supported) {
       throw new MediaError('decoder', 'media-decoder-unavailable',
-        'Open SmartSmash in desktop Chrome with AVC WebCodecs support and try this fixture again.');
+        'Open SmartSmash in desktop Chrome with AVC WebCodecs support and try the recording again.');
     }
-    await this.decode(0, signal);
+    const first = this.ordinals.get(this.source.metadata.index.frames[0]?.id);
+    if (first === undefined) throw new MediaError('decoder', 'media-frame-missing', 'The recording has no readable frames.');
+    await this.decode(first, signal);
   }
 
   async read(frameId: string, signal: AbortSignal): Promise<ImageBitmap> {
@@ -72,7 +74,7 @@ export class FrameReader {
           || visible.width !== metadata.geometry.width || visible.height !== metadata.geometry.height
           || frame.displayWidth !== metadata.geometry.width || frame.displayHeight !== metadata.geometry.height
           || rotation !== 0 || flip) {
-          error = new MediaError('decoder', 'media-frame-geometry', 'Decoded frame geometry changed. Review the generated original.');
+          error = new MediaError('decoder', 'media-frame-geometry', 'The recording decoded with an unsupported crop or orientation.');
         } else {
           received.add(ordinal);
           if (ordinal >= target && !signal.aborted && !error) {

@@ -32,6 +32,10 @@ The first release supports final file links that return an MP4 directly. For sha
 - Use a fixed-camera fixture with a known path to test court distance and stroke counts on presentation frames. Confirm that an edited or retimed clip stays on **Video time** and that smash speed appears only with matching verified capture evidence. Check that signed link query strings stay out of diagnostics and exports.
 - Run the existing demo, file import, and rally browser tests along with the new link journeys. Verify the Android offline demo as part of any device release.
 
+Type checking, 78 unit tests, 11 Chrome tests, and the production build passed. Chrome also tested a local HTTPS media host with and without the CORS header. The allowed file opened in rally review. The blocked file left the link form open for retry.
+
 ## Handoff
 
-The current rally reviewer is on `feat/rally-analysis` at `541f5e0`. Begin with the URL entry and YouTube reference journey. Before promising analysis of ordinary MP4 links, prove that a CORS-readable AVC file can supply stable frame identities and presentation times through the existing decoder components.
+The first implementation is on `feat/video-link-import`. The browser accepts YouTube references with session bookmarks and an explicit **Open on YouTube** action. In-app playback remains a follow-up that depends on qualifying the official player. Direct links accept one non-fragmented AVC video track with square pixels and a fixed display orientation. The file limit is 16 MiB and the frame area limit is equivalent to 1080p. Chrome was able to seek through a retimed AVC clip with reordered frames and a standard edit list. [Video timeline decision](../decisions/0005-video-time-for-linked-rally-review.md)
+
+A matching synthetic manifest exercises the qualified workflow today. Original phone capture qualification remains an open milestone. Native Android continues to use its offline preview workflow.

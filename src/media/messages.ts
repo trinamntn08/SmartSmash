@@ -1,10 +1,11 @@
 import type { QualityIssue } from '../measurement/contracts';
-import type { ReviewMedia } from './contracts';
+import type { CaptureReviewMedia, PresentationReviewMedia } from './contracts';
 
-export type MediaMetadata = Omit<ReviewMedia, 'readFrame' | 'dispose'>;
+export type MediaMetadata = Omit<CaptureReviewMedia, 'readFrame' | 'dispose'> |
+  Omit<PresentationReviewMedia, 'readFrame' | 'dispose'>;
 
 export type MediaRequest =
-  | { type: 'open'; id: number; recording: File; manifest: File }
+  | { type: 'open'; id: number; recording: File; manifest: File | null }
   | { type: 'read'; id: number; frameId: string }
   | { type: 'cancel'; id: number }
   | { type: 'dispose' };

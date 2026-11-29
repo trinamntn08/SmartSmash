@@ -44,6 +44,7 @@ export function FrameViewer({
   const width = Math.ceil(media.geometry.width);
   const height = Math.ceil(media.geometry.height);
   const ready = loadedFrame === frame.id && !failure;
+  const videoTimeUs = media.timeline === 'presentation' ? frame.presentationUs : undefined;
   const canPlace = ready && placement !== null && !playback;
   const captureMetric = frame.captureUs === null
     ? { label: 'Capture time', value: 'Unverified' }
@@ -122,7 +123,7 @@ export function FrameViewer({
           </select>
         </label>
       </div>
-      {rally && placement && !failure && <div className="rally-mark-metrics"><RallyFrameMetrics view={rally} /></div>}
+      {rally && placement && !failure && <div className="rally-mark-metrics"><RallyFrameMetrics view={rally} videoTimeUs={videoTimeUs} /></div>}
       <div className="frame-stage">
         <div className="frame-viewport">
           <div className="frame-image" style={{ width: `${zoom}%`, aspectRatio: `${width} / ${height}` }}>
@@ -149,7 +150,7 @@ export function FrameViewer({
             </div>}
           </div>
         </div>
-        {rally && !placement && !failure && <RallyFrameMetrics view={rally} />}
+        {rally && !placement && !failure && <RallyFrameMetrics view={rally} videoTimeUs={videoTimeUs} />}
         {!showNavigation && !failure && <RallyMetrics metrics={[
           captureMetric,
           { label: 'Shots reviewed', value: reviewedCount },
