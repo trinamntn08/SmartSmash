@@ -36,7 +36,7 @@ For a fixture rehearsal, use frame 1 to mark the target's four corners and the t
 
 Choose **Rally analysis** with a recording open to mark one rally, count contacts, and estimate player movement. Use a fixed camera that shows all four outer doubles court corners. The [rally review guide](docs/plans/rally-analysis-ui.md#review-sequence) explains court calibration, position marks, and how to link an existing speed measurement to a stroke.
 
-In the browser, choose **Open link** to add a YouTube reference or load a direct HTTPS MP4 into rally review. YouTube references support timestamped bookmarks and open on YouTube. Use a short, CORS-readable AVC MP4 up to 16 MiB for frame review. Attach the matching timing manifest if you are opening a supported capture fixture. [Video link import](docs/plans/video-link-import.md)
+In the browser, choose **Open link** to add a YouTube reference or load a direct HTTPS MP4 into rally review. Choose **Add YouTube reference** to enter rally bounds, mark stroke timestamps, or save bookmarks while watching on YouTube. For frame review, choose an authorized local MP4 from that reference or open a direct HTTPS MP4. Use a short AVC MP4 up to 16 MiB. Attach the matching timing manifest when opening a supported capture fixture. [Video link import](docs/plans/video-link-import.md)
 
 Run the checks from the repository root.
 

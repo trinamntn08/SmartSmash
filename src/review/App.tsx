@@ -3,9 +3,9 @@ import type { FormEvent } from 'react';
 import demoFixture from '../../tests/fixtures/browser-v1.json';
 import type { ReviewMedia } from '../media/contracts';
 import { openBundledFrameMedia } from '../media/demo-frames';
-import { openLocalMedia } from '../media/local-media';
-import { openLinkedMedia } from '../media/video-link';
-import type { Mp4Link } from '../media/video-link';
+import { openLocalMedia, openPresentationMedia } from '../media/local-media';
+import { openLinkedMedia, youtubeWatchUrl } from '../media/video-link';
+import type { Mp4Link, YouTubeLink } from '../media/video-link';
 import { SCHEMA_VERSION } from '../measurement/contracts';
 import type { Calibration, Point, QualityIssue } from '../measurement/contracts';
 import { calibrate, checkFraming } from '../measurement/geometry';
@@ -34,7 +34,8 @@ const replaySlowdown = 12;
 type RecordingImport =
   | { readonly kind: 'demo' }
   | { readonly kind: 'local'; readonly recording: File; readonly manifest: File | null }
-  | { readonly kind: 'link'; readonly source: Mp4Link; readonly manifest: File | null };
+  | { readonly kind: 'link'; readonly source: Mp4Link; readonly manifest: File | null }
+  | { readonly kind: 'reference-file'; readonly source: YouTubeLink; readonly recording: File };
 
 async function demoFile(name: string, type: string, signal: AbortSignal): Promise<File> {
   const response = await fetch(`${import.meta.env.BASE_URL}demo/${name}`, {
@@ -49,6 +50,7 @@ async function demoFile(name: string, type: string, signal: AbortSignal): Promis
 async function loadRecording(input: RecordingImport, offline: boolean, signal: AbortSignal) {
   if (input.kind === 'link') return openLinkedMedia(input.source, input.manifest, signal);
   if (input.kind === 'local') return openLocalMedia(input.recording, input.manifest, signal);
+  if (input.kind === 'reference-file') return openPresentationMedia(input.recording, signal);
   const [clip, timing] = await Promise.all([
     demoFile('synthetic-smashes.mp4', 'video/mp4', signal),
     demoFile('synthetic-smashes.timing.json', 'application/json', signal),
@@ -80,6 +82,7 @@ export function App() {
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkIssue, setLinkIssue] = useState<QualityIssue | null>(null);
   const [linkSessionKey, setLinkSessionKey] = useState(0);
+  const [clipReference, setClipReference] = useState<YouTubeLink | null>(null);
   const [phase, setPhase] = useState<Phase>('calibration');
   const [position, setPosition] = useState(0);
   const [readyFrame, setReadyFrame] = useState<string | null>(null);
@@ -96,6 +99,7 @@ export function App() {
   const [rallyPosition, setRallyPosition] = useState<number | null>(null);
   const [rallySession, setRallySession] = useState(createRallySession);
   const offline = new URLSearchParams(window.location.search).get('preview') === 'android';
+  const openingFromLink = loading === 'link' || loading === 'reference-file' ? loading : null;
 
   useEffect(() => () => {
     importRequest.current?.abort();
@@ -142,7 +146,8 @@ export function App() {
   async function openRecording(input: RecordingImport) {
     if (importRequest.current) return;
     const request = new AbortController();
-    const reportIssue = input.kind === 'link' ? setLinkIssue : setImportIssue;
+    const fromLinkDialog = input.kind === 'link' || input.kind === 'reference-file';
+    const reportIssue = fromLinkDialog ? setLinkIssue : setImportIssue;
     importRequest.current = request;
     setLoading(input.kind);
     reportIssue(null);
@@ -159,6 +164,7 @@ export function App() {
       resetReview();
       activeMedia.current = result.value;
       setMedia(result.value);
+      if (input.kind === 'reference-file') setClipReference(input.source);
       setRallyOpen(result.value.timeline === 'presentation');
       setDemo(input.kind === 'demo');
       if (input.kind === 'demo') {
@@ -169,14 +175,18 @@ export function App() {
           checkLength: String(demoFixture.target.checkLengthM),
         });
       }
-      if (input.kind === 'link') setLinkOpen(false);
+      if (fromLinkDialog) setLinkOpen(false);
     } catch {
       if (!request.signal.aborted) {
+        const message = {
+          demo: 'Try opening the demo again, or choose a practice recording and its matching timing manifest.',
+          local: 'Try opening the practice recording and its matching timing manifest again.',
+          link: 'Try opening a direct HTTPS MP4 link again.',
+          'reference-file': 'Try opening the local H.264 MP4 again.',
+        }[input.kind];
         reportIssue({
           stage: 'decoder', code: input.kind === 'demo' ? 'demo-unavailable' : 'review-import-failed', severity: 'blocking',
-          message: input.kind === 'link' ? 'Try opening a direct HTTPS MP4 link again.' :
-            input.kind === 'local' ? 'Try opening the practice recording and its matching timing manifest again.' :
-              'Try opening the demo again, or choose a practice recording and its matching timing manifest.',
+          message,
         });
         request.abort();
       }
@@ -200,7 +210,7 @@ export function App() {
   }
 
   function closeLink() {
-    if (loading === 'link') cancelImport();
+    if (openingFromLink) cancelImport();
     setLinkOpen(false);
     setLinkIssue(null);
   }
@@ -214,6 +224,7 @@ export function App() {
     nextShot.current = 1;
     setRecording(null);
     setManifest(null);
+    setClipReference(null);
     setDemo(false);
     setImportIssue(null);
     setFormKey((key) => key + 1);
@@ -602,6 +613,8 @@ export function App() {
           <p title={media.label}>{media.label}</p>
           {media.timeline === 'capture' && media.index.map.route === 'synthetic' && <small>Pixel 6 qualification pending</small>}
           {media.timeline === 'presentation' && <small>Smash speed requires verified capture timing.</small>}
+          {clipReference && <a className="recording-reference" href={youtubeWatchUrl(clipReference)} target="_blank"
+            rel="noreferrer">YouTube reference</a>}
         </div>
         {media.timeline === 'capture' && <nav className="workflow" aria-label="Review workflow">
           <button type="button" aria-current={!rallyOpen && phase === 'calibration' ? 'step' : undefined}
@@ -686,8 +699,9 @@ export function App() {
           onPlay={toggleReplay} onEdit={backToReview} onExport={exportReview} />}
       </div>}
     </main>}
-    {!offline && <VideoLinkDialog key={linkSessionKey} open={linkOpen} loading={loading === 'link'} issue={linkIssue?.message ?? null}
+    {!offline && <VideoLinkDialog key={linkSessionKey} open={linkOpen} opening={openingFromLink} issue={linkIssue?.message ?? null}
       onOpenMp4={(source, timing) => void openRecording({ kind: 'link', source, manifest: timing })}
+      onOpenReferenceFile={(source, file) => void openRecording({ kind: 'reference-file', source, recording: file })}
       onClearIssue={() => setLinkIssue(null)} onCancelImport={cancelImport} onClose={closeLink} />}
   </>;
 }

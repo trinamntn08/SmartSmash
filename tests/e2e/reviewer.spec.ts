@@ -164,11 +164,12 @@ test('offers YouTube playback on paste and keeps reference bookmarks separate', 
   const [popup] = await Promise.all([page.waitForEvent('popup'), watch.click()]);
   await expect(popup).toHaveURL(youtubeUrl);
   await popup.close();
+  await page.bringToFront();
 
   await dialog.getByRole('button', { name: 'Add YouTube reference', exact: true }).click();
   const reference = page.getByRole('region', { name: 'YouTube reference', exact: true });
   await expect(reference.getByRole('heading', { name: 'YouTube reference', exact: true })).toBeFocused();
-  await expect(dialog.getByRole('status')).toHaveText('YouTube reference added.');
+  await expect(dialog.getByRole('status').filter({ hasText: 'YouTube reference added.' })).toBeAttached();
   await expect(watch).toHaveAttribute('href', youtubeUrl);
   expect(page.context().pages()).toHaveLength(1);
   await reference.getByLabel('Bookmark time', { exact: true }).fill('1:35');
@@ -179,6 +180,51 @@ test('offers YouTube playback on paste and keeps reference bookmarks separate', 
   await expect(reference).toContainText('Clear view of the doubles court');
   expect(requests).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+test('marks a YouTube rally and carries its reference into analysis of an attached MP4', async ({ page }) => {
+  const manifest = await importFixture(page);
+  await goToFrame(page, manifest, 10);
+  const youtubeUrl = 'https://www.youtube.com/watch?v=aB1cD2eF3_4';
+  const dialog = await openLinkDialog(page);
+  await dialog.getByRole('textbox', { name: 'Video URL' }).fill(youtubeUrl);
+  await dialog.getByRole('button', { name: 'Add YouTube reference', exact: true }).click();
+  const rally = dialog.getByRole('region', { name: 'Manual rally analysis', exact: true });
+  const start = rally.getByLabel('Rally start', { exact: true });
+  await start.fill('1:30.5');
+  await rally.getByLabel('Rally end', { exact: true }).fill('1:35.75');
+  await rally.getByRole('button', { name: 'Set rally bounds', exact: true }).click();
+  await expect(rally).toContainText('0:05.25');
+  const stroke = rally.getByLabel('Stroke timestamp', { exact: true });
+  for (const stamp of ['1:32.125', '1:34']) {
+    await stroke.fill(stamp);
+    await rally.getByRole('button', { name: 'Mark stroke', exact: true }).click();
+    await expect(rally.getByRole('button', { name: `Remove stroke at ${stamp}`, exact: true })).toBeVisible();
+  }
+  await expect(rally).toContainText(/Strokes\s*2/);
+  await start.fill('1:33');
+  await rally.getByRole('button', { name: 'Set rally bounds', exact: true }).click();
+  await expect(rally.getByRole('alert')).toBeVisible();
+  await expect(rally).toContainText('0:05.25');
+  await rally.getByRole('button', { name: 'Remove stroke at 1:34', exact: true }).click();
+  await expect(rally).toContainText(/Strokes\s*1/);
+
+  const attachment = dialog.getByRole('region', { name: 'Frame-by-frame analysis', exact: true });
+  const localMp4 = attachment.getByLabel('Local MP4', { exact: true });
+  const analyze = attachment.getByRole('button', { name: 'Analyze MP4', exact: true });
+  await localMp4.setInputFiles({ name: 'invalid.mp4', mimeType: 'video/mp4', buffer: Buffer.from('invalid') });
+  await analyze.click();
+  await expect(dialog.getByRole('alert').filter({ hasText: /MP4|decode/i })).toBeVisible();
+  await expect(page.getByTestId('review-frame')).toHaveAttribute('data-frame-id', sourceFrameId(manifest, 10));
+  await localMp4.setInputFiles(retimed);
+  await analyze.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Rally analysis', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'YouTube reference', exact: true })).toHaveAttribute('href', youtubeUrl);
+  await expect(page.locator('canvas[data-frame-id]')).toBeVisible();
+  await expect(page.getByLabel('Rally metrics')).toContainText('Video time');
+  await openLinkDialog(page);
+  await expect(rally).toContainText(/Strokes\s*1/);
 });
 
 test('reviews a linked retimed MP4 using video time and court-scaled distances', async ({ page }) => {

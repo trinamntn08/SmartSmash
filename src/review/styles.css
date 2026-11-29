@@ -373,6 +373,15 @@ summary { cursor: pointer; color: #ddeaf4; }
 }
 .link-bookmark-list li span { overflow-wrap: anywhere; white-space: pre-wrap; }
 .link-bookmark-list button { padding-inline: .45rem; min-height: 2rem; }
+.link-reference-section { display: grid; gap: .65rem; padding-top: .9rem; border-top: 1px solid var(--line); }
+.link-reference-section h4 { font-size: 1rem; }
+.link-reference-form { display: grid; gap: .5rem; min-width: 0; }
+.reference-bounds, .reference-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+.reference-metrics { margin: 0; padding: .6rem .75rem; background: var(--field); border-radius: .42rem; }
+.reference-metrics dt { color: var(--muted); font-size: .83rem; }
+.reference-metrics dd { margin: .15rem 0 0; font-size: 1.08rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.reference-stroke-list li { grid-template-columns: minmax(0, 1fr) max-content; }
+.reference-stroke-list a { line-height: 1.75; overflow-wrap: anywhere; }
 
 .review-layout { max-width: 90rem; margin: 0 auto; padding: 1.25rem var(--page-gutter) 2rem; }
 .recording-bar {
@@ -391,6 +400,8 @@ summary { cursor: pointer; color: #ddeaf4; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.recording-reference { display: block; width: fit-content; margin-top: .2rem; color: var(--accent); }
+.recording-reference:focus-visible { outline: 2px solid #b6f3fb; outline-offset: 3px; }
 .fixture-status { display: block; font-size: .83rem; color: #e9c982; font-weight: 650; margin-bottom: .15rem; }
 .workflow { display: flex; flex-wrap: wrap; gap: .35rem; border-bottom: 1px solid var(--line); }
 .workflow button {

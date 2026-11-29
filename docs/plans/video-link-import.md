@@ -2,19 +2,26 @@
 
 ## Outcome
 
-Players can paste a video link into SmartSmash and see what they can do with it before opening a clip. Start on desktop Chrome. Use YouTube links for reference playback, and let direct MP4 links open the rally editor when the browser can read and decode the file. A qualifying original recording can also support the existing smash speed workflow.
+Players can paste a YouTube link into SmartSmash and mark a rally while watching the match on YouTube. Use a direct MP4 link or attach a local clip to work on decoded frames in the rally editor. A qualifying original recording can also support the existing smash speed workflow. The first release targets desktop Chrome.
 
 ## Scope and acceptance criteria
 
 | Source | What the player can do | Requirements |
 | --- | --- | --- |
-| YouTube video URL | Open the video at the supplied timestamp and keep user-entered rally bookmarks or notes with the reference. Use the official embedded player when available, with **Open on YouTube** as a fallback. | One video per link. Embedded playback depends on YouTube availability and player requirements. |
+| YouTube video URL | Open the video at the supplied timestamp and save rally bounds, stroke timestamps, and bookmarks with the reference. Use timestamps entered by the reviewer to calculate rally duration and stroke count. | One manual rally per video in the open session. Playback opens on YouTube. |
+| Local MP4 attached to a YouTube reference | Step through decoded frames, mark strokes, calibrate the court, and estimate distance. The review links back to the YouTube reference. | A supported local file the reviewer is authorized to use. The clip has its own video timeline. |
 | Direct HTTPS MP4 URL | Mark rally bounds and strokes on decoded frames, calibrate the court, and estimate player distance with the same map and trails as file review. | The host allows browser access to the bytes through CORS, the file fits the supported decode limits, and the selected segment shows a fixed camera view. Display **Video time** and label coverage on that same timeline. |
 | Direct MP4 with matching capture evidence | Use the same qualified speed workflow as a local recording. | The existing evidence checks must match the exact bytes, track, and verified capture clock. Local selection of the timing manifest is sufficient for the first release. |
 
 The YouTube player exposes elapsed playback time and seeking, which may land on a keyframe. Use it to play and navigate reference footage. Keep SmartSmash's reference notes and bookmarks outside the player and link to YouTube for playback when embedding is unavailable. Frame extraction and capture-time validation belong to the MP4 route. [YouTube IFrame Player API](https://developers.google.com/youtube/iframe_api_reference) · [YouTube Developer Policies](https://developers.google.com/youtube/terms/developer-policies/)
 
 The first release supports final file links that return an MP4 directly. For share pages, expired links, and hosts that block reads, explain the available next action, such as providing a direct file URL or opening the original MP4 locally. Keep the current recording and its marks when opening a new link fails or is canceled.
+
+## YouTube rally review
+
+1. Choose **Open link**, paste the YouTube address, and select **Add YouTube reference**. Use **Open on YouTube** to watch the match.
+2. Enter the start and end from the YouTube timeline, then enter each stroke timestamp. Correct the marks in the list. SmartSmash keeps the bounds, count, and bookmarks with that video in the session.
+3. To work frame by frame, choose a local MP4 in **Frame-by-frame analysis** and select **Analyze MP4**. Use the court and player marks on the clip to estimate movement. [Video timeline decision](../decisions/0005-video-time-for-linked-rally-review.md)
 
 ## Steps and dependencies
 
@@ -34,8 +41,12 @@ The first release supports final file links that return an MP4 directly. For sha
 
 Type checking, 78 unit tests, 11 Chrome tests, and the production build passed. Chrome also tested a local HTTPS media host with and without the CORS header. The allowed file opened in rally review. The blocked file left the link form open for retry.
 
+The YouTube rally milestone passed `npm run typecheck`, `npm run test:unit` (91 tests), `npm run test:e2e` (12 Chrome tests), and `npm run build`. The browser tests check fractional timestamps, stroke correction, and a rejected attachment that preserves the active frame. A production-preview run used the supplied YouTube URL with test marks and attached a separate, locally available badminton clip. The clip opened on **Video time** and linked back to the reference.
+
 ## Handoff
 
 The first implementation is on `feat/video-link-import`. The browser accepts YouTube references with session bookmarks and an explicit **Open on YouTube** action. In-app playback remains a follow-up that depends on qualifying the official player. Direct links accept one non-fragmented AVC video track with square pixels and a fixed display orientation. The file limit is 16 MiB and the frame area limit is equivalent to 1080p. Chrome was able to seek through a retimed AVC clip with reordered frames and a standard edit list. [Video timeline decision](../decisions/0005-video-time-for-linked-rally-review.md)
+
+`feat/youtube-rally-workflow` adds manual timing and stroke counting directly from a saved reference. Frame review opens from an authorized local MP4 and links back to YouTube. Manual reference marks are kept for the current SmartSmash session.
 
 A matching synthetic manifest exercises the qualified workflow today. Original phone capture qualification remains an open milestone. Native Android continues to use its offline preview workflow.
