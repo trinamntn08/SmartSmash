@@ -13,6 +13,7 @@
     "model:player": "node scripts/prepare-player-model.mjs",
     "fetch:reference": "node scripts/fetch-reference.mjs",
     "validate:reference": "npm run build && vitest run tests/reference",
+    "benchmark:strokes": "node scripts/benchmark-strokes.mjs",
     "test:e2e": "npm run fixture:browser && playwright test",
     "predev": "npm run model:player",
     "dev": "vite",

@@ -34,4 +34,6 @@
 
 Validate court selection and four-player tracking on raw centered and rear-corner views. Establish contact and rally accuracy before displaying counts or durations. Any analysis, including future speed, obtains its geometry and timing automatically from the recording. [Automatic analysis plan](plans/automatic-court-analysis.md) · [Product goals](../GOALS.md)
 
+The stroke benchmark can use provisional overlay transitions or independently labeled contacts on the video timeline. The initial trajectory and audio baselines missed most provisional contacts. [Benchmark command](../README.md#stroke-detector-benchmark) · [Verification](plans/automatic-court-analysis.md#verification-and-handoff)
+
 Speed validation remains open for automatically verifiable camera timing and paired same-shot reference footage. The manual measurement milestone documents the calculation fixtures and the historical Pixel 6 plan. [First measurement prototype](plans/first-measurement.md) · [Measurement contract](decisions/0001-first-smash-metric.md)
