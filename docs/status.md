@@ -31,6 +31,8 @@
 
 ## Next milestone
 
+The proposed [automatic court and rally analysis plan](plans/automatic-court-analysis.md) records the rear-view sample findings and outlines a single-recording workflow. The first proposed deliverable is validated active-court detection on raw footage.
+
 Validate the manual fastest-smash workflow on the Pixel 6 and on eligible same-shot reference footage. [First milestone plan](plans/first-measurement.md) · [Product goals](../GOALS.md) · [Measurement contract](decisions/0001-first-smash-metric.md)
 
 - Start the device work by filming a short 1/8× stock-camera timing trial on the standard Pixel 6, copying the untouched file over USB, and comparing the capture clock against the stored samples. Then test the measured target and straight-smash recordings. File timing, framing, cork visibility, and decoding determine the capture and import route.
