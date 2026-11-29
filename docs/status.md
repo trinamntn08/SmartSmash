@@ -1,6 +1,12 @@
 # SmartSmash status
 
-## Repository baseline
+## Current baseline
+
+- The browser reviewer supports the bundled demo, manual smash measurement and replay, court-calibrated rally review, direct HTTPS MP4 import, and YouTube references with local MP4 attachments. [Development and review guide](../README.md#development)
+- The refactor in `19f145a` separates capture timing, flight-plane calibration, speed, ranking, rally strokes, and court movement. The review workflow owns session state and calls the algorithms through typed interfaces. [Architecture](architecture.md) · [Algorithm contracts](algorithms.md)
+- Type checking, 96 unit tests, 12 Chrome tests, the production build, and the Collet reference check passed. The Android APK signature and assets verified. Native device testing and the Pixel 6 capture trial remain open. [Refactor verification](plans/algorithm-modules.md#verification)
+
+## Milestone history
 
 - The repository has Git, editor conventions, project-scoped Codex configuration, and planning and review workflows.
 - The local Codex CLI discovered `AGENTS.md` and both skills. This milestone used the named `domain-builder`, `ui-builder`, and `change-reviewer` roles in the app client.
@@ -13,8 +19,6 @@
 - `feat/video-link-import` adds YouTube reference bookmarks and browser rally review from direct HTTPS AVC links. The [video link import plan](plans/video-link-import.md) records the supported sources and the remaining embedded-player work.
 - `fix/youtube-link-feedback` shows **Open on YouTube** as soon as a supported link is pasted and offers **Add YouTube reference** for bookmarks. Type checking, the production build, and three focused Chrome tests passed. The in-app browser opened the supplied match and played it on YouTube.
 - `feat/youtube-rally-workflow` adds manual rally bounds and stroke counts to YouTube references. A local MP4 can open frame review and retain the source link. The production preview accepted the supplied YouTube match link, calculated duration and count from test marks, and decoded a separate local badminton clip.
-- `main` includes the measurement, rally, and link-import milestones at `d9534a7`.
-- On `refactor/algorithm-modules`, capture timing, flight-plane calibration, speed, ranking, rally strokes, and court movement have separate modules. Type checking, 96 unit tests, 12 Chrome tests, the production build, and the Collet reference check passed. The Android APK signature and packaged assets verified. A native device run remains open. [Refactor plan](plans/algorithm-modules.md) · [Architecture](architecture.md) · [Algorithm contracts](algorithms.md)
 - On 26 November 2026, the Windows development machine had Node.js 24.19.0 LTS, npm 11.17.0, FFmpeg and FFprobe 8.1.1, and Google Chrome 158.0.8127.37. Android platform tools are available for the conditional capture experiment.
 - `origin` points to the [SmartSmash GitHub repository](https://github.com/trinamntn08/SmartSmash). The [commit and push workflow](../AGENTS.md#git-and-delegation) records the branch for each new commit.
 
@@ -27,9 +31,7 @@
 
 ## Next milestone
 
-Build the manual fastest-smash journey in the [first milestone implementation plan](plans/first-measurement.md). The [product brief](../GOALS.md) and [measurement contract](decisions/0001-first-smash-metric.md) define the result.
-
-The [video link import plan](plans/video-link-import.md) covers YouTube references and frame-based rally review from direct MP4 links.
+Validate the manual fastest-smash workflow on the Pixel 6 and on eligible same-shot reference footage. [First milestone plan](plans/first-measurement.md) · [Product goals](../GOALS.md) · [Measurement contract](decisions/0001-first-smash-metric.md)
 
 - Start the device work by filming a short 1/8× stock-camera timing trial on the standard Pixel 6, copying the untouched file over USB, and comparing the capture clock against the stored samples. Then test the measured target and straight-smash recordings. File timing, framing, cork visibility, and decoding determine the capture and import route.
 - Qualify the original-file route, then run the owner session. Independent reviewer agreement and paired-reference speed and winner-selection checks still need eligible recordings.
