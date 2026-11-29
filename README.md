@@ -13,11 +13,10 @@ SmartSmash helps badminton players record practice with one phone and replay the
 
 ## Development
 
-Open the Git root in your editor or Codex. Check the working branch and local edits before starting. The first measurement work is on `feat/first-measurement`.
+Open the Git root in your editor or Codex. Check the working branch and local edits before starting. The rally review is on `feat/rally-analysis`, based on the first measurement and UI preview branches.
 
 ```powershell
 git status --short --branch
-git switch feat/first-measurement
 git log -1 --oneline
 ```
 
@@ -34,6 +33,8 @@ npm run dev -- --host 127.0.0.1
 Open the local URL printed by Vite and choose **Open demo recording**. The demo includes the recording and its timing manifest. To exercise the file picker, select `.tmp/browser-fixtures/synthetic-smashes.mp4` and `.tmp/browser-fixtures/synthetic-smashes.timing.json`. The Pixel 6 import route is pending the phone timing trial.
 
 For a fixture rehearsal, use frame 1 to mark the target's four corners and the two ends of the blue check length. Enter 5.28 m for width, 2.48 m for height, and 2.00 m for the check length. Mark both orange landmarks on the target at frame 1 and again at frame 100. At frame 17, add the first shot and recheck the orange landmarks near it. Use frames 17 and 18 as the pre-contact and departure bounds, then mark the white cork centre on frames 18–24. Evaluate the shot and finish the review to see about 252 km/h. The [fixture coordinates](tests/fixtures/browser-v1.json) also describe the other shots.
+
+Choose **Rally analysis** with a recording open to mark one rally, count contacts, and estimate player movement. Use a fixed camera that shows all four outer doubles court corners. The [rally review guide](docs/plans/rally-analysis-ui.md#review-sequence) explains court calibration, position marks, and how to link an existing speed measurement to a stroke.
 
 Run the checks from the repository root.
 

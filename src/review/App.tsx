@@ -18,6 +18,7 @@ import {
 import type { CalibrationDraft, CalibrationSlot, Phase, Placement, ShotDraft, ShotSlot } from './model';
 import { CalibrationPanel, ResultPanel, ShotPanel } from './Panels';
 import { RallyPreview } from './RallyPreview';
+import { createRallySession, RallyWorkspace } from './RallyWorkspace';
 
 declare global {
   interface Window {
@@ -68,6 +69,9 @@ export function App() {
   const [radius, setRadius] = useState('1');
   const [calibrationIssue, setCalibrationIssue] = useState<string | null>(null);
   const [reviewNotice, setReviewNotice] = useState<string | null>(null);
+  const [rallyOpen, setRallyOpen] = useState(false);
+  const [rallyPosition, setRallyPosition] = useState<number | null>(null);
+  const [rallySession, setRallySession] = useState(createRallySession);
 
   useEffect(() => () => {
     importRequest.current?.abort();
@@ -106,10 +110,10 @@ export function App() {
   useEffect(() => {
     if (!media) return;
     const heading = document.getElementById(
-      phase === 'calibration' ? 'calibration-title' : phase === 'shots' ? 'review-title' : 'result-title',
+      rallyOpen ? 'rally-title' : phase === 'calibration' ? 'calibration-title' : phase === 'shots' ? 'review-title' : 'result-title',
     );
     heading?.focus({ preventScroll: true });
-  }, [media, phase]);
+  }, [media, phase, rallyOpen]);
 
   async function openRecording(files?: { recording: File; manifest: File | null }) {
     if (importRequest.current) return;
@@ -198,6 +202,24 @@ export function App() {
     setRadius('1');
     setCalibrationIssue(null);
     setReviewNotice(null);
+    setRallyOpen(false);
+    setRallyPosition(null);
+    setRallySession(createRallySession());
+  }
+
+  function openRally() {
+    setPlaying(false);
+    setReadyFrame(null);
+    setRallyPosition(rallyPosition ?? position);
+    setRallyOpen(true);
+  }
+
+  function openSmashPhase(next: Phase) {
+    setRallyOpen(false);
+    if (phase === next) return;
+    if (next === 'calibration') editCalibration();
+    if (next === 'shots') backToReview();
+    if (next === 'result') finishReview();
   }
 
   function navigate(next: number) {
@@ -540,15 +562,19 @@ export function App() {
           {media.index.map.route === 'synthetic' && <small>Pixel 6 qualification pending</small>}
         </div>
         <nav className="workflow" aria-label="Review workflow">
-          <button type="button" aria-current={phase === 'calibration' ? 'step' : undefined}
-            onClick={editCalibration} disabled={phase === 'calibration'}>Calibration</button>
-          <button type="button" aria-current={phase === 'shots' ? 'step' : undefined}
-            onClick={backToReview} disabled={!calibration || phase === 'shots'}>Review shots</button>
-          <button type="button" aria-current={phase === 'result' ? 'step' : undefined}
-            onClick={finishReview} disabled={!rank.reviewedCount || rank.unfinishedCount > 0 || phase === 'result'}>Result</button>
+          <button type="button" aria-current={!rallyOpen && phase === 'calibration' ? 'step' : undefined}
+            onClick={() => openSmashPhase('calibration')} disabled={!rallyOpen && phase === 'calibration'}>Calibration</button>
+          <button type="button" aria-current={!rallyOpen && phase === 'shots' ? 'step' : undefined}
+            onClick={() => openSmashPhase('shots')} disabled={!calibration || (!rallyOpen && phase === 'shots')}>Review shots</button>
+          <button type="button" aria-current={!rallyOpen && phase === 'result' ? 'step' : undefined}
+            onClick={() => openSmashPhase('result')}
+            disabled={!rank.reviewedCount || rank.unfinishedCount > 0 || (!rallyOpen && phase === 'result')}>Result</button>
+          <button type="button" aria-current={rallyOpen ? 'step' : undefined} onClick={openRally}
+            disabled={rallyOpen}>Rally analysis</button>
         </nav>
       </div>
-      <div className="workspace-grid">
+      {rallyOpen ? <RallyWorkspace media={media} reviews={reviews} session={rallySession} onChange={setRallySession}
+        position={rallyPosition ?? position} onNavigate={setRallyPosition} /> : <div className="workspace-grid">
         <div className="workspace-column">
           <FrameViewer media={media} position={position} frame={frame} onNavigate={navigate}
             placement={placement} marks={overlays()} onPlace={placePoint} onFrameReady={setReadyFrame}
@@ -616,7 +642,7 @@ export function App() {
         </aside>}
         {phase === 'result' && <ResultPanel rank={rank} reviews={reviews} winner={winningMeasurement} playing={playing}
           onPlay={toggleReplay} onEdit={backToReview} onExport={exportReview} />}
-      </div>
+      </div>}
     </main>}
   </>;
 }

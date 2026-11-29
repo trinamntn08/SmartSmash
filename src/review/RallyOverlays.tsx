@@ -1,0 +1,97 @@
+import type { CSSProperties } from 'react';
+import type { Point } from '../measurement/contracts';
+import { doublesCourt } from '../rally/analysis';
+import type { RallyFrameView, RallyPlayerView } from '../rally/analysis';
+import { RallyMetrics } from './RallyPreview';
+
+export const rallyPlayerColors = ['#ff786a', '#59d6f3', '#ffce68', '#c58af9'] as const;
+
+export function rallyPlayerStyle(index: number): CSSProperties {
+  return { '--player-color': rallyPlayerColors[index] } as CSSProperties;
+}
+
+function elapsedTime(microseconds: number): string {
+  const tenths = Math.floor(microseconds / 100_000);
+  const minutes = Math.floor(tenths / 600).toString().padStart(2, '0');
+  const seconds = Math.floor(tenths / 10 % 60).toString().padStart(2, '0');
+  return `${minutes}:${seconds}.${tenths % 10}`;
+}
+
+export function RallyFrameMetrics({ view }: { readonly view: RallyFrameView }) {
+  return <RallyMetrics label="Rally metrics" metrics={[
+    { label: 'Rally time', value: view.elapsedUs === null ? '—' : elapsedTime(view.elapsedUs) },
+    { label: 'Strokes', value: view.strokeCount ?? '—' },
+    { label: 'Shuttle speed', value: view.speedKmh === null ? '—' : Math.round(view.speedKmh),
+      unit: view.speedKmh === null ? undefined : 'km/h' },
+  ]} />;
+}
+
+export function RallyPlayerMarkers({ players, width, height }: {
+  readonly players: readonly RallyPlayerView[];
+  readonly width: number;
+  readonly height: number;
+}) {
+  return <div className="player-overlay rally-player-overlay" aria-hidden="true">
+    {players.map(({ id, name, pointPx }, index) => pointPx && <div key={id} className="rally-player-pin" style={{
+      ...rallyPlayerStyle(index), left: `${pointPx.x / width * 100}%`, top: `${pointPx.y / height * 100}%`,
+    }}>
+      <span className="player-ring" />
+      <span className="player-tag">{name}</span>
+    </div>)}
+  </div>;
+}
+
+function mapPoint(point: Point) {
+  return { x: point.y, y: doublesCourt.widthM - point.x };
+}
+
+function CourtMap({ players }: { readonly players: readonly RallyPlayerView[] }) {
+  const { widthM, lengthM } = doublesCourt;
+  const half = lengthM / 2;
+  const serviceNear = half - 1.98;
+  const serviceFar = half + 1.98;
+  const current = players.filter(({ pointM }) => pointM !== null).map(({ name }) => name);
+  const outline = `M0 0 H${lengthM} V${widthM} H0 Z`;
+  const serviceLines = [0.76, serviceNear, serviceFar, lengthM - 0.76].map((x) => `M${x} 0 V${widthM}`).join(' ');
+  const serviceCentres = `M0 ${widthM / 2} H${serviceNear} M${serviceFar} ${widthM / 2} H${lengthM}`;
+  const singlesLines = `M0 .46 H${lengthM} M0 ${widthM - 0.46} H${lengthM}`;
+
+  return <section className="rally-map broadcast-panel" aria-labelledby="rally-map-title">
+    <h3 id="rally-map-title">Court map</h3>
+    <svg viewBox={`-1 -1 ${lengthM + 2} ${widthM + 2}`} role="img"
+      aria-label={current.length ? `Top-down court. Positions shown for ${current.join(', ')}.` : 'Top-down court. No current player positions.'}>
+      <path className="rally-court-surface" d={outline} />
+      <path className="rally-court-lines" d={`${outline} ${serviceLines} ${serviceCentres} ${singlesLines}`} />
+      <path className="rally-court-net" d={`M${half} -.3 V${widthM + 0.3}`} />
+      {players.map(({ id, pointM, trailM }, index) => {
+        const point = pointM && mapPoint(pointM);
+        return <g key={id} style={rallyPlayerStyle(index)}>
+          {trailM.map((segment, segmentIndex) => <polyline className="rally-court-trail" key={segmentIndex}
+            points={segment.map(mapPoint).map(({ x, y }) => `${x},${y}`).join(' ')} />)}
+          {point && <circle className="rally-court-dot" cx={point.x} cy={point.y} r=".19" />}
+        </g>;
+      })}
+    </svg>
+  </section>;
+}
+
+export function RallyAnalytics({ view }: { readonly view: RallyFrameView }) {
+  const greatestDistance = Math.max(0, ...view.players.map(({ distanceM }) => distanceM ?? 0));
+  return <div className="rally-analytics">
+    <section className="rally-distances broadcast-panel" aria-labelledby="rally-distance-title">
+      <h3 id="rally-distance-title">Player distances</h3>
+      <ul>
+        {view.players.map(({ id, name, distanceM, coverage }, index) => <li key={id} style={rallyPlayerStyle(index)}>
+          <span className="movement-name">{name}</span>
+          <span className="movement-track" aria-hidden="true">
+            <span style={{ width: greatestDistance > 0 ? `${(distanceM ?? 0) / greatestDistance * 100}%` : 0 }} />
+          </span>
+          <span className="movement-distance">{distanceM === null ? '—' : `${distanceM.toFixed(1)} m`}</span>
+          <small>{coverage === null ? 'No coverage yet' : `${Math.round(coverage * 100)}% tracked`}</small>
+        </li>)}
+      </ul>
+      <p>Distances estimate movement during tracked portions of the rally.</p>
+    </section>
+    <CourtMap players={view.players} />
+  </div>;
+}

@@ -163,6 +163,14 @@ test('shows the rally preview and opens the bundled demo at a phone-sized viewpo
   await expect(page.getByLabel('Target width (m)', { exact: true })).toHaveValue('5.28');
   await expect(page.getByLabel('Target height (m)', { exact: true })).toHaveValue('2.48');
   await expect(page.getByLabel('Check length (m)', { exact: true })).toHaveValue('2');
+  await page.getByRole('button', { name: 'Rally analysis', exact: true }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Rally analysis', exact: true })).toBeFocused();
+  await page.getByRole('button', { name: 'Mark near left', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Place mark', exact: true })).toBeVisible();
+  const rallyMetrics = page.getByLabel('Rally metrics', { exact: true });
+  const frameTop = await page.getByTestId('review-frame').evaluate((canvas) => canvas.getBoundingClientRect().top);
+  expect(await rallyMetrics.evaluate((metrics) => metrics.getBoundingClientRect().bottom)).toBeLessThanOrEqual(frameTop);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
 test('reviews the Android demo using source-linked bundled images', async ({ page }) => {
@@ -225,6 +233,59 @@ test('rejects files without verified timing and keeps the review on localhost', 
   await expect(page.getByLabel('Recording', { exact: true })).toHaveValue('');
   await expect(page.getByTestId('review-frame')).toHaveCount(0);
   expect(remoteRequests).toEqual([]);
+});
+
+test('reviews a rally with a court-scaled track and a linked smash measurement', async ({ page }) => {
+  const manifest = await importFixture(page);
+  await calibrateFixture(page, manifest);
+  await markShot(page, manifest, fixture.shots[0]);
+
+  await page.getByRole('button', { name: 'Rally analysis', exact: true }).click();
+  await goToFrame(page, manifest, 1);
+  await page.getByRole('button', { name: 'Set rally start', exact: true }).click();
+  await goToFrame(page, manifest, 41);
+  await page.getByRole('button', { name: 'Set rally end', exact: true }).click();
+  await goToFrame(page, manifest, 1);
+  const courtCorners = ['Mark near left', 'Mark near right', 'Mark far right', 'Mark far left'];
+  for (const [index, corner] of courtCorners.entries()) {
+    await placeSlot(page, corner, fixture.target.corners[index]);
+  }
+  await page.getByRole('button', { name: 'Confirm court', exact: true }).click();
+
+  await page.getByRole('textbox', { name: 'Player 1 name', exact: true }).fill('An');
+  await placeSlot(page, 'Mark player 1 position', [180, 220]);
+  await goToFrame(page, manifest, 41);
+  await placeSlot(page, 'Mark player 1 position', [391.2, 220]);
+
+  await goToFrame(page, manifest, 18);
+  const metrics = page.getByLabel('Rally metrics', { exact: true });
+  await page.getByRole('button', { name: 'Mark stroke', exact: true }).click();
+  await expect(metrics.getByText('252 km/h', { exact: true })).toBeVisible();
+  await goToFrame(page, manifest, 35);
+  await page.getByRole('button', { name: 'Mark stroke', exact: true }).click();
+  await expect(metrics.getByText('252 km/h', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Remove stroke at this frame', exact: true }).click();
+  await expect(metrics.getByText('252 km/h', { exact: true })).toBeVisible();
+
+  await goToFrame(page, manifest, 21);
+  const distances = page.getByRole('region', { name: 'Player distances', exact: true });
+  await expect(distances).toContainText('An');
+  await expect(distances).toContainText('1.2 m');
+  await expect(page.getByRole('region', { name: 'Court map', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Mark player 1 occluded', exact: true }).click();
+  await expect(distances).not.toContainText('1.2 m');
+  await page.getByRole('button', { name: 'Remove player 1 mark', exact: true }).click();
+  await expect(distances).toContainText('1.2 m');
+
+  await page.getByRole('button', { name: 'Play rally', exact: true }).click();
+  await expect(page.getByTestId('review-frame')).toHaveAttribute('data-frame-id', sourceFrameId(manifest, 41));
+  await expect(distances).toContainText('2.4 m');
+  await page.getByRole('button', { name: 'Review shots', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Review shots', exact: true })).toBeFocused();
+  await page.getByRole('button', { name: 'Rally analysis', exact: true }).click();
+  await expect(distances).toContainText('2.4 m');
+  await page.getByRole('button', { name: 'Clear session', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Rally preview', exact: true })).toBeVisible();
 });
 
 test('measures a winner on decoded frames and counts skipped shots', async ({ page }) => {

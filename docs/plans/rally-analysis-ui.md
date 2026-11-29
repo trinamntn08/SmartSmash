@@ -1,27 +1,38 @@
 # Rally analysis interface
 
-SmartSmash opens with a court view based on the reference in `docs/UI_mockup/`. The preview shows where rally metrics, player markers, distance bars, and the court map would sit on a recording. Use the built-in synthetic demo or a compatible local recording with its matching timing manifest to try calibration, shot review, and replay. The original Pixel 6 footage route still requires device qualification.
+SmartSmash opens with a court view based on the reference in `docs/UI_mockup/`. Open the synthetic demo or a compatible local recording with its timing manifest, then choose **Rally analysis**. The original Pixel 6 footage route still requires device qualification.
 
 ## Feature list
 
-| Feature shown in the mockup | SmartSmash today | Work to implement |
+| Feature shown in the mockup | Manual rally review | Follow-up |
 | --- | --- | --- |
-| Elapsed rally time | The sample shows a rally clock. The reviewer displays verified capture timestamps. | Define rally start and end, allow corrections, and synchronize the elapsed clock with playback and frame seeking. Use verified capture time for measurement. |
-| Total strokes | The sample shows a rally stroke count. The reviewer counts manually reviewed smash candidates. | Detect racket contacts across stroke types, let the reviewer add or remove contacts, and count each confirmed contact once within the rally. |
-| Shuttle speed in km/h | The sample shows a speed value. A real review can display the fastest eligible measured smash. | Associate each eligible speed with its contact and replay segment. Keep the current 15–45 ms average and treat wider shot types or out-of-plane flight as separate validation work. Show when a speed is unavailable. |
-| Player name tags | Four named players appear in the sample. | Track players through the recording and let the reviewer assign names, correct swaps, and hide uncertain labels. |
-| Colored rings under players | The sample shows a matching color at each player's feet. | Anchor rings to the estimated ground position and synchronize them with playback. Use the same player color in the name tag, movement bars, and court map. |
-| Distance traveled in meters | The sample shows one distance bar per player. | Calibrate the court floor, project player positions into meters, and sum the verified part of each path. Make gaps visible and use the bars to compare distance traveled. |
-| Top-down court map | The sample shows player positions and short movement trails. | Reuse the calibrated floor positions. Update current positions and recent trails as the reviewer plays or seeks, with an indication when a track is missing. |
+| Elapsed rally time | Set start and end frames. The clock follows verified capture time during playback and frame seeking. | Suggest rally boundaries for review. |
+| Total strokes | Mark each contact frame. The counter updates as the playhead passes each distinct mark. | Suggest racket contacts across stroke types. |
+| Shuttle speed in km/h | A marked contact can show its reviewed 15–45 ms average smash speed when the frame matches. | Validate any extension to other shot types or out-of-plane flight. |
+| Player name tags | Name four players and mark their ground positions. Replacing or clearing a mark corrects the track for that player. | Suggest identities and positions for review. |
+| Colored rings under players | Each ring follows the player's marked or interpolated position. An occlusion or gap hides the current position. | Validate suggested ground positions around jumps and occlusions. |
+| Distance traveled in meters | Mark the four outer court corners to use the known court size. Distance adds the lengths of the supported path segments. Coverage indicates the share of elapsed time included. | Compare distance and coverage against independently marked real paths. |
+| Top-down court map | Player positions and recent trails update during frame seeking and playback. The map shares the same floor coordinates as distance. | Evaluate readability and position accuracy across camera angles. |
 
-## Implementation order
+## Review sequence
 
-1. Establish rally boundaries and time-synced manual contact events. This supplies the rally clock and a correctable stroke count.
-2. Link the existing quality-checked smash measurements to those events. Validate any extension of the [speed metric](../decisions/0001-first-smash-metric.md) using suitable recordings.
-3. Add player tracking and identity corrections. Introduce a ground-plane calibration for the court overlays and validate the distance estimates on known paths. The current smash calibration describes the vertical flight plane.
-4. Drive player tags, rings, bars, and the court map from the same track data. Check synchronization when playing, seeking, or stepping frame by frame.
+1. Scrub to the rally start and end and mark the contacts. Move to a clear frame to mark the outer doubles court corners in the order shown.
+2. Mark each player's floor position at intervals of 500 ms or less and at changes of direction. Mark occlusions where the feet are obscured. See the [court-floor calibration decision](../decisions/0004-estimate-distance-on-the-court-floor.md).
+3. Play or seek through the rally to inspect estimates and correct any marks. To show a speed, review that smash using the existing [speed workflow](../decisions/0001-first-smash-metric.md) and mark the same first contact or departure frame in the rally.
+
+The current editor keeps one rally in the open recording session.
+
+For a distance check in the synthetic demo, set the rally to frames 1–41 and mark the [fixture rectangle corners](../../tests/fixtures/browser-v1.json) as the court. Mark Player 1 at source coordinates (180, 220) on frame 1 and (391.2, 220) on frame 41. The final distance reads 2.4 m with 100% tracking coverage.
 
 ## Verification
+
+### Rally review
+
+- The perspective fixture recovered a known 5 m path and its intermediate position. Unit checks also covered timing breaks, unique stroke counts, invalid corner order, corrected marks, and distance coverage across occlusions and long gaps.
+- The Chrome rally journey linked the existing 252 km/h measurement to its stroke, displayed a separate unmeasured stroke, and updated distance through seeks and playback. It also exercised removal of an occlusion, switching back to smash review, and session reset.
+- Type checking, 66 unit tests, eight Chrome tests, the production build, and the signed Android preview build passed. The movement estimates still need validation with real court footage. Android device testing is pending.
+
+### Preview baseline
 
 - Chrome checks covered the preview and active reviewer at viewport widths of 320, 390, 768, 1024, and 1440 px. The distance and court map panels sit below the image on phones so the players stay visible.
 - `npm run test:e2e` passed all seven Chrome tests. Coverage included opening the demo by keyboard, dropping the sample overlays when the recording opens, rejecting invalid timing, placing marks at 150% zoom, and displaying the measured 252 km/h result with replay and export.

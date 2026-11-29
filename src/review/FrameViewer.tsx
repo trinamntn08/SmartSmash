@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, MouseEvent } from 'react';
 import type { ReviewMedia } from '../media/contracts';
 import type { IndexedFrame, Point } from '../measurement/contracts';
-import type { Placement } from './model';
+import type { RallyFrameView } from '../rally/analysis';
+import { RallyFrameMetrics, RallyPlayerMarkers } from './RallyOverlays';
 import { RallyMetrics } from './RallyPreview';
 
 export interface OverlayMark {
@@ -16,7 +17,7 @@ interface FrameViewerProps {
   readonly position: number;
   readonly frame: IndexedFrame;
   readonly onNavigate: (position: number) => void;
-  readonly placement: Placement | null;
+  readonly placement: string | null;
   readonly marks: readonly OverlayMark[];
   readonly onPlace: (point: Point) => void;
   readonly onFrameReady: (id: string | null) => void;
@@ -25,11 +26,12 @@ interface FrameViewerProps {
   readonly showNavigation: boolean;
   readonly reviewedCount: number;
   readonly resultSpeedKmh: number | null;
+  readonly rally?: RallyFrameView;
 }
 
 export function FrameViewer({
   media, position, frame, onNavigate, placement, marks, onPlace, onFrameReady,
-  playback, onPlaybackChange, showNavigation, reviewedCount, resultSpeedKmh,
+  playback, onPlaybackChange, showNavigation, reviewedCount, resultSpeedKmh, rally,
 }: FrameViewerProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [loadedFrame, setLoadedFrame] = useState<string | null>(null);
@@ -105,7 +107,7 @@ export function FrameViewer({
   return (
     <section aria-label="Frame workspace" className="frame-workspace">
       <div className="frame-toolbar">
-        {showNavigation ? <RallyMetrics metrics={[
+        {showNavigation && !rally ? <RallyMetrics metrics={[
           { label: 'Frame', value: `${position + 1} / ${count}` },
           captureMetric,
           { label: 'Shots reviewed', value: reviewedCount },
@@ -120,6 +122,7 @@ export function FrameViewer({
           </select>
         </label>
       </div>
+      {rally && placement && !failure && <div className="rally-mark-metrics"><RallyFrameMetrics view={rally} /></div>}
       <div className="frame-stage">
         <div className="frame-viewport">
           <div className="frame-image" style={{ width: `${zoom}%`, aspectRatio: `${width} / ${height}` }}>
@@ -137,6 +140,7 @@ export function FrameViewer({
                 </span>
               ))}
             </div>
+            {ready && rally && <RallyPlayerMarkers players={rally.players} width={media.geometry.width} height={media.geometry.height} />}
             {!ready && <div className="frame-wait" role="status">
               {failure ? <>
                 <p>This frame could not be decoded.</p>
@@ -145,6 +149,7 @@ export function FrameViewer({
             </div>}
           </div>
         </div>
+        {rally && !placement && !failure && <RallyFrameMetrics view={rally} />}
         {!showNavigation && !failure && <RallyMetrics metrics={[
           captureMetric,
           { label: 'Shots reviewed', value: reviewedCount },

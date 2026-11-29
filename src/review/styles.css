@@ -331,7 +331,7 @@ summary { cursor: pointer; color: #ddeaf4; }
   text-overflow: ellipsis;
 }
 .fixture-status { display: block; font-size: .83rem; color: #e9c982; font-weight: 650; margin-bottom: .15rem; }
-.workflow { display: flex; gap: .35rem; border-bottom: 1px solid var(--line); }
+.workflow { display: flex; flex-wrap: wrap; gap: .35rem; border-bottom: 1px solid var(--line); }
 .workflow button {
   border: 0;
   border-bottom: 2px solid transparent;
@@ -512,6 +512,68 @@ legend { font-weight: 650; padding: 0; color: #edf6fc; }
 .demo-guide p { margin-top: .4rem; }
 .contender { color: #f5dd9f; }
 
+.rally-playback button { min-height: 2.45rem; }
+.rally-workspace .frame-stage > .rally-metrics { inset-block-start: .42rem; }
+.rally-mark-metrics { padding: 0 .75rem .55rem; }
+.rally-mark-metrics .rally-metrics dd { font-size: .95rem; }
+.rally-player-pin { position: absolute; }
+.rally-player-pin .player-ring { width: clamp(.9rem, 4cqi, 2.6rem); }
+.rally-player-pin .player-tag {
+  max-width: 12ch;
+  transform: translate(-50%, calc(-100% - .3rem));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rally-analytics {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: start;
+  gap: .75rem;
+}
+.rally-analytics section { padding: .78rem; }
+.rally-analytics h3 { font-size: .94rem; }
+.rally-distances ul, .rally-player-controls {
+  display: grid;
+  list-style: none;
+  margin: .65rem 0;
+  padding: 0;
+  gap: .55rem;
+}
+.rally-distances li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(.8rem, 1fr) auto;
+  column-gap: .5rem;
+  align-items: center;
+  font-size: .82rem;
+  font-variant-numeric: tabular-nums;
+}
+.rally-distances li .movement-name { overflow-wrap: anywhere; }
+.rally-distances li small { grid-column: 1 / -1; margin-inline-start: .75rem; font-size: .72rem; }
+.rally-distances p { font-size: .76rem; }
+.rally-map svg { display: block; width: 100%; margin-block-start: .4rem; }
+.rally-court-surface { fill: #1c3848; }
+.rally-court-lines, .rally-court-net, .rally-court-trail { fill: none; }
+.rally-court-lines { stroke: #93afbf; stroke-width: .06; }
+.rally-court-net { stroke: #eff8fe; stroke-width: .09; }
+.rally-court-trail { stroke: var(--player-color); stroke-width: .08; stroke-linecap: round; stroke-linejoin: round; }
+.rally-court-dot { fill: var(--player-color); stroke: #eff8fe; stroke-width: .06; }
+.rally-controls { gap: .7rem; }
+.rally-controls fieldset:last-child { border-bottom: 0; padding-bottom: 0; }
+.rally-boundaries { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+.rally-boundaries > div { display: grid; gap: .22rem; align-content: start; }
+.rally-boundaries > div > button { font-size: .86rem; }
+.rally-saved-frame { display: flex; align-items: center; flex-wrap: wrap; gap: .1rem .62rem; }
+.rally-saved-frame > small { min-height: 1.8rem; align-content: center; }
+.rally-saved-frame button, .rally-strokes .link-button { min-height: 1.8rem; }
+.rally-strokes { list-style: none; display: grid; gap: .35rem; padding: 0; margin: 0; }
+.rally-strokes li { display: flex; align-items: center; gap: .65rem; }
+.rally-strokes li > button:first-child { display: grid; gap: .15rem; flex: 1; text-align: start; font-size: .83rem; }
+.rally-strokes button[aria-current] { border-color: var(--accent); }
+.rally-player-controls > li { display: grid; gap: .4rem; padding-block: .3rem .55rem; }
+.rally-player-controls > li + li { border-top: 1px solid var(--line); padding-block-start: .65rem; }
+.rally-player-controls button { font-size: .82rem; padding-inline: .55rem; }
+
 @media (max-width: 1000px) {
   .start-layout { grid-template-columns: minmax(0, 1fr); }
 }
@@ -543,6 +605,10 @@ legend { font-weight: 650; padding: 0; color: #edf6fc; }
   .preview-image .rally-metrics dd { font-size: .94rem; margin-top: .07rem; }
   .recording-bar { align-items: start; flex-direction: column; }
   .recording-title { max-width: 100%; }
+  .workflow { gap: .15rem; }
+  .workflow button { font-size: .8rem; padding-inline: .4rem; }
+  .rally-playback button { font-size: .79rem; padding-inline: .52rem; }
+  .rally-analytics { grid-template-columns: minmax(0, 1fr); }
   .frame-toolbar, .frame-navigation, .point-form { padding-inline: .55rem; }
   .frame-toolbar { gap: .45rem; }
   .frame-toolbar select { padding-inline: .42rem; }
