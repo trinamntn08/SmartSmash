@@ -12,6 +12,7 @@ const output = fileURLToPath(new URL('../.tmp/browser-fixtures/', import.meta.ur
 const recording = join(output, 'synthetic-smashes.mp4');
 const manifest = join(output, 'synthetic-smashes.timing.json');
 const retimed = join(output, 'unverified-retimed.mp4');
+const fragmented = join(output, 'fragmented-avc.mp4');
 const background = Buffer.alloc(width * height * 3);
 
 function rectangle(frame, x, y, w, h, color) {
@@ -139,6 +140,16 @@ execFileSync('ffmpeg', [
   '-v', 'error', '-y', '-i', recording, '-an', '-vf', 'setpts=2*PTS,fps=30',
   '-c:v', 'libx264', '-pix_fmt', 'yuv420p', retimed,
 ], { stdio: 'inherit', windowsHide: true });
+
+// Keep the fragment headers and samples spread across more than one importer read.
+execFileSync('ffmpeg', [
+  '-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=30:duration=2',
+  '-an', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-threads', '1',
+  '-g', '15', '-bf', '2', '-sc_threshold', '0', '-b:v', '4M', '-minrate', '4M', '-maxrate', '4M',
+  '-bufsize', '4M', '-x264-params', 'nal-hrd=cbr', '-use_editlist', '0',
+  '-movflags', '+empty_moov+frag_keyframe+default_base_moof', fragmented,
+], { stdio: 'inherit', windowsHide: true });
+if (readFileSync(fragmented).length <= 512 * 1024) throw new Error('Fragmented fixture must span multiple importer reads.');
 
 const demo = fileURLToPath(new URL('../.tmp/web-public/demo/', import.meta.url));
 mkdirSync(demo, { recursive: true });

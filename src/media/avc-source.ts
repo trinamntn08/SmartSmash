@@ -40,18 +40,26 @@ function mismatchedSamples(): MediaError {
     'The timing manifest and original have different sample timing or geometry. Select the matching pair.');
 }
 
-async function inspectMovie(recording: File, signal: AbortSignal) {
+type ImportTimeline = 'capture' | 'presentation';
+
+async function inspectMovie(recording: File, signal: AbortSignal, timeline: ImportTimeline) {
   const file = createFile(false);
-  let movie: Movie | undefined;
-  file.onReady = (info) => { movie = info; };
+  const inspection: { movie?: Movie } = {};
+  file.onReady = (info) => { inspection.movie = info; };
   file.onError = () => { throw unsupportedContainer(); };
-  for (let offset = 0; offset < recording.size && !movie; offset += MP4_SLICE_BYTES) {
+  for (let offset = 0; offset < recording.size;) {
     const end = Math.min(recording.size, offset + MP4_SLICE_BYTES);
     const bytes = await recording.slice(offset, end).arrayBuffer();
     signal.throwIfAborted();
-    file.appendBuffer(MP4BoxBuffer.fromArrayBuffer(bytes, offset), end === recording.size);
+    const next = file.appendBuffer(MP4BoxBuffer.fromArrayBuffer(bytes, offset), end === recording.size);
+    const { movie } = inspection;
+    if (movie && (!movie.isFragmented || timeline === 'capture')) break;
+    // A fragmented track keeps adding samples after onReady. MP4Box can skip media payloads between fragment headers.
+    offset = movie?.isFragmented && typeof next === 'number' && Number.isSafeInteger(next) && next > end ? next : end;
   }
-  if (!movie || movie.isFragmented || movie.videoTracks.length !== 1) throw unsupportedContainer();
+  const { movie } = inspection;
+  if (!movie || movie.videoTracks.length !== 1 || (movie.isFragmented && timeline === 'capture')) throw unsupportedContainer();
+  if (movie.isFragmented) file.flush();
   return { file, track: movie.videoTracks[0] };
 }
 
@@ -76,8 +84,8 @@ async function recordingHash(recording: File, signal: AbortSignal): Promise<stri
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-async function readAvcTrack(recording: File, signal: AbortSignal) {
-  const { file, track } = await inspectMovie(recording, signal);
+async function readAvcTrack(recording: File, signal: AbortSignal, timeline: ImportTimeline) {
+  const { file, track } = await inspectMovie(recording, signal, timeline);
   const width = track.video?.width;
   const height = track.video?.height;
   if (!width || !height || !/^avc1\.[\da-f]{6}$/i.test(track.codec)) throw unsupportedContainer();
@@ -118,7 +126,7 @@ export async function openAvcSource(recording: File, manifestFile: File, signal:
   const sourceSha256 = await recordingHash(recording, signal);
   if (sourceSha256 !== manifest.captureMap.clip.sourceSha256.toLowerCase()) throw mismatch;
 
-  const { track, mp4Samples, geometry, config } = await readAvcTrack(recording, signal);
+  const { track, mp4Samples, geometry, config } = await readAvcTrack(recording, signal, 'capture');
   if (track.edits?.length) {
     throw new MediaError('timing', 'media-edit-unsupported',
       'This fixture route accepts only an unedited timeline. Select the generated original.');
@@ -174,7 +182,7 @@ export async function openPresentationAvcSource(recording: File, signal: AbortSi
   if (recording.size > MAX_PRESENTATION_BYTES) {
     throw new MediaError('decoder', 'media-presentation-too-large', 'Choose a local AVC MP4 of 128 MiB or less.');
   }
-  const { track, mp4Samples, geometry, config } = await readAvcTrack(recording, signal);
+  const { track, mp4Samples, geometry, config } = await readAvcTrack(recording, signal, 'presentation');
   if (!Number.isSafeInteger(track.id) || track.id <= 0 || !Number.isSafeInteger(track.timescale) || track.timescale <= 0
     || geometry.width * geometry.height > MAX_PRESENTATION_PIXELS || mp4Samples.length > MAX_PRESENTATION_SAMPLES
     || mp4Samples.some((sample, ordinal) => sample.number !== ordinal || sample.timescale !== track.timescale

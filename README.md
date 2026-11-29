@@ -31,7 +31,7 @@ npm run fixture:browser
 npm run dev -- --host 127.0.0.1
 ```
 
-Open the local URL printed by Vite, select an original AVC MP4 and choose **Open recording**. Analysis starts automatically and runs locally. The desktop preview supports fixed-orientation files up to 1080p, 128 MiB and 30,000 frames. Use a fixed rear view that clearly shows the court lines. If the video gives insufficient or ambiguous evidence, SmartSmash explains which result is unavailable and lets you review the video.
+Open the local URL printed by Vite, select an H.264 MP4 and choose **Open recording**. Analysis starts automatically and runs locally. The desktop preview supports regular and fragmented MP4 files with a fixed orientation, up to 1080p, 128 MiB and 30,000 frames. Use a fixed rear view that clearly shows the court lines. If the video gives insufficient or ambiguous evidence, SmartSmash explains which result is unavailable and lets you review the video.
 
 Near-side player tracking runs after court detection. The map and distances reflect the playhead time, with coverage for each estimated distance. The first development run downloads and verifies the player model. The build serves the model and its WebAssembly runtime with the app. [Object Detector model](https://huggingface.co/litert-community/MediaPipe-ObjectDetector-EfficientDet-Lite0)
 
