@@ -182,13 +182,15 @@ test('offers YouTube playback on paste and keeps reference bookmarks separate', 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
-test('marks a YouTube rally and carries its reference into analysis of an attached MP4', async ({ page }) => {
+test('keeps development annotations separate and automatically analyzes an attached MP4', async ({ page }) => {
   const manifest = await importFixture(page);
   await goToFrame(page, manifest, 10);
   const youtubeUrl = 'https://www.youtube.com/watch?v=aB1cD2eF3_4';
   const dialog = await openLinkDialog(page);
   await dialog.getByRole('textbox', { name: 'Video URL' }).fill(youtubeUrl);
   await dialog.getByRole('button', { name: 'Add YouTube reference', exact: true }).click();
+  await expect(dialog.getByLabel('Rally start', { exact: true })).toBeHidden();
+  await dialog.getByText('Development annotations', { exact: true }).click();
   const rally = dialog.getByRole('region', { name: 'Manual rally analysis', exact: true });
   const start = rally.getByLabel('Rally start', { exact: true });
   await start.fill('1:30.5');
@@ -219,15 +221,16 @@ test('marks a YouTube rally and carries its reference into analysis of an attach
   await localMp4.setInputFiles(retimed);
   await analyze.click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Rally analysis', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Automatic court analysis', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'YouTube reference', exact: true })).toHaveAttribute('href', youtubeUrl);
   await expect(page.locator('canvas[data-frame-id]')).toBeVisible();
-  await expect(page.getByLabel('Rally metrics')).toContainText('Video time');
+  await expect(page.getByText('Video time', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Mark near left', exact: true })).toHaveCount(0);
   await openLinkDialog(page);
   await expect(rally).toContainText(/Strokes\s*1/);
 });
 
-test('reviews a linked retimed MP4 using video time and court-scaled distances', async ({ page }) => {
+test('automatically reviews a linked retimed MP4 using video time', async ({ page }) => {
   const url = `${linkedOrigin}/recording?signature=example`;
   const bytes = await readFile(retimed);
   const hash = createHash('sha256').update(bytes).digest('hex');
@@ -237,18 +240,15 @@ test('reviews a linked retimed MP4 using video time and court-scaled distances',
   await page.goto('/');
   const dialog = await openLinkDialog(page);
   await dialog.getByRole('textbox', { name: 'Video URL' }).fill(url);
+  await expect(dialog.getByLabel('Timing manifest (optional)', { exact: true })).toBeHidden();
   await dialog.getByRole('button', { name: 'Open video link', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Rally analysis', exact: true })).toBeVisible();
-  await expect(page.getByText('Smash speed requires verified capture timing.', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Review shots', exact: true })).toHaveCount(0);
+  const automatic = page.getByRole('region', { name: 'Automatic court analysis', exact: true });
+  await expect(automatic.getByRole('heading')).toBeFocused();
+  await expect(automatic.getByRole('status')).toContainText('Court unavailable');
+  await expect(page.getByRole('button', { name: /Review shots|Set rally start|Mark near left|Confirm court/ })).toHaveCount(0);
   const canvas = page.getByTestId('review-frame');
   const firstSample = `${hash}:1:0`;
   await expect(canvas).toHaveAttribute('data-frame-id', firstSample);
-  await page.getByRole('button', { name: 'Set rally start', exact: true }).click();
-
-  const corners = ['Mark near left', 'Mark near right', 'Mark far right', 'Mark far left'];
-  for (const [index, corner] of corners.entries()) await placeSlot(page, corner, fixture.target.corners[index]);
-  await page.getByRole('button', { name: 'Confirm court', exact: true }).click();
   const frameNumber = page.getByRole('spinbutton', { name: 'Frame number', exact: true });
   await frameNumber.fill('10');
   await frameNumber.press('Enter');
@@ -256,18 +256,7 @@ test('reviews a linked retimed MP4 using video time and court-scaled distances',
     const id = await canvas.getAttribute('data-frame-id');
     return id?.startsWith(hash) && id !== firstSample;
   }).toBe(true);
-  await page.getByRole('button', { name: 'Set rally end', exact: true }).click();
-  await page.getByRole('button', { name: 'Go to rally start', exact: true }).click();
-  await expect(canvas).toHaveAttribute('data-frame-id', firstSample);
-  await placeSlot(page, 'Mark player 1 position', [180, 220]);
-  await page.getByRole('button', { name: 'Go to rally end', exact: true }).click();
-  await placeSlot(page, 'Mark player 1 position', [391.2, 220]);
-  await page.getByRole('button', { name: 'Mark stroke', exact: true }).click();
-  const metrics = page.getByLabel('Rally metrics', { exact: true });
-  await expect(metrics.getByText('Video time', { exact: true }).locator('..').getByText('00:00.3', { exact: true })).toBeVisible();
-  const distances = page.getByRole('region', { name: 'Player distances', exact: true });
-  await expect(distances).toContainText('2.4 m');
-  await expect(distances).toContainText('100% video-time coverage');
+  await expect(page.getByText('Video time', { exact: true }).locator('..').getByText('0:00.3', { exact: true })).toBeVisible();
   await expect(page.getByText('signature=example')).toHaveCount(0);
 });
 

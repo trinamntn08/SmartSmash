@@ -163,17 +163,18 @@ export function VideoLinkDialog({
             }} />
         </label>
         <p id="video-link-help">{youtubeHref
-          ? 'Add the video to mark a rally and keep bookmarks in SmartSmash. Playback opens on YouTube.'
-          : 'Paste a YouTube video link for manual rally analysis, or a direct MP4 link for frame-by-frame analysis.'}</p>
-        {isMp4 && <div className="link-manifest-field">
+          ? 'Add a reference to keep bookmarks or attach a recording for automatic analysis. Playback opens on YouTube.'
+          : 'Use a direct MP4 link for automatic analysis or add a YouTube reference.'}</p>
+        {isMp4 && <details className="synthetic-import" open={manifest ? true : undefined}>
+          <summary>Synthetic measurement tools</summary>
           <label className="file-field">
             <span>Timing manifest (optional)</span>
             <input type="file" accept="application/json,.json" disabled={loading} ref={manifestField}
               aria-describedby="link-manifest-help"
               onChange={(event) => { setManifest(event.target.files?.[0] ?? null); onClearIssue(); }} />
           </label>
-          <small id="link-manifest-help">A matching manifest enables smash speed measurements.</small>
-        </div>}
+          <small id="link-manifest-help">Use the matching manifest for a synthetic measurement fixture.</small>
+        </details>}
         {urlIssue && <p className="alert" role="alert">{urlIssue}</p>}
         {opening === 'link' && <p role="status">Opening MP4…</p>}
         <div className="actions">
@@ -195,14 +196,10 @@ export function VideoLinkDialog({
           <a className={newYoutubeHref ? 'video-link-action' : 'video-link-action primary'} href={referenceHref}
             target="_blank" rel="noreferrer">{newYoutubeHref ? 'Open reference on YouTube' : 'Open on YouTube'}</a>
         </div>
-        <ReferenceRallyPanel key={source.videoId} source={source} disabled={loading}
-          rally={rallies.get(source.videoId) ?? emptyReferenceRally}
-          onChange={(rally) => setRallies((previous) => new Map(previous).set(source.videoId, rally))} />
         <section className="link-reference-section" aria-labelledby="reference-clip-title">
           <h4 id="reference-clip-title">Frame-by-frame analysis</h4>
-          <p id="reference-clip-help">Choose a local H.264 MP4 you have permission to use to calibrate the court,
-            mark positions, and estimate running distances. The clip uses its own timeline.
-            Smash speed requires verified capture timing.</p>
+          <p id="reference-clip-help">Attach a local H.264 MP4 to detect the court and track players automatically.
+            The clip uses its own timeline.</p>
           <form className="link-reference-form" onSubmit={submitClip}>
             <label className="file-field">
               <span>Local MP4</span>
@@ -246,6 +243,12 @@ export function VideoLinkDialog({
             </li>)}
           </ul>}
         </section>
+        <details className="link-reference-section reference-annotations">
+          <summary>Development annotations</summary>
+          <ReferenceRallyPanel key={source.videoId} source={source} disabled={loading}
+            rally={rallies.get(source.videoId) ?? emptyReferenceRally}
+            onChange={(rally) => setRallies((previous) => new Map(previous).set(source.videoId, rally))} />
+        </details>
       </section>}
     </div>
   </dialog>;

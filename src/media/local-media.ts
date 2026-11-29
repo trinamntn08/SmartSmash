@@ -116,23 +116,21 @@ async function openMedia(
       throw new Error('Unexpected decoder response.');
     }
     if (signal?.aborted) throw aborted();
-    return {
-      ok: true,
-      value: {
-        ...response.media,
-        async readFrame(frameId, requestSignal) {
-          const frame = await send({ type: 'read', id: nextId++, frameId }, requestSignal);
-          if (frame.type === 'failed') throw new Error(frame.issue.message);
-          if (frame.type !== 'frame') throw new Error('Unexpected decoder response.');
-          if (disposed || requestSignal?.aborted) {
-            frame.bitmap.close();
-            throw aborted();
-          }
-          return frame.bitmap;
-        },
-        dispose,
-      },
-    };
+    async function readFrame(frameId: string, requestSignal?: AbortSignal) {
+      const frame = await send({ type: 'read', id: nextId++, frameId }, requestSignal);
+      if (frame.type === 'failed') throw new Error(frame.issue.message);
+      if (frame.type !== 'frame') throw new Error('Unexpected decoder response.');
+      if (disposed || requestSignal?.aborted) {
+        frame.bitmap.close();
+        throw aborted();
+      }
+      return frame.bitmap;
+    }
+    const metadata = response.media;
+    const media: ReviewMedia = metadata.timeline === 'presentation'
+      ? { ...metadata, readFrame, dispose, recording }
+      : { ...metadata, readFrame, dispose };
+    return { ok: true, value: media };
   } catch (error) {
     dispose();
     if (signal?.aborted) throw aborted();

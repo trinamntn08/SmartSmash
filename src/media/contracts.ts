@@ -29,6 +29,7 @@ export type CaptureReviewMedia = ReviewMediaBase & { readonly timeline: 'capture
 export type PresentationReviewMedia = ReviewMediaBase & {
   readonly timeline: 'presentation';
   readonly index: Omit<FrameIndex, 'map'>;
+  readonly recording: File;
 };
 
 export type ReviewMedia = CaptureReviewMedia | PresentationReviewMedia;

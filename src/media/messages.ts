@@ -2,7 +2,7 @@ import type { QualityIssue } from '../measurement/contracts';
 import type { CaptureReviewMedia, PresentationReviewMedia } from './contracts';
 
 export type MediaMetadata = Omit<CaptureReviewMedia, 'readFrame' | 'dispose'> |
-  Omit<PresentationReviewMedia, 'readFrame' | 'dispose'>;
+  Omit<PresentationReviewMedia, 'readFrame' | 'dispose' | 'recording'>;
 
 export type MediaRequest =
   | { type: 'open'; id: number; recording: File; manifest: File | null }

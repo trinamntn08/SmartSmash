@@ -1,6 +1,6 @@
 # SmartSmash
 
-SmartSmash analyzes badminton from one phone or pocket-camera recording. The desktop browser prototype detects court lines automatically and shows them over the original frames.
+SmartSmash analyzes badminton from one phone or pocket-camera recording. The desktop browser prototype detects the court, tracks players and estimates movement on the original video.
 
 ## Start here
 
@@ -31,15 +31,17 @@ npm run fixture:browser
 npm run dev -- --host 127.0.0.1
 ```
 
-Open the local URL printed by Vite, select an original AVC MP4 and choose **Open recording**. Analysis starts automatically and runs locally. The desktop preview supports fixed-orientation files up to 1080p, 128 MiB and 30,000 frames. Use a fixed rear view that clearly shows the court lines. If the video gives insufficient or ambiguous evidence, SmartSmash reports that the court is unavailable and lets you review the video.
+Open the local URL printed by Vite, select an original AVC MP4 and choose **Open recording**. Analysis starts automatically and runs locally. The desktop preview supports fixed-orientation files up to 1080p, 128 MiB and 30,000 frames. Use a fixed rear view that clearly shows the court lines. If the video gives insufficient or ambiguous evidence, SmartSmash explains which result is unavailable and lets you review the video.
+
+Player tracking runs after court detection. The map and distances reflect the playhead time, with coverage for each estimated distance. Tracking can take several minutes on longer recordings. The first development run downloads and verifies the player model. The build serves the model and its WebAssembly runtime with the app. [Object Detector model](https://huggingface.co/litert-community/MediaPipe-ObjectDetector-EfficientDet-Lite0)
 
 For development of the speed calculation, choose **Open demo recording**. The demo includes the recording and its timing manifest. You can also select `.tmp/browser-fixtures/synthetic-smashes.mp4` and its matching timing file under the optional synthetic measurement tools.
 
 For a fixture rehearsal, use frame 1 to mark the target's four corners and the two ends of the blue check length. Enter 5.28 m for width, 2.48 m for height, and 2.00 m for the check length. Mark both orange landmarks on the target at frame 1 and again at frame 100. At frame 17, add the first shot and recheck the orange landmarks near it. Use frames 17 and 18 as the pre-contact and departure bounds, then mark the white cork centre on frames 18–24. Evaluate the shot and finish the review to see about 252 km/h. The [fixture coordinates](tests/fixtures/browser-v1.json) also describe the other shots.
 
-The existing manual rally reviewer is available in the development demo and linked-reference workflow. The [rally review guide](docs/plans/rally-analysis-ui.md#review-sequence) covers the reference annotation tools. Automatic player movement and rally events are later milestones.
+The original manual rally reviewer is available in the development demo. The [rally review guide](docs/plans/rally-analysis-ui.md#review-sequence) covers those annotation tools. Automatic stroke and rally event detection are later milestones.
 
-In the browser, choose **Open link** to add a YouTube reference or load a direct HTTPS MP4 into rally review. Choose **Add YouTube reference** to enter rally bounds, mark stroke timestamps, or save bookmarks while watching on YouTube. For frame review, choose an authorized local MP4 from that reference or open a direct HTTPS MP4. Direct video links accept AVC MP4 files up to 16 MiB. Attach the matching timing manifest when opening a supported capture fixture. [Video link import](docs/plans/video-link-import.md)
+Choose **Open link** to analyze a direct HTTPS MP4 or add a YouTube reference. A reference can hold bookmarks and an authorized local MP4 for automatic analysis. **Development annotations** holds the reference labeling tools. Direct video links accept AVC MP4 files up to 16 MiB. The optional timing manifest is for synthetic fixtures. [Video link import](docs/plans/video-link-import.md)
 
 Run the checks from the repository root.
 

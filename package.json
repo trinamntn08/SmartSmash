@@ -10,11 +10,13 @@
     "typecheck": "tsc --noEmit",
     "test:unit": "vitest run tests/unit",
     "fixture:browser": "node scripts/generate-browser-fixture.mjs",
+    "model:player": "node scripts/prepare-player-model.mjs",
     "fetch:reference": "node scripts/fetch-reference.mjs",
     "validate:reference": "npm run build && vitest run tests/reference",
     "test:e2e": "npm run fixture:browser && playwright test",
+    "predev": "npm run model:player",
     "dev": "vite",
-    "build": "npm run fixture:browser && vite build",
+    "build": "npm run fixture:browser && npm run model:player && vite build",
     "preview": "vite preview",
     "apk": "npm run build && node scripts/build-android-preview.mjs"
   },
@@ -28,6 +30,7 @@
     "vitest": "5.1.2"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "1.2.3",
     "mp4box": "2.6.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"

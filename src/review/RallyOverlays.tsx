@@ -7,7 +7,7 @@ import { RallyMetrics } from './RallyPreview';
 export const rallyPlayerColors = ['#ff786a', '#59d6f3', '#ffce68', '#c58af9'] as const;
 
 export function rallyPlayerStyle(index: number): CSSProperties {
-  return { '--player-color': rallyPlayerColors[index] } as CSSProperties;
+  return { '--player-color': rallyPlayerColors[index % rallyPlayerColors.length] } as CSSProperties;
 }
 
 function elapsedTime(microseconds: number): string {
@@ -82,12 +82,20 @@ function CourtMap({ players }: { readonly players: readonly RallyPlayerView[] })
 }
 
 export function RallyAnalytics({ view, presentation }: { readonly view: RallyFrameView; readonly presentation: boolean }) {
-  const greatestDistance = Math.max(0, ...view.players.map(({ distanceM }) => distanceM ?? 0));
+  return <PlayerAnalytics players={view.players} presentation={presentation} scope="rally" />;
+}
+
+export function PlayerAnalytics({ players, presentation, scope }: {
+  readonly players: readonly RallyPlayerView[];
+  readonly presentation: boolean;
+  readonly scope: 'rally' | 'recording';
+}) {
+  const greatestDistance = Math.max(0, ...players.map(({ distanceM }) => distanceM ?? 0));
   return <div className="rally-analytics">
     <section className="rally-distances broadcast-panel" aria-labelledby="rally-distance-title">
-      <h3 id="rally-distance-title">Player distances</h3>
+      <h3 id="rally-distance-title">{scope === 'recording' ? 'Estimated player distances' : 'Player distances'}</h3>
       <ul>
-        {view.players.map(({ id, name, distanceM, coverage }, index) => <li key={id} style={rallyPlayerStyle(index)}>
+        {players.map(({ id, name, distanceM, coverage }, index) => <li key={id} style={rallyPlayerStyle(index)}>
           <span className="movement-name">{name}</span>
           <span className="movement-track" aria-hidden="true">
             <span style={{ width: greatestDistance > 0 ? `${(distanceM ?? 0) / greatestDistance * 100}%` : 0 }} />
@@ -97,8 +105,10 @@ export function RallyAnalytics({ view, presentation }: { readonly view: RallyFra
             `${Math.round(coverage * 100)}% ${presentation ? 'video-time coverage' : 'tracked'}`}</small>
         </li>)}
       </ul>
-      <p>Distances estimate movement during tracked portions of the rally.</p>
+      <p>{scope === 'recording'
+        ? 'Distances and coverage reflect tracked movement up to the current frame.'
+        : 'Distances estimate movement during tracked portions of the rally.'}</p>
     </section>
-    <CourtMap players={view.players} />
+    <CourtMap players={players} />
   </div>;
 }

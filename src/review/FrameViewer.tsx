@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, MouseEvent } from 'react';
 import type { ReviewMedia } from '../media/contracts';
 import type { IndexedFrame, Point } from '../measurement/contracts';
-import type { RallyFrameView } from '../rally/analysis';
+import type { RallyFrameView, RallyPlayerView } from '../rally/analysis';
 import type { AutomaticCourtResult } from '../rally/automatic-court';
 import { formatReferenceTime } from '../rally/reference';
 import { RallyFrameMetrics, RallyPlayerMarkers } from './RallyOverlays';
@@ -29,7 +29,10 @@ interface FrameViewerProps {
   readonly reviewedCount: number;
   readonly resultSpeedKmh: number | null;
   readonly rally?: RallyFrameView;
-  readonly automatic?: { readonly court: Extract<AutomaticCourtResult, { status: 'detected' }> | null };
+  readonly automatic?: {
+    readonly court: Extract<AutomaticCourtResult, { status: 'detected' }> | null;
+    readonly players?: readonly RallyPlayerView[];
+  };
 }
 
 export function FrameViewer({
@@ -47,6 +50,7 @@ export function FrameViewer({
   const width = Math.ceil(media.geometry.width);
   const height = Math.ceil(media.geometry.height);
   const ready = loadedFrame === frame.id && !failure;
+  const playerMarkers = automatic?.players ?? rally?.players;
   const videoTimeUs = media.timeline === 'presentation' ? frame.presentationUs : undefined;
   const canPlace = ready && placement !== null && !playback && Boolean(onPlace);
   const captureMetric = frame.captureUs === null
@@ -149,7 +153,8 @@ export function FrameViewer({
             </div>
             {ready && automatic?.court && <CourtOutline court={automatic.court}
               width={media.geometry.width} height={media.geometry.height} />}
-            {ready && rally && <RallyPlayerMarkers players={rally.players} width={media.geometry.width} height={media.geometry.height} />}
+            {ready && playerMarkers && <RallyPlayerMarkers players={playerMarkers}
+              width={media.geometry.width} height={media.geometry.height} />}
             {!ready && <div className="frame-wait" role="status">
               {failure ? <>
                 <p>This frame could not be decoded.</p>

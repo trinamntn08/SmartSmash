@@ -26,7 +26,6 @@ export function App() {
   const [formKey, setFormKey] = useState(0);
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkSessionKey, setLinkSessionKey] = useState(0);
-  const [automaticOpen, setAutomaticOpen] = useState(false);
   const [rallyOpen, setRallyOpen] = useState(false);
   const [rallyPosition, setRallyPosition] = useState<number | null>(null);
   const [rallySession, setRallySession] = useState(createRallySession);
@@ -44,6 +43,7 @@ export function App() {
     setReadyFrame, setPlaying, navigate, frameLabel, finishReview, backToReview, toggleReplay, exportReview,
   } = useSmashReview(media);
   const frames = media?.index.frames;
+  const automaticOpen = media?.timeline === 'presentation';
   const openingFromLink = loading === 'link' || loading === 'reference-file' ? loading : null;
 
   useEffect(() => {
@@ -56,11 +56,8 @@ export function App() {
   }, [media, phase, rallyOpen, automaticOpen]);
 
   function openRecording(input: RecordingImport) {
-    return openMedia(input, (loaded) => {
+    return openMedia(input, () => {
       resetReview(input.kind === 'demo');
-      const automatic = input.kind === 'local' && !input.manifest && loaded.timeline === 'presentation';
-      setAutomaticOpen(automatic);
-      setRallyOpen(!automatic && loaded.timeline === 'presentation');
       if (input.kind === 'link' || input.kind === 'reference-file') setLinkOpen(false);
     });
   }
@@ -81,7 +78,6 @@ export function App() {
     setManifest(null);
     setFormKey((key) => key + 1);
     resetSmashReview(demo);
-    setAutomaticOpen(false);
     setRallyOpen(false);
     setRallyPosition(null);
     setRallySession(createRallySession());
@@ -144,7 +140,7 @@ export function App() {
     {!media && <main className="start-layout">
       <div className="start-intro">
         <h2>Analyze your badminton video</h2>
-        <p>Open a recording to detect the court automatically.</p>
+        <p>Open a recording to detect the court and track players automatically.</p>
       </div>
       <section className="panel open-panel" aria-labelledby="open-title" aria-busy={loading !== null}>
         <h3 id="open-title">Your recording</h3>
@@ -183,11 +179,10 @@ export function App() {
     {media && frame && <main className="review-layout">
       <div className="recording-bar">
         <div className="recording-title">
-          <span className="fixture-status">{automaticOpen ? 'Local recording' : media.timeline === 'presentation' ? 'Video-time review' :
+          <span className="fixture-status">{media.timeline === 'presentation' ? 'Video-time review' :
             media.index.map.route === 'synthetic' ? 'Synthetic practice fixture' : 'Practice recording'}</span>
           <p title={media.label}>{media.label}</p>
           {media.timeline === 'capture' && media.index.map.route === 'synthetic' && <small>Pixel 6 qualification pending</small>}
-          {!automaticOpen && media.timeline === 'presentation' && <small>Smash speed requires verified capture timing.</small>}
           {clipReference && <a className="recording-reference" href={youtubeWatchUrl(clipReference)} target="_blank"
             rel="noreferrer">YouTube reference</a>}
         </div>
@@ -203,8 +198,8 @@ export function App() {
             disabled={rallyOpen}>Rally analysis</button>
         </nav>}
       </div>
-      {automaticOpen ? <AutomaticCourtWorkspace key={formKey} media={media} />
-        : rallyOpen || media.timeline === 'presentation' ? <RallyWorkspace key={formKey} media={media} reviews={reviews} session={rallySession} onChange={setRallySession}
+      {media.timeline === 'presentation' ? <AutomaticCourtWorkspace key={formKey} media={media} />
+        : rallyOpen ? <RallyWorkspace key={formKey} media={media} reviews={reviews} session={rallySession} onChange={setRallySession}
         position={rallyPosition ?? position} onNavigate={setRallyPosition} /> : <div className="workspace-grid">
         <div className="workspace-column">
           <FrameViewer key={formKey} media={media} position={position} frame={frame} onNavigate={navigate}
