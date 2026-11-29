@@ -1,11 +1,9 @@
 import { distance, invertMatrix3, projectPoint, type Point, type Quad } from '../geometry/projective';
 import { buildCourtTracks, calibrateCourt, doublesCourt, playerMovementAt, type CourtTracks } from './court';
+import { createPlayerIdentityMatcher, type IdentityObservation, type PlayerAppearance, type PlayerIdentityMatcher } from './player-identity';
 
-type Appearance = readonly [number, number, number];
-
-export interface PlayerDetection {
+export interface PlayerDetection extends PlayerAppearance {
   readonly groundPx: Point;
-  readonly shirt: Appearance | null;
   readonly confidence: number;
 }
 
@@ -13,139 +11,214 @@ export interface PlayerDetectionFrame {
   readonly frameId: string;
   readonly timeUs: number;
   readonly players: readonly PlayerDetection[];
+  readonly cutBefore?: boolean;
 }
 
 export type AutomaticPlayersResult =
   | { readonly status: 'tracked'; readonly tracks: CourtTracks; readonly startUs: number; readonly endUs: number }
   | { readonly status: 'unavailable'; readonly reason: 'insufficient-evidence' | 'model-unavailable' };
 
-interface Observation extends PlayerDetection {
-  readonly groundM: Point;
+interface Observation extends IdentityObservation {
   readonly frameId: string;
-  readonly timeUs: number;
+}
+
+interface TrackMark extends Observation {
+  readonly breakBefore: boolean;
 }
 
 interface Track {
   readonly id: string;
-  readonly marks: Observation[];
-  shirt: Appearance | null;
+  readonly marks: TrackMark[];
+  needsBreak: boolean;
 }
 
-function appearanceGap(left: Appearance | null, right: Appearance | null): number | null {
-  return left && right ? Math.hypot(left[0] - right[0], left[1] - right[1], left[2] - right[2]) : null;
+interface DetectionBatch {
+  readonly timeUs: number;
+  readonly cutBefore: boolean;
+  readonly detections: readonly CourtDetection[];
 }
 
-function matchCost(track: Track, observation: Observation): number {
-  const previous = track.marks.at(-1)!;
-  const seconds = (observation.timeUs - previous.timeUs) / 1_000_000;
-  const traveled = distance(previous.groundM, observation.groundM);
-  const colorGap = appearanceGap(track.shirt, observation.shirt);
-  if (seconds > 1.25 && (colorGap === null || colorGap > 0.23) && traveled > 1.1) return Infinity;
-  const earlier = track.marks.at(-2);
-  const elapsedUs = earlier ? previous.timeUs - earlier.timeUs : 0;
-  const extrapolation = elapsedUs > 0 && elapsedUs <= 350_000 && seconds < 0.4
-    ? Math.min(1, seconds * 1_000_000 / elapsedUs) * 0.75 : 0;
-  const predicted = earlier && extrapolation > 0 ? {
-    x: previous.groundM.x + (previous.groundM.x - earlier.groundM.x) * extrapolation,
-    y: previous.groundM.y + (previous.groundM.y - earlier.groundM.y) * extrapolation,
-  } : previous.groundM;
-  const tolerance = Math.min(4.2, 0.55 + 5.5 * seconds);
-  if (traveled > tolerance) return Infinity;
-  return distance(predicted, observation.groundM) / tolerance + (colorGap ?? 0.10) * 1.25 + (1 - observation.confidence) * 0.12;
+interface CourtDetection extends PlayerDetection {
+  readonly frameId: string;
+  readonly timeUs: number;
+  readonly groundM: Point;
 }
 
-function assign(tracks: readonly Track[], observations: readonly Observation[]): number[] {
-  const costs = tracks.map((track) => observations.map((observation) => matchCost(track, observation)));
-  let bestScore = Infinity;
-  let best: number[] = [];
-  const search = (selected: number[], score: number) => {
-    if (score >= bestScore) return;
-    if (selected.length === tracks.length) {
-      bestScore = score;
-      best = selected;
-      return;
-    }
-    search([...selected, -1], score + 0.94);
-    for (const [index, cost] of costs[selected.length].entries()) {
-      if (!selected.includes(index)) search([...selected, index], score + cost);
-    }
-  };
-  search([], 0);
-  return best;
+type ShirtChroma = readonly [number, number];
+
+interface Lineup {
+  readonly tracks: Track[];
+  signature: ShirtChroma | null;
+  durationUs: number;
 }
+
+const trackingLimits = {
+  duplicateRadiusM: 0.42,
+  profileIsolationM: 0.95,
+  seedConfidence: 0.44,
+  seedIsolationM: 0.85,
+  lineupWindowUs: 4_000_000,
+  lineupAbsenceUs: 1_250_000,
+  lineupMinConfidence: 0.42,
+  lineupMinSamples: 6,
+  lineupChangeGap: 0.24,
+  returningLineupGap: 0.14,
+  minTrackMarks: 6,
+  minLineupCoverage: 0.25,
+} as const;
 
 function append(track: Track, mark: Observation) {
-  track.marks.push(mark);
-  if (mark.shirt) {
-    const old = track.shirt;
-    track.shirt = old
-      ? [0.88 * old[0] + 0.12 * mark.shirt[0], 0.88 * old[1] + 0.12 * mark.shirt[1], 0.88 * old[2] + 0.12 * mark.shirt[2]]
-      : mark.shirt;
-  }
+  const previous = track.marks.at(-1);
+  track.marks.push({ ...mark, breakBefore: track.needsBreak || (previous !== undefined && previous.segment !== mark.segment) });
+  track.needsBreak = false;
 }
 
-function updateTracks(tracks: Track[], detections: readonly Observation[]) {
-  const assignments = assign(tracks, detections);
-  for (const [index, selected] of assignments.entries()) {
-    if (selected >= 0) append(tracks[index], detections[selected]);
+function updateTracks(
+  tracks: Track[], detections: readonly Observation[], newId: () => string, matcher: PlayerIdentityMatcher,
+) {
+  const matches = matcher.match(tracks.map(({ id, marks, needsBreak }) => ({
+    id, latest: marks.at(-1)!, earlier: marks.at(-2), needsBreak,
+  })), detections);
+  const used = new Set<number>();
+  function accept(track: Track, index: number) {
+    const detection = detections[index];
+    append(track, detection);
+    // Overlapping boxes can include the teammate.
+    if (detections.every((mark, other) => index === other ||
+      distance(mark.groundM, detection.groundM) >= trackingLimits.profileIsolationM)) {
+      matcher.recordAppearance(track.id, detection);
+    }
   }
+  for (const [index, match] of matches.entries()) {
+    const track = tracks[index];
+    if (match.status === 'ambiguous') track.needsBreak = true;
+    if (match.status === 'matched') {
+      used.add(match.observationIndex);
+      accept(track, match.observationIndex);
+    }
+  }
+
+  // A new teammate needs its own isolated detection alongside every existing track.
+  if (used.size !== tracks.length) return;
   for (const [index, detection] of detections.entries()) {
     if (tracks.length === 2) break;
-    if (assignments.includes(index) || detection.confidence < 0.44) continue;
-    if (tracks.some(({ marks }) => distance(marks.at(-1)!.groundM, detection.groundM) < 0.85)) continue;
-    tracks.push({ id: String(tracks.length + 1), marks: [detection], shirt: detection.shirt });
+    if (used.has(index) || detection.confidence < trackingLimits.seedConfidence) continue;
+    if (tracks.some(({ marks }) => distance(marks.at(-1)!.groundM, detection.groundM) < trackingLimits.seedIsolationM)) continue;
+    const track: Track = { id: newId(), marks: [], needsBreak: false };
+    accept(track, index);
+    tracks.push(track);
   }
 }
 
-function filteredPoints(marks: readonly Observation[]): Point[] {
+function filteredPoints(marks: readonly TrackMark[]): Point[] {
   let last: Point | null = null;
   return marks.map((mark, index) => {
     const before = marks[index - 1];
     const after = marks[index + 1];
     // Filter a three-observation window within a contiguous track. Leave either side of a gap independent.
-    const adjacent = before && after && after.timeUs - before.timeUs <= 370_000;
+    const adjacent = before && after && !mark.breakBefore && !after.breakBefore && after.timeUs - before.timeUs <= 370_000;
     const point = adjacent ? {
       x: (before.groundM.x + 2 * mark.groundM.x + after.groundM.x) / 4,
       y: (before.groundM.y + 2 * mark.groundM.y + after.groundM.y) / 4,
     } : mark.groundM;
-    if (last && before && mark.timeUs - before.timeUs <= 250_000 && distance(last, point) < 0.09) return last;
+    if (last && before && !mark.breakBefore && mark.timeUs - before.timeUs <= 250_000 && distance(last, point) < 0.09) return last;
     last = point;
     return point;
   });
 }
 
+function median(values: number[]): number {
+  values.sort((left, right) => left - right);
+  return values[Math.floor(values.length / 2)];
+}
+
+function lineupSignature(batches: readonly DetectionBatch[], begin: number, direction: -1 | 1, cutUs: number): ShirtChroma | null {
+  const greenRed: number[] = [];
+  const blueRed: number[] = [];
+  for (let i = begin; i >= 0 && i < batches.length && Math.abs(batches[i].timeUs - cutUs) <= trackingLimits.lineupWindowUs; i += direction) {
+    const boundary = direction === 1 ? i : i + 1;
+    if (i !== begin && batches[boundary].cutBefore) break;
+    for (const { shirt, confidence } of batches[i].detections) {
+      if (!shirt || confidence < trackingLimits.lineupMinConfidence) continue;
+      greenRed.push(shirt[1] - shirt[0]);
+      blueRed.push(shirt[2] - shirt[0]);
+    }
+  }
+  return greenRed.length >= trackingLimits.lineupMinSamples ? [median(greenRed), median(blueRed)] : null;
+}
+
+function chromaGap(left: ShirtChroma, right: ShirtChroma): number {
+  return Math.hypot(left[0] - right[0], left[1] - right[1]);
+}
+
 export function assemblePlayerTracks(
   corners: Quad<Point>, frames: readonly PlayerDetectionFrame[], startUs: number, endUs: number,
+  createMatcher: () => PlayerIdentityMatcher = createPlayerIdentityMatcher,
 ): AutomaticPlayersResult {
   const toCourt = calibrateCourt(corners);
   const toSource = toCourt && invertMatrix3(toCourt);
   if (!toCourt || !toSource || endUs <= startUs) return { status: 'unavailable', reason: 'insufficient-evidence' };
-  const nearTracks: Track[] = [];
   const netY = doublesCourt.lengthM / 2;
+  const matcher = createMatcher();
   const times = new Map<string, { timeUs: number }>();
-  for (const { frameId, timeUs, players } of frames) {
+  const batches: DetectionBatch[] = [];
+  for (const { frameId, timeUs, players, cutBefore } of frames) {
     if (timeUs < startUs || timeUs > endUs) continue;
     times.set(frameId, { timeUs });
-    const detections: Observation[] = [];
+    const detections: CourtDetection[] = [];
     for (const player of [...players].sort((first, second) => second.confidence - first.confidence)) {
       const point = projectPoint(toCourt, player.groundPx);
       if (!point || point.x < -0.55 || point.x > doublesCourt.widthM + 0.55 || point.y < -0.75 || point.y >= netY) continue;
-      if (detections.some(({ groundM }) => distance(groundM, point) < 0.42)) continue;
+      if (detections.some(({ groundM }) => distance(groundM, point) < trackingLimits.duplicateRadiusM)) continue;
       detections.push({ ...player, groundM: point, frameId, timeUs });
     }
     detections.sort((first, second) => first.groundM.x - second.groundM.x);
-    updateTracks(nearTracks, detections);
+    batches.push({ timeUs, cutBefore: cutBefore ?? false, detections });
   }
 
-  const players = nearTracks.filter(({ marks }) => marks.length >= 6).map((track) => {
+  let active: Lineup = { tracks: [], signature: null, durationUs: 0 };
+  const lineups = [active];
+  let lineupStartUs = startUs;
+  let latestId = 0;
+  const newId = () => String(++latestId);
+  let segment = 0;
+  let lastVisibleIndex: number | null = null;
+  for (const [index, { timeUs, cutBefore, detections }] of batches.entries()) {
+    const visible = detections.some(({ confidence, shirt }) => shirt && confidence >= trackingLimits.lineupMinConfidence);
+    const afterAbsence = visible && lastVisibleIndex !== null &&
+      timeUs - batches[lastVisibleIndex].timeUs >= trackingLimits.lineupAbsenceUs;
+    if (cutBefore || afterAbsence) {
+      const beforeIndex = cutBefore ? index - 1 : lastVisibleIndex!;
+      const before = lineupSignature(batches, beforeIndex, -1, batches[beforeIndex]?.timeUs ?? timeUs);
+      const after = lineupSignature(batches, index, 1, timeUs);
+      const differentLineup = before && after && chromaGap(before, after) >= trackingLimits.lineupChangeGap;
+      if (cutBefore || differentLineup) segment++;
+      if (cutBefore) lastVisibleIndex = null;
+      if (differentLineup) {
+        active.durationUs += timeUs - lineupStartUs;
+        active.signature = before;
+        const returning = lineups.filter((lineup) => lineup !== active && lineup.signature &&
+          chromaGap(lineup.signature, after) < trackingLimits.returningLineupGap);
+        active = returning.length === 1 ? returning[0] : { tracks: [], signature: after, durationUs: 0 };
+        if (!lineups.includes(active)) lineups.push(active);
+        lineupStartUs = timeUs;
+      }
+    }
+    if (visible) lastVisibleIndex = index;
+    updateTracks(active.tracks, detections.map((detection) => ({ ...detection, segment })), newId, matcher);
+  }
+  active.durationUs += endUs - lineupStartUs;
+  const durationById = new Map(lineups.flatMap(({ tracks, durationUs }) => tracks.map(({ id }) => [id, durationUs] as const)));
+  const players = lineups.flatMap(({ tracks }) => tracks).filter(({ marks }) => marks.length >= trackingLimits.minTrackMarks).map((track) => {
     const smoothed = filteredPoints(track.marks);
     return {
       id: track.id, name: `Player ${track.id}`,
-      marks: track.marks.map(({ frameId }, index) => ({ frameId, pointPx: projectPoint(toSource, smoothed[index]) })),
+      marks: track.marks.map(({ frameId, breakBefore }, index) => ({ frameId, breakBefore, pointPx: projectPoint(toSource, smoothed[index]) })),
     };
   });
   const tracks = buildCourtTracks(players, times, corners);
-  const supported = playerMovementAt(tracks, startUs, endUs).filter(({ coverage }) => (coverage ?? 0) >= 0.25);
+  const supported = playerMovementAt(tracks, startUs, endUs).filter(({ id, coverage }) =>
+    (coverage ?? 0) * (endUs - startUs) >= trackingLimits.minLineupCoverage * durationById.get(id)!);
   if (!supported.length) return { status: 'unavailable', reason: 'insufficient-evidence' };
   const eligibleIds = new Set(supported.map(({ id }) => id));
   return { status: 'tracked', tracks: { ...tracks, tracks: tracks.tracks.filter(({ id }) => eligibleIds.has(id)) }, startUs, endUs };

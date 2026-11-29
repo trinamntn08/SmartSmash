@@ -9,6 +9,7 @@ const trailDurationUs = 2_000_000;
 export interface GroundMark {
   readonly frameId: string;
   readonly pointPx: Point | null;
+  readonly breakBefore?: boolean;
 }
 
 export interface RallyPlayer {
@@ -21,6 +22,7 @@ interface ProjectedMark {
   readonly time: number;
   readonly pointPx: Point | null;
   readonly pointM: Point | null;
+  readonly breakBefore?: boolean;
 }
 
 interface TrackEdge {
@@ -70,11 +72,11 @@ function playerTrack(
   player: RallyPlayer, frames: ReadonlyMap<string, { readonly timeUs: number }>, toCourt: Matrix3 | null, side: number,
 ): PlayerTrack {
   const projected = new Map<string, ProjectedMark>();
-  for (const { frameId, pointPx } of player.marks) {
+  for (const { frameId, pointPx, breakBefore } of player.marks) {
     const frame = frames.get(frameId);
     if (!frame) continue;
     const pointM = pointPx && toCourt && courtSide(toCourt, pointPx) === side ? projectPoint(toCourt, pointPx) : null;
-    projected.set(frameId, { time: frame.timeUs, pointPx, pointM });
+    projected.set(frameId, { time: frame.timeUs, pointPx, pointM, breakBefore });
   }
   const marks = Array.from(projected.values()).sort((left, right) => left.time - right.time);
   const edges: TrackEdge[] = [];
@@ -84,7 +86,7 @@ function playerTrack(
     const from = marks[index - 1];
     const to = marks[index];
     const gap = to.time - from.time;
-    if (!from.pointM || !to.pointM || gap > maxGroundGapUs) continue;
+    if (!from.pointM || !to.pointM || to.breakBefore || gap > maxGroundGapUs) continue;
     const length = Math.hypot(to.pointM.x - from.pointM.x, to.pointM.y - from.pointM.y);
     if (!Number.isFinite(distanceM + length)) continue;
     edges.push({
