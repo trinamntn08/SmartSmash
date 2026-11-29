@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { FormEvent, MouseEvent } from 'react';
 import type { RecordingImport } from '../media/recording';
 import { youtubeWatchUrl } from '../media/video-link';
 import { AutomaticCourtWorkspace } from './AutomaticCourtWorkspace';
@@ -90,6 +90,12 @@ export function App() {
     setLinkSessionKey((key) => key + 1);
   }
 
+  function returnHome(event: MouseEvent<HTMLAnchorElement>) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (media || loading) clearSession();
+  }
+
   function openRally() {
     setPlaying(false);
     setReadyFrame(null);
@@ -129,7 +135,10 @@ export function App() {
 
   return <>
     <header className="site-header">
-      <div className="brand"><span className="brand-mark" aria-hidden="true" /><h1>SmartSmash</h1></div>
+      <h1><a className="brand" href={offline ? './index.html?preview=android' : './'}
+        aria-current={!media ? 'page' : undefined} onClick={returnHome}>
+        <span className="brand-mark" aria-hidden="true" />SmartSmash
+      </a></h1>
       <div className="header-actions">
         <span className="local-status"><span aria-hidden="true" /> Local session</span>
         {!offline && media && <button className="review-link-trigger" type="button" disabled={loading !== null}

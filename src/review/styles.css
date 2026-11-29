@@ -34,7 +34,7 @@ button[aria-pressed="true"]:not(:disabled) { border-color: var(--accent); color:
 button.primary { color: var(--ink); border-color: var(--accent); background: var(--accent); }
 button.primary:hover:not(:disabled) { background: #a8eff9; }
 button.primary:disabled { color: var(--ink); }
-button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
+button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, .brand:focus-visible {
   outline: 2px solid #b6f3fb;
   outline-offset: 3px;
 }
@@ -88,7 +88,8 @@ summary { cursor: pointer; color: #ddeaf4; }
   background: #0f1922;
 }
 .brand, .header-actions, .local-status { display: flex; align-items: center; gap: .68rem; }
-.brand { color: #edf7fd; }
+.brand { color: #edf7fd; text-decoration: none; }
+.brand:hover { color: var(--accent); }
 .brand-mark {
   display: grid;
   place-items: center;

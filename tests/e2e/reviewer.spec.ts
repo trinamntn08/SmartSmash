@@ -352,6 +352,28 @@ test('shows the rally preview and opens the bundled demo at a phone-sized viewpo
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
+test('returns to the homepage from the SmartSmash header', async ({ page }) => {
+  await importFixture(page);
+  const homeLink = page.getByRole('link', { name: 'SmartSmash', exact: true });
+  const homeHeading = page.getByRole('heading', { name: 'Analyze your badminton video', exact: true });
+  await homeLink.locator('.brand-mark').click();
+  await expect(homeHeading).toBeVisible();
+  await expect(page.getByTestId('review-frame')).toHaveCount(0);
+  await expect(page.getByLabel('Recording', { exact: true })).toHaveValue('');
+
+  await page.goto('/index.html?preview=android');
+  await page.getByRole('button', { name: 'Open demo recording', exact: true }).click();
+  await expect(page.getByTestId('review-frame')).toBeVisible();
+  await page.getByRole('button', { name: 'Clear session', exact: true }).focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(homeLink).toBeFocused();
+  await expect(homeLink).toHaveCSS('outline-style', 'solid');
+  await page.keyboard.press('Enter');
+  await expect(homeHeading).toBeVisible();
+  await expect(page).toHaveURL('/index.html?preview=android');
+  await expect(page.getByRole('button', { name: 'Open link', exact: true })).toHaveCount(0);
+});
+
 test('reviews the Android demo using source-linked bundled images', async ({ page }) => {
   const requests: string[] = [];
   page.on('request', (request) => requests.push(new URL(request.url()).pathname));
