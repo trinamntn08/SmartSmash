@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import fixture from '../fixtures/timing-v1.json';
 import { SCHEMA_VERSION } from '../../src/measurement/contracts';
 import type { CaptureMap, CaptureSegment, FrameIndex, Outcome, SourceSample } from '../../src/measurement/contracts';
-import { findFrame, indexFrames, mapCaptureUs, sourceFrameId } from '../../src/measurement/timing';
+import {
+  contactInterval, contactSegment, findFrame, indexFrames, isMeasurementFrame, mapCaptureUs, sourceFrameId,
+} from '../../src/measurement/timing';
 
 const clip = { sourceSha256: 'a'.repeat(64), trackId: 7 };
 const sampleDuration = 1000;
@@ -55,6 +57,20 @@ function value(result: Outcome<FrameIndex>): FrameIndex {
 }
 
 describe('capture-time indexing', () => {
+  it('qualifies distinct frames and contact brackets wholly inside a verified range', () => {
+    const { frames } = value(indexed([sample(0), sample(1), sample(2)]));
+    const [before, middle, after] = frames;
+    expect(isMeasurementFrame(before)).toBe(true);
+    expect(isMeasurementFrame({ ...middle, exposure: 'duplicate' })).toBe(false);
+    expect(contactInterval(0, 10_000)).toEqual([0, 10_000]);
+    expect(contactInterval(0, 10_001)).toBeNull();
+    expect(contactSegment(frames, 0, 2)).toBe(segment().id);
+    expect(contactSegment([before, { ...middle, segmentId: 'another-range' }, after], 0, 2)).toBeNull();
+    const blocking = { stage: 'timing', severity: 'blocking', code: 'timing-gap', message: 'Interrupted capture' } as const;
+    expect(isMeasurementFrame({ ...middle, issues: [blocking] })).toBe(false);
+    expect(contactSegment([before, { ...middle, issues: [blocking] }, after], 0, 2)).toBeNull();
+  });
+
   it.each([
     { divisor: 4, expected: fixture.expected4xCaptureUs },
     { divisor: 8, expected: fixture.expected8xCaptureUs },

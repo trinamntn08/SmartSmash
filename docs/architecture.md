@@ -1,0 +1,58 @@
+# SmartSmash architecture
+
+[Algorithm contracts](algorithms.md) documents the inputs, units, results, and fixtures for each calculation.
+
+## Dependencies
+
+Arrows point from a caller to a dependency.
+
+```mermaid
+flowchart TD
+    Browser[Browser] --> App[React app]
+    Android[Android preview WebView] --> App
+    App --> Workflows[Review workflows]
+    Workflows --> Media[Recording and frame adapters]
+    Workflows --> Shot[Shot evaluation]
+    Workflows --> Ranking[Shot ranking]
+    Workflows --> Rally[Rally analysis]
+    Workflows --> Reference[Reference rally]
+    Media --> Timing[Capture timing]
+    Media --> Projective[Projective geometry]
+    Shot --> Timing
+    Shot --> Flight[Flight-plane calibration and projection]
+    Shot --> Speed[Smash speed]
+    Shot --> Projective
+    Speed --> Timing
+    Flight --> Projective
+    Rally --> Strokes[Rally duration and strokes]
+    Rally --> Court[Court calibration and movement]
+    Strokes --> Timing
+    Court --> Projective
+```
+
+The review layer coordinates user actions, recording lifecycle, and presentation. Media adapters use the shared frame and timing contracts and implement browser I/O. Algorithms consume typed data and return values or quality outcomes. Flight-plane and court-floor calibration share projective math and apply their own calibration rules. [Boundary decision](decisions/0006-separate-algorithms-from-review.md)
+
+## From recording to result
+
+1. App passes the chosen demo, file, or link to `useRecordingImport`. The hook calls `loadRecording`, which selects a source adapter and returns `ReviewMedia`. The hook owns cancellation and media disposal. A failed or cancelled import leaves the active recording available. [App](../src/review/App.tsx) · [Import workflow](../src/review/useRecordingImport.ts) · [Recording dispatch](../src/media/recording.ts)
+2. A capture source supplies a verified `FrameIndex`. A presentation source supplies stable frame IDs and video time for rally review. `FrameViewer` requests an image by frame ID, closes the bitmap after use, and reports decoded-frame readiness. Mark coordinates use oriented source pixels. [Media contract](../src/media/contracts.ts) · [Frame viewer](../src/review/FrameViewer.tsx)
+3. `useSmashReview` owns calibration and candidate drafts, their revisions, and result export. It builds typed inputs through the review model, evaluates each shot, and ranks the reviews. `useSmashPlayback` owns frame position, readiness, and replay timers. Ranking supplies the replay frame IDs. [Smash workflow](../src/review/useSmashReview.ts) · [Review model](../src/review/model.ts) · [Playback](../src/review/useSmashPlayback.ts)
+4. App holds the rally session across view switches. `RallyWorkspace` edits the draft and calls the rally analysis facade for the current frame. The video link dialog holds YouTube marks and bookmarks by video ID. Its reference panel displays duration and stroke count from the entered video times. An attached MP4 opens frame review and retains the source link. [Rally workspace](../src/review/RallyWorkspace.tsx) · [Link dialog](../src/review/VideoLinkDialog.tsx) · [Reference panel](../src/review/ReferenceRallyPanel.tsx)
+
+## Browser and Android preview
+
+Both previews use the React entry point. Chrome's demo uses the local AVC adapter and worker. The Android preview activity serves the production bundle from WebView assets and loads it with `preview=android`. That route uses bundled frame images verified against the demo recording and sends review JSON to the host export bridge. The browser exports the same payload as a download. [React entry point](../src/main.tsx) · [Android activity](../android/app/src/main/java/com/smartsmash/preview/MainActivity.java) · [Bundled frame adapter](../src/media/demo-frames.ts) · [Android preview decision](decisions/0003-package-the-android-preview.md)
+
+## Extension guides
+
+### Add a video source
+
+1. Add a source variant to `RecordingImport` and route it to a media adapter. For a link source, add parsing and validation and connect selection through `VideoLinkDialog`. [Recording dispatch](../src/media/recording.ts) · [Link adapter](../src/media/video-link.ts) · [Link dialog](../src/review/VideoLinkDialog.tsx)
+2. Implement `ReviewMedia` with stable frame IDs, oriented geometry, abortable frame reads, and disposal. Return the presentation variant for video time. To return the capture variant, establish source-linked capture evidence and call `indexFrames` with the verified map. [Media contract](../src/media/contracts.ts) · [Source-linked media decision](decisions/0002-source-linked-media-evidence.md) · [Linked video timing decision](decisions/0005-video-time-for-linked-rally-review.md)
+3. Verify accepted and rejected input, cancellation, and a successful import through the reviewer. [Source parsing tests](../tests/unit/video-link.test.ts) · [Import scenarios](../tests/e2e/reviewer.spec.ts)
+
+### Add a rally metric
+
+1. A stroke rate needs cumulative strokes and elapsed time. Add its calculation and typed result to `strokeMetricsAt`. Convert microseconds explicitly and define the result for an unavailable or zero elapsed time. Add position-based metrics in the court module, where projected positions and coverage are available. [Stroke metrics](../src/rally/strokes.ts) · [Court movement](../src/rally/court.ts)
+2. Expose the result through `rallyFrame` and render it through `RallyOverlays`. For a metric offered on manual YouTube references, use the reference module's millisecond contract. [Rally composition](../src/rally/analysis.ts) · [Rally display](../src/review/RallyOverlays.tsx) · [Reference rallies](../src/rally/reference.ts)
+3. Add an independently calculated expectation and an unavailable-data case. Verify any displayed result through the reviewer. [Rally unit tests](../tests/unit/rally.test.ts) · [Reviewer scenarios](../tests/e2e/reviewer.spec.ts)

@@ -2,7 +2,9 @@ import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { youtubeWatchUrl } from '../media/video-link';
 import type { YouTubeLink } from '../media/video-link';
-import { addReferenceStroke, formatReferenceTime, parseReferenceTime, setReferenceBounds } from '../rally/reference';
+import {
+  addReferenceStroke, formatReferenceTime, parseReferenceTime, setReferenceBounds, summarizeReferenceRally,
+} from '../rally/reference';
 import type { ReferenceRally } from '../rally/reference';
 
 interface ReferenceRallyPanelProps {
@@ -14,7 +16,8 @@ interface ReferenceRallyPanelProps {
 
 export function ReferenceRallyPanel({ source, rally, disabled, onChange }: ReferenceRallyPanelProps) {
   const { startMs, endMs, strokeTimesMs } = rally;
-  const duration = startMs !== null && endMs !== null ? formatReferenceTime(endMs - startMs) : null;
+  const { durationMs, strokeCount } = summarizeReferenceRally(rally);
+  const duration = durationMs === null ? null : formatReferenceTime(durationMs);
   const [startText, setStartText] = useState(startMs === null ? '' : formatReferenceTime(startMs));
   const [endText, setEndText] = useState(endMs === null ? '' : formatReferenceTime(endMs));
   const [strokeText, setStrokeText] = useState('');
@@ -98,7 +101,7 @@ export function ReferenceRallyPanel({ source, rally, disabled, onChange }: Refer
     </form>
     <dl className="reference-metrics" aria-live="polite" aria-atomic="true">
       <div><dt>Rally duration</dt><dd>{duration ?? '—'}</dd></div>
-      <div><dt>Strokes</dt><dd>{strokeTimesMs.length}</dd></div>
+      <div><dt>Strokes</dt><dd>{strokeCount}</dd></div>
     </dl>
     <form className="link-reference-form" onSubmit={submitStroke}>
       <label className="stacked-field">
@@ -112,7 +115,7 @@ export function ReferenceRallyPanel({ source, rally, disabled, onChange }: Refer
       {strokeError && <p className="alert" role="alert" id="reference-stroke-error">{strokeError}</p>}
       <div className="actions"><button type="submit" disabled={disabled || duration === null}>Mark stroke</button></div>
     </form>
-    {strokeTimesMs.length > 0 && <ul className="link-bookmark-list reference-stroke-list" aria-label="Marked strokes">
+    {strokeCount > 0 && <ul className="link-bookmark-list reference-stroke-list" aria-label="Marked strokes">
       {strokeTimesMs.map((time) => {
         const label = formatReferenceTime(time);
         return <li key={time}>

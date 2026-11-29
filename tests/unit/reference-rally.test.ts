@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { addReferenceStroke, emptyReferenceRally, formatReferenceTime, parseReferenceTime, setReferenceBounds } from '../../src/rally/reference';
+import {
+  addReferenceStroke, emptyReferenceRally, formatReferenceTime, parseReferenceTime, setReferenceBounds, summarizeReferenceRally,
+} from '../../src/rally/reference';
 
 describe('manually timed reference rallies', () => {
   it.each([
@@ -21,6 +23,8 @@ describe('manually timed reference rallies', () => {
     const withEnd = addReferenceStroke(bounded, 20_000)!;
     const withStart = addReferenceStroke(withEnd, 10_000)!;
     expect(withStart.strokeTimesMs).toEqual([10_000, 20_000]);
+    expect(summarizeReferenceRally(withStart)).toEqual({ durationMs: 10_000, strokeCount: 2 });
+    expect(summarizeReferenceRally(emptyReferenceRally)).toEqual({ durationMs: null, strokeCount: 0 });
     expect(addReferenceStroke(withStart, 10_000)).toBeNull();
     expect(addReferenceStroke(withStart, 20_001)).toBeNull();
     expect(addReferenceStroke(emptyReferenceRally, 10_000)).toBeNull();

@@ -6,6 +6,7 @@ import type {
   FrameIndex,
   IndexedFrame,
   Outcome,
+  Pair,
   QualityIssue,
   SourceSample,
   TrackTimeBase,
@@ -13,6 +14,41 @@ import type {
 
 const MICROSECONDS_PER_SECOND = 1_000_000n;
 const PARTS_PER_MILLION = 1_000_000n;
+export const MAX_MEASUREMENT_GAP_US = 10_000;
+
+export type MeasurementFrame = IndexedFrame & { readonly captureUs: number; readonly segmentId: string };
+
+export function isMeasurementFrame(frame: IndexedFrame): frame is MeasurementFrame {
+  return frame.exposure === 'distinct' && frame.captureUs !== null &&
+    frame.segmentId !== null && !frame.issues.some(({ severity }) => severity === 'blocking');
+}
+
+export function hasBlockingTimingIssue(frame: IndexedFrame): boolean {
+  return frame.issues.some(({ stage, severity }) => stage === 'timing' && severity === 'blocking');
+}
+
+export function blocksCaptureRange(frame: IndexedFrame, segmentId: string | null): boolean {
+  return frame.segmentId !== segmentId || hasBlockingTimingIssue(frame);
+}
+
+export function contactInterval(startUs: number | null, endUs: number | null): Pair<number> | null {
+  return startUs !== null && endUs !== null && endUs > startUs && endUs - startUs <= MAX_MEASUREMENT_GAP_US
+    ? [startUs, endUs] : null;
+}
+
+/** Segment used when grouping drafts that mark the same contact. */
+export function contactSegment(frames: readonly IndexedFrame[], before: number, after: number): string | null {
+  const start = frames[before];
+  const end = frames[after];
+  const segment = start?.segmentId;
+  if (!segment || !end || before >= after ||
+      start.exposure !== 'distinct' || end.exposure !== 'distinct' ||
+      !contactInterval(start.captureUs, end.captureUs) ||
+      frames.slice(before, after + 1).some((frame) => blocksCaptureRange(frame, segment))) {
+    return null;
+  }
+  return segment;
+}
 
 function timingIssue(
   code: string,

@@ -1,16 +1,13 @@
+import type { Matrix3, Point, Quad } from '../geometry/projective';
+
+export type { Matrix3, Point, Quad } from '../geometry/projective';
+
 export const SCHEMA_VERSION = 1;
 export const METRIC_VERSION = 'plane-cork-15-45ms-v1';
 export const SENSITIVITY_VERSION = 'bounded-perturbations-v1';
 export const RANKING_VERSION = 'pairwise-separation-v1';
 
-export interface Point {
-  readonly x: number;
-  readonly y: number;
-}
-
-export type Quad<T> = readonly [T, T, T, T];
 export type Pair<T> = readonly [T, T];
-export type Matrix3 = readonly [number, number, number, number, number, number, number, number, number];
 
 export interface QualityIssue {
   readonly code: string;
@@ -75,6 +72,8 @@ export interface IndexedFrame extends SourceSample {
   readonly issues: readonly QualityIssue[];
 }
 
+export type FrameTimeline = 'capture' | 'presentation';
+
 export interface FrameIndex {
   readonly clip: ClipIdentity;
   readonly timeBase: TrackTimeBase;
@@ -118,6 +117,10 @@ export interface CorkMark {
   readonly radiusPx: number;
   readonly status: 'usable' | 'excluded' | 'occluded' | 'blurred' | 'misidentified';
   readonly reason?: string;
+}
+
+export interface FlightPositionM extends Point {
+  readonly radiusM: number;
 }
 
 export interface ShotCandidate {

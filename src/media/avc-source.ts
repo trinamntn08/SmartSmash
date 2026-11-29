@@ -1,6 +1,6 @@
 import { createFile, MP4BoxBuffer, VisualSampleEntry } from 'mp4box';
 import type { Movie, Sample, Track } from 'mp4box';
-import { orientSourceGeometry } from '../measurement/geometry';
+import { orientSourceGeometry } from './source-geometry';
 import { indexFrames, sourceFrameId } from '../measurement/timing';
 import type { IndexedFrame } from '../measurement/contracts';
 import type { BrowserFixtureManifest } from './contracts';

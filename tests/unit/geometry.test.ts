@@ -1,16 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { containsPoint, fitHomography, invertMatrix3, multiplyMatrix3, projectPoint } from '../../src/geometry/projective';
 import type { CalibrationInput, Outcome, Pair, Point, Quad } from '../../src/measurement/contracts';
-import {
-  calibrate,
-  calibrationScenarios,
-  checkFraming,
-  containsPoint,
-  fitHomography,
-  invertMatrix3,
-  multiplyMatrix3,
-  orientSourceGeometry,
-  projectPoint,
-} from '../../src/measurement/geometry';
+import { calibrate, calibrationScenarios, checkFraming, projectCorkMarks } from '../../src/measurement/geometry';
+import { orientSourceGeometry } from '../../src/media/source-geometry';
 import fixture from '../fixtures/geometry-v1.json';
 
 const quad = (values: readonly Point[]): Quad<Point> => [values[0], values[1], values[2], values[3]];
@@ -41,6 +33,18 @@ function expectPoint(point: Point | null, expected: Point) {
 }
 
 describe('flight-plane geometry', () => {
+  it('projects a cork mark and rejects uncertainty outside the calibrated region', () => {
+    const calibration = success(calibrate(base));
+    const mark = { frameId: 'cork', pointPx: fixture.affineTestPointPx, radiusPx: 1, status: 'usable' } as const;
+    const projected = success(projectCorkMarks(new Map([[mark.frameId, mark]]), calibration, calibration.homography));
+    expect(projected.get(mark.frameId)?.x).toBeCloseTo(fixture.testPointM.x);
+    expect(projected.get(mark.frameId)?.y).toBeCloseTo(fixture.testPointM.y);
+    expect(projected.get(mark.frameId)?.radiusM).toBeCloseTo(Math.SQRT2 * 0.01);
+    const edgeMark = { ...mark, pointPx: base.cornersPx[0] };
+    expect(projectCorkMarks(new Map([[mark.frameId, edgeMark]]), calibration, calibration.homography))
+      .toMatchObject({ ok: false, issue: { code: 'mark-uncertainty-outside-calibration', frameId: mark.frameId } });
+  });
+
   it('maps an independent interior point through a non-affine projection', () => {
     expect(fixture.schemaVersion).toBe(1);
     const calibration = success(calibrate({

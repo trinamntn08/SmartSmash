@@ -6,6 +6,16 @@ export interface ReferenceRally {
 
 export const emptyReferenceRally: ReferenceRally = { startMs: null, endMs: null, strokeTimesMs: [] };
 
+export function summarizeReferenceRally({ startMs, endMs, strokeTimesMs }: ReferenceRally): {
+  readonly durationMs: number | null;
+  readonly strokeCount: number;
+} {
+  return {
+    durationMs: startMs !== null && endMs !== null ? endMs - startMs : null,
+    strokeCount: strokeTimesMs.length,
+  };
+}
+
 function isTime(value: number): boolean {
   return Number.isSafeInteger(value) && value >= 0;
 }

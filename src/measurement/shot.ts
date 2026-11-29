@@ -1,55 +1,34 @@
-import {
-  METRIC_VERSION, SENSITIVITY_VERSION,
-} from './contracts';
+import { invertMatrix3, multiplyMatrix3 } from '../geometry/projective';
+import { METRIC_VERSION, SENSITIVITY_VERSION } from './contracts';
 import type {
-  Calibration, CorkMark, FrameIndex, IndexedFrame, Matrix3, Outcome, Pair, Point,
+  Calibration, CorkMark, FrameIndex, IndexedFrame, Matrix3, Outcome, Pair,
   QualityIssue, ReplayBounds, ShotCandidate, ShotReview, ShotUncertainty,
 } from './contracts';
-import {
-  calibrationScenarios, checkFraming, containsPoint, invertMatrix3, multiplyMatrix3, projectPoint,
-} from './geometry';
-import { mapCaptureUs } from './timing';
+import { calibrationScenarios, checkFraming, projectCorkMarks } from './geometry';
+import { findMeasurementWindow, measureFlightPath, speedKmhFromPathM, WINDOW_END_US, WINDOW_START_US } from './speed';
+import type { TimedFlightSample } from './speed';
+import { blocksCaptureRange, contactInterval, isMeasurementFrame, mapCaptureUs } from './timing';
+import type { MeasurementFrame } from './timing';
 
-export const WINDOW_START_US = 15_000;
-export const WINDOW_END_US = 45_000;
-const MAX_GAP_US = 10_000;
+export { WINDOW_END_US, WINDOW_START_US } from './speed';
+
 const MIN_MARKS = 4;
-const KMH_PER_METRE = 3.6 / ((WINDOW_END_US - WINDOW_START_US) / 1_000_000);
 
-type UsableFrame = IndexedFrame & { readonly captureUs: number; readonly segmentId: string };
-type SampleTime = (frame: UsableFrame) => number | null;
+type SampleTime = (frame: MeasurementFrame) => number | null;
 
 interface ResolvedMark {
   readonly mark: CorkMark;
-  readonly frame: UsableFrame;
+  readonly frame: MeasurementFrame;
 }
 
-interface TimedMark extends ResolvedMark {
-  readonly timeUs: number;
+interface TimedMark extends TimedFlightSample {
+  readonly mark: CorkMark;
+  readonly presentationUs: number;
 }
 
 interface TimedTrack {
   readonly impact: Pair<number>;
   readonly marks: readonly TimedMark[];
-}
-
-interface Window {
-  readonly timedMarks: readonly TimedMark[];
-  readonly start: { readonly next: number; readonly weight: number };
-  readonly end: { readonly previous: number; readonly weight: number };
-}
-
-interface Position extends Point {
-  readonly radiusM: number;
-}
-
-interface Path {
-  readonly endpoints: Pair<Point>;
-  readonly pathM: number;
-  readonly chordM: number;
-  readonly lowerM: number;
-  readonly upperM: number;
-  readonly reversal: boolean;
 }
 
 function issue(
@@ -62,13 +41,8 @@ function failure<T>(qualityIssue: QualityIssue): Outcome<T> {
   return { ok: false, issue: qualityIssue };
 }
 
-function isUsableFrame(frame: IndexedFrame): frame is UsableFrame {
-  return frame.exposure === 'distinct' && frame.captureUs !== null &&
-    frame.segmentId !== null && !frame.issues.some(({ severity }) => severity === 'blocking');
-}
-
 function resolveMarks(
-  candidate: ShotCandidate, framesById: ReadonlyMap<string, IndexedFrame>, after: UsableFrame, synthetic: boolean,
+  candidate: ShotCandidate, framesById: ReadonlyMap<string, IndexedFrame>, after: MeasurementFrame, synthetic: boolean,
 ): Outcome<ResolvedMark[]> {
   const resolved: ResolvedMark[] = [];
   const seen = new Set<string>();
@@ -80,7 +54,7 @@ function resolveMarks(
       continue;
     }
     const frame = framesById.get(mark.frameId);
-    if (!frame || !isUsableFrame(frame)) {
+    if (!frame || !isMeasurementFrame(frame)) {
       return failure(frame?.issues.find(({ severity }) => severity === 'blocking') ??
         issue('tracking', 'mark-frame-unusable', 'Mark the cork on a distinct, usable decoded frame.', mark.frameId));
     }
@@ -119,14 +93,13 @@ function sampleClock(
 }
 
 function timedTrack(
-  before: UsableFrame, after: UsableFrame, marks: readonly ResolvedMark[], sampleTime: SampleTime,
+  before: MeasurementFrame, after: MeasurementFrame, marks: readonly ResolvedMark[], sampleTime: SampleTime,
 ): Outcome<TimedTrack> {
-  const start = sampleTime(before);
-  const end = sampleTime(after);
-  if (start === null || end === null || end <= start || end - start > MAX_GAP_US) {
+  const impact = contactInterval(sampleTime(before), sampleTime(after));
+  if (!impact) {
     return failure(issue('impact', 'invalid-impact-interval', 'Choose a defensible contact bracket of at most 10 ms.', after.id));
   }
-  let previous = end;
+  let previous = impact[1];
   const timed: TimedMark[] = [];
   for (const resolved of marks) {
     const timeUs = sampleTime(resolved.frame);
@@ -134,9 +107,9 @@ function timedTrack(
       return failure(issue('timing', 'invalid-capture-order', 'Verify distinct capture times and row timing across the shot.', resolved.frame.id));
     }
     previous = timeUs;
-    timed.push({ ...resolved, timeUs });
+    timed.push({ mark: resolved.mark, frameId: resolved.frame.id, presentationUs: resolved.frame.presentationUs, timeUs });
   }
-  return { ok: true, value: { impact: [start, end], marks: timed } };
+  return { ok: true, value: { impact, marks: timed } };
 }
 
 function impactCases(track: TimedTrack): Set<number> {
@@ -153,134 +126,16 @@ function impactCases(track: TimedTrack): Set<number> {
   return cases;
 }
 
-function windowFor(marks: readonly TimedMark[], impactUs: number): Outcome<Window> {
-  const startUs = impactUs + WINDOW_START_US;
-  const endUs = impactUs + WINDOW_END_US;
-  const nextStart = marks.findIndex(({ timeUs }) => timeUs >= startUs);
-  const nextEnd = marks.findIndex(({ timeUs }) => timeUs >= endUs);
-  if (nextStart < 0 || nextEnd < 0 || marks[0].timeUs > startUs) {
-    return failure(issue('tracking', 'window-uncovered', 'Add clear cork marks covering both endpoints throughout the impact and timing ranges.'));
-  }
-
-  const first = marks[nextStart].timeUs === startUs ? nextStart : nextStart - 1;
-  const previousEnd = marks[nextEnd].timeUs === endUs ? nextEnd : nextEnd - 1;
-  for (let position = first + 1; position <= nextEnd; position += 1) {
-    if (marks[position].timeUs - marks[position - 1].timeUs > MAX_GAP_US) {
-      return failure(issue('tracking', 'mark-gap-too-wide', 'Add a clear cork mark to keep each measurement gap at or below 10 ms.', marks[position].frame.id));
-    }
-  }
-
-  const startWeight = first === nextStart ? 0 :
-    (startUs - marks[first].timeUs) / (marks[nextStart].timeUs - marks[first].timeUs);
-  const endWeight = previousEnd === nextEnd ? 0 :
-    (endUs - marks[previousEnd].timeUs) / (marks[nextEnd].timeUs - marks[previousEnd].timeUs);
-  return {
-    ok: true,
-    value: {
-      timedMarks: marks.slice(first, nextEnd + 1),
-      start: { next: nextStart - first, weight: startWeight },
-      end: { previous: previousEnd - first, weight: endWeight },
-    },
-  };
-}
-
-function projectMarks(
-  needed: ReadonlyMap<string, CorkMark>, calibration: Calibration, matrix: Matrix3,
-): Outcome<Map<string, Position>> {
-  const region = calibration.input.cornersPx;
-  const denominatorSigns = region.map(({ x, y }) => Math.sign(matrix[6] * x + matrix[7] * y + matrix[8]));
-  if (denominatorSigns.some((sign) => !sign || sign !== denominatorSigns[0])) {
-    return failure(issue('geometry', 'calibration-scenario-invalid', 'Resolve the calibration uncertainty across the measured flight area.'));
-  }
-  const projected = new Map<string, Position>();
-  for (const [id, mark] of needed) {
-    const nominal = projectPoint(matrix, mark.pointPx);
-    if (!nominal || !containsPoint(region, mark.pointPx)) {
-      return failure(issue('geometry', 'mark-outside-calibration', 'Keep the measured flight inside the calibrated target area.', id));
-    }
-    let radiusM = 0;
-    for (const dx of [-mark.radiusPx, mark.radiusPx]) {
-      for (const dy of [-mark.radiusPx, mark.radiusPx]) {
-        const corner = { x: mark.pointPx.x + dx, y: mark.pointPx.y + dy };
-        const bound = projectPoint(matrix, corner);
-        if (!bound || !containsPoint(region, corner)) {
-          return failure(issue('geometry', 'mark-uncertainty-outside-calibration', 'Keep the cork and its mark uncertainty inside the calibrated target area.', id));
-        }
-        radiusM = Math.max(radiusM, Math.hypot(bound.x - nominal.x, bound.y - nominal.y));
-      }
-    }
-    projected.set(id, { ...nominal, radiusM });
-  }
-  return { ok: true, value: projected };
-}
-
-function interpolate(left: Position, right: Position, weight: number): Position {
-  return {
-    x: left.x + weight * (right.x - left.x),
-    y: left.y + weight * (right.y - left.y),
-    radiusM: left.radiusM + weight * (right.radiusM - left.radiusM),
-  };
-}
-
-function hasReversed(left: Position, middle: Position, right: Position): boolean {
-  const incoming = { x: middle.x - left.x, y: middle.y - left.y };
-  const outgoing = { x: right.x - middle.x, y: right.y - middle.y };
-  const incomingLength = Math.hypot(incoming.x, incoming.y);
-  const outgoingLength = Math.hypot(outgoing.x, outgoing.y);
-  const incomingError = left.radiusM + middle.radiusM;
-  const outgoingError = middle.radiusM + right.radiusM;
-  const dot = incoming.x * outgoing.x + incoming.y * outgoing.y;
-  const tolerance = incomingError * outgoingLength + outgoingError * incomingLength +
-    incomingError * outgoingError + 1e-12 * incomingLength * outgoingLength;
-  return dot < -tolerance;
-}
-
-function measurePath(window: Window, points: ReadonlyMap<string, Position>): Path {
-  const marks = window.timedMarks.map(({ frame }) => points.get(frame.id)!);
-  const first = interpolate(marks[0], marks[window.start.next], window.start.weight);
-  const last = interpolate(marks[window.end.previous], marks[marks.length - 1], window.end.weight);
-  const interiorStart = window.start.weight === 0 ? 1 : window.start.next;
-  const interiorEnd = window.end.weight === 0 ? window.end.previous : window.end.previous + 1;
-  const path = [first, ...marks.slice(interiorStart, interiorEnd), last];
-
-  let pathM = 0;
-  let lowerM = 0;
-  let upperM = 0;
-  let reversal = false;
-  for (let position = 1; position < path.length; position += 1) {
-    const left = path[position - 1];
-    const right = path[position];
-    const length = Math.hypot(right.x - left.x, right.y - left.y);
-    const error = left.radiusM + right.radiusM;
-    pathM += length;
-    lowerM += Math.max(0, length - error);
-    upperM += length + error;
-    if (position > 1 && hasReversed(path[position - 2], left, right)) {
-      reversal = true;
-    }
-  }
-  return {
-    endpoints: [{ x: first.x, y: first.y }, { x: last.x, y: last.y }],
-    pathM, lowerM, upperM, reversal,
-    chordM: Math.hypot(last.x - first.x, last.y - first.y),
-  };
-}
-
-function blocksRange(frame: IndexedFrame, segmentId: string): boolean {
-  return frame.segmentId !== segmentId ||
-    frame.issues.some(({ stage, severity }) => stage === 'timing' && severity === 'blocking');
-}
-
 function validateChronology(
   frames: readonly IndexedFrame[], segmentId: string, clocks: readonly SampleTime[],
 ): QualityIssue | null {
-  const usable: UsableFrame[] = [];
+  const usable: MeasurementFrame[] = [];
   for (const frame of frames) {
-    if (blocksRange(frame, segmentId)) {
+    if (blocksCaptureRange(frame, segmentId)) {
       return frame.issues.find(({ stage, severity }) => stage === 'timing' && severity === 'blocking') ??
         issue('timing', 'interrupted-capture-range', 'Use a strike wholly within one verified capture range.', frame.id);
     }
-    if (isUsableFrame(frame)) {
+    if (isMeasurementFrame(frame)) {
       usable.push(frame);
     }
   }
@@ -297,15 +152,15 @@ function validateChronology(
   return null;
 }
 
-function replayBounds(index: FrameIndex, impactUs: number, before: UsableFrame, after: UsableFrame): ReplayBounds {
+function replayBounds(index: FrameIndex, impactUs: number, before: MeasurementFrame, after: MeasurementFrame): ReplayBounds {
   let start = before;
   let end = after;
   for (let position = index.frames.indexOf(before) - 1; position >= 0; position -= 1) {
     const frame = index.frames[position];
-    if (blocksRange(frame, before.segmentId)) {
+    if (blocksCaptureRange(frame, before.segmentId)) {
       break;
     }
-    if (isUsableFrame(frame)) {
+    if (isMeasurementFrame(frame)) {
       if (frame.captureUs < impactUs - 20_000) {
         break;
       }
@@ -314,10 +169,10 @@ function replayBounds(index: FrameIndex, impactUs: number, before: UsableFrame, 
   }
   for (let position = index.frames.indexOf(after) + 1; position < index.frames.length; position += 1) {
     const frame = index.frames[position];
-    if (blocksRange(frame, after.segmentId)) {
+    if (blocksCaptureRange(frame, after.segmentId)) {
       break;
     }
-    if (isUsableFrame(frame)) {
+    if (isMeasurementFrame(frame)) {
       if (frame.captureUs > impactUs + 80_000) {
         break;
       }
@@ -363,7 +218,7 @@ export function evaluateShot(
   const framesById = new Map(index.frames.map((frame) => [frame.id, frame]));
   const before = framesById.get(candidate.impact.beforeFrameId);
   const after = framesById.get(candidate.impact.afterFrameId);
-  if (!before || !after || !isUsableFrame(before) || !isUsableFrame(after)) {
+  if (!before || !after || !isMeasurementFrame(before) || !isMeasurementFrame(after)) {
     return excluded(issue('impact', 'impact-frame-unusable', 'Choose two distinct usable exposures for the contact bracket.'));
   }
   if (before.segmentId !== after.segmentId || before.presentationUs >= after.presentationUs) {
@@ -381,7 +236,7 @@ export function evaluateShot(
   }
   const impactBracketUs = nominalTrack.value.impact;
   const impactUs = impactBracketUs[0] + (impactBracketUs[1] - impactBracketUs[0]) / 2;
-  const nominalWindow = windowFor(nominalTrack.value.marks, impactUs);
+  const nominalWindow = findMeasurementWindow(nominalTrack.value.marks, impactUs);
   if (!nominalWindow.ok) {
     return excluded(nominalWindow.issue);
   }
@@ -402,7 +257,7 @@ export function evaluateShot(
       return excluded(scenario.issue);
     }
     for (const contactUs of impactCases(scenario.value)) {
-      const window = windowFor(scenario.value.marks, contactUs);
+      const window = findMeasurementWindow(scenario.value.marks, contactUs);
       if (!window.ok) {
         return excluded(window.issue);
       }
@@ -413,9 +268,9 @@ export function evaluateShot(
   const needed = new Map<string, CorkMark>();
   let lastPresentationUs = after.presentationUs;
   for (const window of windows) {
-    for (const { frame, mark } of window.timedMarks) {
-      needed.set(frame.id, mark);
-      lastPresentationUs = Math.max(lastPresentationUs, frame.presentationUs);
+    for (const { frameId, mark, presentationUs } of window.timedMarks) {
+      needed.set(frameId, mark);
+      lastPresentationUs = Math.max(lastPresentationUs, presentationUs);
     }
   }
   const relevantFrames = index.frames.filter(({ presentationUs }) =>
@@ -425,11 +280,15 @@ export function evaluateShot(
     return excluded(chronologyIssue);
   }
 
-  const nominal = projectMarks(needed, calibration, calibration.homography);
+  const nominal = projectCorkMarks(needed, calibration, calibration.homography);
   if (!nominal.ok) {
     return excluded(nominal.issue);
   }
-  const measured = measurePath(nominalWindow.value, nominal.value);
+  const nominalPath = measureFlightPath(nominalWindow.value, nominal.value);
+  if (!nominalPath.ok) {
+    return excluded(nominalPath.issue);
+  }
+  const measured = nominalPath.value;
   if (measured.reversal) {
     return excluded(issue('tracking', 'track-reversal', 'Re-mark the cork where the measured path abruptly reverses.'));
   }
@@ -452,14 +311,17 @@ export function evaluateShot(
   let lowerM = measured.lowerM;
   let upperM = measured.upperM;
   for (const matrix of matrices) {
-    const projected = projectMarks(needed, calibration, matrix);
+    const projected = projectCorkMarks(needed, calibration, matrix);
     if (!projected.ok) {
       return excluded(projected.issue);
     }
     for (const window of windows) {
-      const path = measurePath(window, projected.value);
-      lowerM = Math.min(lowerM, path.lowerM);
-      upperM = Math.max(upperM, path.upperM);
+      const path = measureFlightPath(window, projected.value);
+      if (!path.ok) {
+        return excluded(path.issue);
+      }
+      lowerM = Math.min(lowerM, path.value.lowerM);
+      upperM = Math.max(upperM, path.value.upperM);
     }
   }
   if (!Number.isFinite(upperM) || measured.pathM <= 0) {
@@ -485,11 +347,11 @@ export function evaluateShot(
       impactUs, impactBracketUs,
       endpointUs: [impactUs + WINDOW_START_US, impactUs + WINDOW_END_US],
       endpointM: measured.endpoints,
-      supportingFrameIds: nominalWindow.value.timedMarks.map(({ frame }) => frame.id),
+      supportingFrameIds: nominalWindow.value.timedMarks.map(({ frameId }) => frameId),
       pathM: measured.pathM, chordM: measured.chordM,
-      nominalKmh: measured.pathM * KMH_PER_METRE,
-      lowerKmh: lowerM * KMH_PER_METRE,
-      upperKmh: upperM * KMH_PER_METRE,
+      nominalKmh: speedKmhFromPathM(measured.pathM),
+      lowerKmh: speedKmhFromPathM(lowerM),
+      upperKmh: speedKmhFromPathM(upperM),
       depth: uncertainty.alternatePlanes?.length ? 'bounded' : 'unbounded',
       uncertainty,
       replay: replayBounds(index, impactUs, before, after),

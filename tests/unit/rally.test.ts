@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { IndexedFrame, Point, Quad } from '../../src/measurement/contracts';
-import { analyzeRally, calibrateCourt, doublesCourt, rallyFrame } from '../../src/rally/analysis';
-import type { GroundMark, RallyDraft } from '../../src/rally/analysis';
+import { analyzeRally, rallyFrame } from '../../src/rally/analysis';
+import type { RallyDraft } from '../../src/rally/analysis';
+import { buildCourtTracks, calibrateCourt, doublesCourt, playerMovementAt } from '../../src/rally/court';
+import type { GroundMark } from '../../src/rally/court';
+import { analyzeStrokes, strokeMetricsAt } from '../../src/rally/strokes';
 
 // Independent pinhole projection for a camera behind and to the side of the court.
 function pixel(x: number, y: number): Point {
@@ -29,12 +32,12 @@ function draft(marks: readonly GroundMark[] = []): RallyDraft {
 
 describe('rally analysis', () => {
   it('uses capture time and counts each in-range contact once as the playhead advances', () => {
-    const analysis = analyzeRally(draft(), frames, []);
+    const analysis = analyzeStrokes(draft(), frames, []);
     expect(analysis.contacts.map(({ frame }) => frame.id)).toEqual(['2', '6']);
-    expect(rallyFrame(analysis, '0')).toMatchObject({ elapsedUs: null, strokeCount: null, speedKmh: null });
-    expect(rallyFrame(analysis, '1')).toMatchObject({ elapsedUs: 0, strokeCount: 0, speedKmh: null });
-    expect(rallyFrame(analysis, '5')).toMatchObject({ elapsedUs: 1_000_000, strokeCount: 1 });
-    expect(rallyFrame(analysis, '6')).toMatchObject({ elapsedUs: 1_250_000, strokeCount: 2 });
+    expect(strokeMetricsAt(analysis, '0')).toMatchObject({ elapsedUs: null, strokeCount: null, speedKmh: null });
+    expect(strokeMetricsAt(analysis, '1')).toMatchObject({ elapsedUs: 0, strokeCount: 0, speedKmh: null });
+    expect(strokeMetricsAt(analysis, '5')).toMatchObject({ elapsedUs: 1_000_000, strokeCount: 1 });
+    expect(strokeMetricsAt(analysis, '6')).toMatchObject({ elapsedUs: 1_250_000, strokeCount: 2 });
   });
 
   it('uses video time when presentation frames have no capture evidence', () => {
@@ -62,11 +65,12 @@ describe('rally analysis', () => {
   });
 
   it('recovers a five-metre diagonal and its halfway point from a perspective view', () => {
-    const analysis = analyzeRally(draft([
-      { frameId: '3', pointPx: pixel(4, 5) },
-      { frameId: '1', pointPx: pixel(1, 1) },
-    ]), frames, []);
-    const [halfway] = rallyFrame(analysis, '2').players;
+    const timedFrames = new Map([['start', { timeUs: 0 }], ['end', { timeUs: 500_000 }]]);
+    const court = buildCourtTracks([{ id: 'a', name: 'An', marks: [
+      { frameId: 'end', pointPx: pixel(4, 5) },
+      { frameId: 'start', pointPx: pixel(1, 1) },
+    ] }], timedFrames, courtCorners);
+    const [halfway] = playerMovementAt(court, 0, 250_000);
     expect(halfway.pointM?.x).toBeCloseTo(2.5, 8);
     expect(halfway.pointM?.y).toBeCloseTo(3, 8);
     expect(halfway.pointPx?.x).toBeCloseTo(pixel(2.5, 3).x, 8);
@@ -74,8 +78,8 @@ describe('rally analysis', () => {
     expect(halfway.distanceM).toBeCloseTo(2.5, 8);
     expect(halfway.coverage).toBe(1);
     expect(halfway.trailM).toHaveLength(1);
-    expect(rallyFrame(analysis, '3').players[0].distanceM).toBeCloseTo(5, 8);
-    expect(rallyFrame(analysis, '4').players[0]).toMatchObject({ pointPx: null, pointM: null });
+    expect(playerMovementAt(court, 0, 500_000)[0].distanceM).toBeCloseTo(5, 8);
+    expect(playerMovementAt(court, 0, 750_000)[0]).toMatchObject({ pointPx: null, pointM: null });
   });
 
   it('keeps disjoint trails and excludes the unobserved time and distance', () => {

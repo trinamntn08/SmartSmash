@@ -8,12 +8,13 @@ SmartSmash helps badminton players record practice with one phone and replay the
 - [Current status](docs/status.md) records the verified baseline and next milestone.
 - [First measurement plan](docs/plans/first-measurement.md) covers the Pixel pilot, implementation order, and validation.
 - [Development plan](PLANS.md) describes how to plan and verify later work.
+- Trace the recording and review workflows and look up the calculation inputs, outputs, and fixtures. [Architecture](docs/architecture.md) · [Algorithm contracts](docs/algorithms.md)
 - [Codex setup](docs/codex-setup.md) documents repository instructions, custom agents, and skills.
 - [Prompt examples](PROMPTS.md) provides starting points for planning, implementation, and review.
 
 ## Development
 
-Open the Git root in your editor or Codex. Check the working branch and local edits before starting. The browser link importer is on `feat/video-link-import`, based on the rally review.
+Open the Git root in your editor or Codex. Check the working branch and local edits before starting.
 
 ```powershell
 git status --short --branch

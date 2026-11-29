@@ -1,5 +1,5 @@
 import type { Outcome } from '../measurement/contracts';
-import { orientSourceGeometry } from '../measurement/geometry';
+import { orientSourceGeometry } from './source-geometry';
 import { indexFrames } from '../measurement/timing';
 import type { ReviewMedia } from './contracts';
 import { readFixtureManifest } from './fixture-manifest';

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { multiplyMatrix3 } from '../../src/geometry/projective';
 import fixture from '../fixtures/measurement-v1.json';
 import type {
   CalibrationInput, CaptureMap, CorkMark, FrameIndex, Outcome, Pair, Point, Quad, ShotCandidate,
   ShotReview, SourceSample,
 } from '../../src/measurement/contracts';
-import { calibrate, multiplyMatrix3 } from '../../src/measurement/geometry';
+import { calibrate } from '../../src/measurement/geometry';
 import { rankShots } from '../../src/measurement/ranking';
 import { evaluateShot } from '../../src/measurement/shot';
 import { indexFrames } from '../../src/measurement/timing';

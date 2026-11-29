@@ -1,5 +1,6 @@
 import type { ReviewMedia } from '../media/contracts';
 import type { Calibration, CalibrationInput, CorkMark, IndexedFrame, Pair, Point, Quad, ShotCandidate } from '../measurement/contracts';
+import { contactSegment } from '../measurement/timing';
 
 export const corners = [
   'Bottom-left corner', 'Bottom-right corner', 'Top-right corner', 'Top-left corner',
@@ -119,16 +120,7 @@ export function contactRange(
   if (!shot.beforeId || !shot.afterId || shot.evidence === 'ambiguous') return null;
   const before = positions.get(shot.beforeId);
   const after = positions.get(shot.afterId);
-  if (before === undefined || after === undefined || before >= after) return null;
-  const start = frames[before];
-  const end = frames[after];
-  const segment = start.segmentId;
-  if (!segment || start.captureUs === null || end.captureUs === null ||
-      start.exposure !== 'distinct' || end.exposure !== 'distinct' ||
-      end.captureUs <= start.captureUs || end.captureUs - start.captureUs > 10_000 ||
-      frames.slice(before, after + 1).some((frame) => frame.segmentId !== segment ||
-        frame.issues.some((issue) => issue.stage === 'timing' && issue.severity === 'blocking'))) {
-    return null;
-  }
-  return { before, after, segment };
+  if (before === undefined || after === undefined) return null;
+  const segment = contactSegment(frames, before, after);
+  return segment ? { before, after, segment } : null;
 }

@@ -1,5 +1,5 @@
 import type { CaptureMap, FrameIndex, SourceSample, TrackTimeBase } from '../measurement/contracts';
-import type { OrientedGeometry } from '../measurement/geometry';
+import type { OrientedGeometry } from './source-geometry';
 
 /** Expected track metadata from the independently probed generated recording. */
 export interface BrowserFixtureManifest {
@@ -23,8 +23,6 @@ interface ReviewMediaBase {
   readFrame(frameId: string, signal?: AbortSignal): Promise<ImageBitmap>;
   dispose(): void;
 }
-
-export type MediaTimeline = 'capture' | 'presentation';
 
 export type CaptureReviewMedia = ReviewMediaBase & { readonly timeline: 'capture'; readonly index: FrameIndex };
 
