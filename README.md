@@ -92,4 +92,4 @@ npm run benchmark:strokes -- --video path/to/recording.mp4 --reference path/to/l
 
 The optional `--trajectory` input runs the experimental direction-change baseline on CSV observations with zero-based `frame`, `x`, `y` and `confidence` columns. Use `--start-ms` and `--end-ms` to report results over the detector’s evaluated interval. Keep the video, annotations and generated reports local. [Automatic analysis verification](docs/plans/automatic-court-analysis.md#verification-and-handoff)
 
-The Git remote `origin` points to the [SmartSmash GitHub repository](https://github.com/trinamntn08/SmartSmash). After checks pass, record the branch in the commit message and push each commit to the matching GitHub branch. See the [commit and push workflow](AGENTS.md#git-and-delegation) for the trailer format and handoff details.
+The Git remote `origin` points to the [SmartSmash GitHub repository](https://github.com/trinamntn08/SmartSmash). After verification, push the completed topic branch, merge it directly into `main`, and push `main` to `origin`. See the [commit and push workflow](AGENTS.md#git-and-delegation) for the trailer and verification steps.
