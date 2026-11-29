@@ -335,6 +335,16 @@ summary { cursor: pointer; color: #ddeaf4; }
 .link-reference-header h3:focus { outline: none; }
 .video-link-dialog a { color: var(--accent); }
 .video-link-action { min-height: 2.45rem; display: inline-flex; align-items: center; font-weight: 600; }
+.video-link-dialog a.primary {
+  justify-content: center;
+  padding: .5rem .62rem;
+  border: 1px solid var(--accent);
+  border-radius: .42rem;
+  color: var(--ink);
+  background: var(--accent);
+  text-decoration: none;
+}
+.video-link-dialog a.primary:hover { background: #a8eff9; }
 .video-link-dialog a:focus-visible, .video-link-dialog textarea:focus-visible {
   outline: 2px solid #b6f3fb;
   outline-offset: 3px;

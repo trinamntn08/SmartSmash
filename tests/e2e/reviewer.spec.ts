@@ -146,19 +146,31 @@ async function openLinkDialog(page: Page) {
   return page.getByRole('dialog', { name: 'Open link', exact: true });
 }
 
-test('keeps a timestamped YouTube reference and bookmarks without loading it automatically', async ({ page }) => {
+test('offers YouTube playback on paste and keeps reference bookmarks separate', async ({ page }) => {
   const requests: string[] = [];
   page.on('request', (request) => {
     if (new URL(request.url()).origin !== appOrigin) requests.push(request.url());
   });
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 390, height: 650 });
   await page.goto('/');
   const dialog = await openLinkDialog(page);
   await dialog.getByRole('textbox', { name: 'Video URL' }).fill('https://youtu.be/aB1cD2eF3_4?t=83');
-  await dialog.getByRole('button', { name: 'Open video link', exact: true }).click();
+  const youtubeUrl = 'https://www.youtube.com/watch?v=aB1cD2eF3_4&t=83s';
+  const watch = dialog.getByRole('link', { name: 'Open on YouTube', exact: true });
+  await expect(watch).toBeInViewport();
+  await expect(watch).toHaveAttribute('href', youtubeUrl);
+  expect(requests).toEqual([]);
+  await page.context().route(youtubeUrl, (route) => route.fulfill({ body: 'YouTube playback destination' }));
+  const [popup] = await Promise.all([page.waitForEvent('popup'), watch.click()]);
+  await expect(popup).toHaveURL(youtubeUrl);
+  await popup.close();
+
+  await dialog.getByRole('button', { name: 'Add YouTube reference', exact: true }).click();
   const reference = page.getByRole('region', { name: 'YouTube reference', exact: true });
-  await expect(reference.getByRole('link', { name: 'Open on YouTube', exact: true })).toHaveAttribute('href',
-    'https://www.youtube.com/watch?v=aB1cD2eF3_4&t=83s');
+  await expect(reference.getByRole('heading', { name: 'YouTube reference', exact: true })).toBeFocused();
+  await expect(dialog.getByRole('status')).toHaveText('YouTube reference added.');
+  await expect(watch).toHaveAttribute('href', youtubeUrl);
+  expect(page.context().pages()).toHaveLength(1);
   await reference.getByLabel('Bookmark time', { exact: true }).fill('1:35');
   await reference.getByLabel('Bookmark note', { exact: true }).fill('Clear view of the doubles court');
   await reference.getByRole('button', { name: 'Add bookmark', exact: true }).click();

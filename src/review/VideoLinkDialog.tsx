@@ -53,6 +53,9 @@ export function VideoLinkDialog({
   const [bookmarkError, setBookmarkError] = useState<string | null>(null);
   const parsed = parseVideoLink(url);
   const isMp4 = parsed.ok && parsed.value.kind === 'mp4';
+  const youtubeHref = parsed.ok && parsed.value.kind === 'youtube' ? youtubeWatchUrl(parsed.value) : null;
+  const referenceHref = source && youtubeWatchUrl(source);
+  const newYoutubeHref = youtubeHref !== referenceHref ? youtubeHref : null;
   const currentBookmarks = source ? bookmarks.get(source.videoId) ?? [] : [];
 
   useEffect(() => {
@@ -84,6 +87,10 @@ export function VideoLinkDialog({
     }
     if (parsed.value.kind === 'mp4') {
       onOpenMp4(parsed.value, manifest);
+      return;
+    }
+    if (youtubeHref === referenceHref) {
+      referenceHeading.current?.focus();
       return;
     }
     setSource(parsed.value);
@@ -133,7 +140,9 @@ export function VideoLinkDialog({
               onClearIssue();
             }} />
         </label>
-        <p id="video-link-help">Paste a YouTube video link for reference or a direct MP4 link for rally analysis.</p>
+        <p id="video-link-help">{youtubeHref
+          ? 'Watch in a new tab, or add a reference to keep bookmarks in SmartSmash.'
+          : 'Paste a YouTube video link for playback and bookmarks, or a direct MP4 link for rally analysis.'}</p>
         {isMp4 && <div className="link-manifest-field">
           <label className="file-field">
             <span>Timing manifest (optional)</span>
@@ -146,17 +155,23 @@ export function VideoLinkDialog({
         {(linkError || issue) && <p className="alert" role="alert">{linkError ?? issue}</p>}
         {loading && <p role="status">Opening MP4…</p>}
         <div className="actions">
-          <button className="primary" type="submit" disabled={loading}>Open video link</button>
+          {newYoutubeHref && <a className="video-link-action primary" href={newYoutubeHref}
+            target="_blank" rel="noreferrer">Open on YouTube</a>}
+          <button className={youtubeHref ? undefined : 'primary'} type="submit" disabled={loading}>
+            {youtubeHref ? 'Add YouTube reference' : 'Open video link'}
+          </button>
           {loading && <button type="button" onClick={onCancelImport}>Cancel import</button>}
         </div>
       </form>
-      {source && <section className="link-reference" aria-labelledby="youtube-reference-title">
+      <p className="sr-only" role="status">{source && 'YouTube reference added.'}</p>
+      {source && referenceHref && <section className="link-reference" aria-labelledby="youtube-reference-title">
         <div className="link-reference-header">
           <div>
             <h3 id="youtube-reference-title" ref={referenceHeading} tabIndex={-1}>YouTube reference</h3>
             <p>Start at {timestamp(source.startSeconds)}</p>
           </div>
-          <a className="video-link-action" href={youtubeWatchUrl(source)} target="_blank" rel="noreferrer">Open on YouTube</a>
+          <a className={newYoutubeHref ? 'video-link-action' : 'video-link-action primary'} href={referenceHref}
+            target="_blank" rel="noreferrer">{newYoutubeHref ? 'Open reference on YouTube' : 'Open on YouTube'}</a>
         </div>
         <form className="link-bookmark-form" onSubmit={submitBookmark}>
           <label className="stacked-field">
