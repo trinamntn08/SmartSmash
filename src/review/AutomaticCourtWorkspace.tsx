@@ -104,7 +104,8 @@ export function AutomaticCourtWorkspace({ media }: { readonly media: ReviewMedia
         </div>
       </section>
       {court && <section className="panel action-panel automatic-tracking-panel" aria-labelledby="automatic-tracking-title">
-        <h2 id="automatic-tracking-title">Player tracking</h2>
+        <h2 id="automatic-tracking-title">Near-side player tracking</h2>
+        <p>Tracks players on the half closest to the camera.</p>
         <div role="status">
           {!playerAnalysis && <p>Tracking players…</p>}
           {playerAnalysis?.status === 'tracked' && <p className="success">Player tracks ready</p>}
@@ -112,7 +113,7 @@ export function AutomaticCourtWorkspace({ media }: { readonly media: ReviewMedia
             <strong>Player tracking unavailable</strong>
             <p>{playerAnalysis.reason === 'model-unavailable'
               ? 'The player tracking model could not load.'
-              : 'Too few player positions could be tracked reliably.'}</p>
+              : 'Too few positions on this half could be tracked reliably.'}</p>
           </div>}
           {playerAnalysis?.status === 'failed' && <p className="alert">Player tracking could not finish.</p>}
         </div>

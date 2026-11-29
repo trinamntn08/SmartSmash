@@ -140,7 +140,7 @@ export function App() {
     {!media && <main className="start-layout">
       <div className="start-intro">
         <h2>Analyze your badminton video</h2>
-        <p>Open a recording to detect the court and track players automatically.</p>
+        <p>Open a recording to detect the court and track players on the half nearest the camera.</p>
       </div>
       <section className="panel open-panel" aria-labelledby="open-title" aria-busy={loading !== null}>
         <h3 id="open-title">Your recording</h3>

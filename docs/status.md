@@ -2,9 +2,9 @@
 
 ## Current baseline
 
-- The desktop browser estimates the active court and player movement from local AVC files, direct MP4 links and attached recordings. Playback shows court lines, tracked positions and estimated movement with coverage. Development tools retain the original annotation workflows. [Development and review guide](../README.md#development)
+- The desktop browser estimates the active court and near-side player movement from local AVC files, direct MP4 links and attached recordings. Playback shows court lines, tracked positions and estimated movement with coverage. Development tools retain the original annotation workflows. [Development and review guide](../README.md#development)
 - The refactor in `19f145a` separates capture timing, flight-plane calibration, speed, ranking, rally strokes, and court movement. The review workflow owns session state and calls the algorithms through typed interfaces. [Architecture](architecture.md) · [Algorithm contracts](algorithms.md)
-- Type checking, 104 unit tests, 13 Chrome tests, the production build and the Collet reference check passed for automatic court and player tracking. The owner’s full sample reported two near-side tracks with 87% and 84% coverage. Chrome made no requests outside the app origin during analysis. Far-side coverage and absolute distance accuracy remain open. [Automatic analysis verification](plans/automatic-court-analysis.md#verification-and-handoff)
+- Type checking, 107 unit tests, 13 Chrome tests and the production build passed for near-side tracking. The owner’s full sample finished in about 92 seconds in desktop Chrome and reported two near-side tracks with 87% and 84% coverage. The smoke test observed no requests outside the app origin. Distance accuracy and coverage across additional camera placements remain open. [Automatic analysis verification](plans/automatic-court-analysis.md#verification-and-handoff)
 - The prior Android preview signature and assets verified. Native device testing and the Pixel 6 capture trial remain open. [Refactor verification](plans/algorithm-modules.md#verification)
 
 ## Milestone history
@@ -32,7 +32,7 @@
 
 ## Next milestone
 
-Validate court selection and four-player tracking on raw centered and rear-corner views. Establish contact and rally accuracy before displaying counts or durations. Any analysis, including future speed, obtains its geometry and timing automatically from the recording. [Automatic analysis plan](plans/automatic-court-analysis.md) · [Product goals](../GOALS.md)
+Validate court selection and movement estimates for the half nearest the camera on raw centered and rear-corner views. Any analysis, including future speed, obtains its geometry and timing automatically from the recording. [Automatic analysis plan](plans/automatic-court-analysis.md) · [Product goals](../GOALS.md)
 
 The stroke benchmark can use provisional overlay transitions or independently labeled contacts on the video timeline. The initial trajectory and audio baselines missed most provisional contacts. [Benchmark command](../README.md#stroke-detector-benchmark) · [Verification](plans/automatic-court-analysis.md#verification-and-handoff)
 

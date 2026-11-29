@@ -84,7 +84,7 @@ function append(track: Track, mark: Observation) {
   }
 }
 
-function updateSide(tracks: Track[], detections: readonly Observation[], firstId: number) {
+function updateTracks(tracks: Track[], detections: readonly Observation[]) {
   const assignments = assign(tracks, detections);
   for (const [index, selected] of assignments.entries()) {
     if (selected >= 0) append(tracks[index], detections[selected]);
@@ -93,7 +93,7 @@ function updateSide(tracks: Track[], detections: readonly Observation[], firstId
     if (tracks.length === 2) break;
     if (assignments.includes(index) || detection.confidence < 0.44) continue;
     if (tracks.some(({ marks }) => distance(marks.at(-1)!.groundM, detection.groundM) < 0.85)) continue;
-    tracks.push({ id: String(firstId + tracks.length), marks: [detection], shirt: detection.shirt });
+    tracks.push({ id: String(tracks.length + 1), marks: [detection], shirt: detection.shirt });
   }
 }
 
@@ -120,8 +120,8 @@ export function assemblePlayerTracks(
   const toCourt = calibrateCourt(corners);
   const toSource = toCourt && invertMatrix3(toCourt);
   if (!toCourt || !toSource || endUs <= startUs) return { status: 'unavailable', reason: 'insufficient-evidence' };
-  const near: Track[] = [];
-  const far: Track[] = [];
+  const nearTracks: Track[] = [];
+  const netY = doublesCourt.lengthM / 2;
   const times = new Map<string, { timeUs: number }>();
   for (const { frameId, timeUs, players } of frames) {
     if (timeUs < startUs || timeUs > endUs) continue;
@@ -129,16 +129,15 @@ export function assemblePlayerTracks(
     const detections: Observation[] = [];
     for (const player of [...players].sort((first, second) => second.confidence - first.confidence)) {
       const point = projectPoint(toCourt, player.groundPx);
-      if (!point || point.x < -0.55 || point.x > doublesCourt.widthM + 0.55 || point.y < -0.75 || point.y > doublesCourt.lengthM + 0.75) continue;
+      if (!point || point.x < -0.55 || point.x > doublesCourt.widthM + 0.55 || point.y < -0.75 || point.y >= netY) continue;
       if (detections.some(({ groundM }) => distance(groundM, point) < 0.42)) continue;
       detections.push({ ...player, groundM: point, frameId, timeUs });
     }
     detections.sort((first, second) => first.groundM.x - second.groundM.x);
-    updateSide(near, detections.filter(({ groundM }) => groundM.y < doublesCourt.lengthM / 2), 1);
-    updateSide(far, detections.filter(({ groundM }) => groundM.y >= doublesCourt.lengthM / 2), 3);
+    updateTracks(nearTracks, detections);
   }
 
-  const players = [...near, ...far].filter(({ marks }) => marks.length >= 6).map((track) => {
+  const players = nearTracks.filter(({ marks }) => marks.length >= 6).map((track) => {
     const smoothed = filteredPoints(track.marks);
     return {
       id: track.id, name: `Player ${track.id}`,

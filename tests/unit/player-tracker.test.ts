@@ -9,25 +9,38 @@ function player(x: number, y: number, shirt: PlayerDetection['shirt']): PlayerDe
   return { groundPx: { x, y }, shirt, confidence: 0.95 };
 }
 
-it('keeps movement gaps and excludes players on an adjacent court', () => {
+it('keeps near-side movement gaps and excludes far-side and adjacent players', () => {
   const frames: PlayerDetectionFrame[] = Array.from({ length: 25 }, (_, index) => {
     const near = (index < 8 || index >= 15) ? [player(0.75 + index * 0.1625, 3, [0.15, 0.2, 0.8])] : [];
     return {
       frameId: `frame-${index}`, timeUs: 125_000 * index,
-      players: [...near, player(2 + 0.03 * (-1) ** index, 10, [0.65, 0.72, 0.1]), player(8, 10, null)],
+      players: [
+        ...near,
+        player(2 + 0.03 * (-1) ** index, 5.5, [0.65, 0.72, 0.1]),
+        player(0.35 + index * 0.1, 9, [0.9, 0.1, 0.1]),
+        player(8, 3, null),
+      ],
     };
   });
 
   const result = assemblePlayerTracks(corners, frames, 0, 3_000_000);
   expect(result.status).toBe('tracked');
   if (result.status !== 'tracked') return;
-  const [near, far] = playerMovementAt(result.tracks, result.startUs, result.endUs);
-  expect(result.tracks.tracks).toHaveLength(2);
-  expect(near.distanceM).toBeCloseTo(2.6);
-  expect(near.coverage).toBeCloseTo(2 / 3);
-  expect(far.distanceM).toBeCloseTo(0);
-  expect(far.coverage).toBeCloseTo(1);
+  const [moving, stationary] = playerMovementAt(result.tracks, result.startUs, result.endUs);
+  expect(result.tracks.tracks.map(({ id }) => id)).toEqual(['1', '2']);
+  expect(moving.distanceM).toBeCloseTo(2.6);
+  expect(moving.coverage).toBeCloseTo(2 / 3);
+  expect(stationary.distanceM).toBeCloseTo(0);
+  expect(stationary.coverage).toBeCloseTo(1);
   expect(playerMovementAt(result.tracks, result.startUs, 1_375_000)[0].pointM).toBeNull();
+});
+
+it('leaves tracking unavailable when only far-side players are visible', () => {
+  const frames: PlayerDetectionFrame[] = Array.from({ length: 17 }, (_, index) => ({
+    frameId: `frame-${index}`, timeUs: 125_000 * index,
+    players: [player(1 + index * 0.1, 7.1, [0.9, 0.1, 0.1]), player(5 - index * 0.1, 11, [0.1, 0.9, 0.1])],
+  }));
+  expect(assemblePlayerTracks(corners, frames, 0, 2_000_000)).toEqual({ status: 'unavailable', reason: 'insufficient-evidence' });
 });
 
 it('follows two differently dressed teammates through a crossing', () => {

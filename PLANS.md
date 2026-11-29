@@ -1,6 +1,6 @@
 # SmartSmash development plan
 
-1. Follow the [product brief](GOALS.md) and [automatic court and rally analysis plan](docs/plans/automatic-court-analysis.md). Build and verify one-file court detection before adding player tracks and rally events.
+1. Follow the [product brief](GOALS.md) and [automatic court and rally analysis plan](docs/plans/automatic-court-analysis.md). Verify one-file court detection and movement for the players on the half nearest the camera. Validate tracking and distances across supported camera placements.
 2. Compare automatic results with independent annotations and the provisional video overlay reference. Validate automatic timing and flight geometry before enabling physical speed. Record decisions that affect later work using the [decision template](docs/templates/decision.md).
 3. Verify each milestone through the normal recording import path. Keep the working install, run and test commands in the [README](README.md).
 

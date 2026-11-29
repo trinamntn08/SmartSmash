@@ -1,6 +1,6 @@
 # SmartSmash
 
-SmartSmash analyzes badminton from one phone or pocket-camera recording. The desktop browser prototype detects the court, tracks players and estimates movement on the original video.
+SmartSmash analyzes badminton from one phone or pocket-camera recording. The desktop browser prototype detects the court and estimates movement for players on the half nearest the camera.
 
 ## Start here
 
@@ -33,7 +33,7 @@ npm run dev -- --host 127.0.0.1
 
 Open the local URL printed by Vite, select an original AVC MP4 and choose **Open recording**. Analysis starts automatically and runs locally. The desktop preview supports fixed-orientation files up to 1080p, 128 MiB and 30,000 frames. Use a fixed rear view that clearly shows the court lines. If the video gives insufficient or ambiguous evidence, SmartSmash explains which result is unavailable and lets you review the video.
 
-Player tracking runs after court detection. The map and distances reflect the playhead time, with coverage for each estimated distance. Tracking can take several minutes on longer recordings. The first development run downloads and verifies the player model. The build serves the model and its WebAssembly runtime with the app. [Object Detector model](https://huggingface.co/litert-community/MediaPipe-ObjectDetector-EfficientDet-Lite0)
+Near-side player tracking runs after court detection. The map and distances reflect the playhead time, with coverage for each estimated distance. The first development run downloads and verifies the player model. The build serves the model and its WebAssembly runtime with the app. [Object Detector model](https://huggingface.co/litert-community/MediaPipe-ObjectDetector-EfficientDet-Lite0)
 
 For development of the speed calculation, choose **Open demo recording**. The demo includes the recording and its timing manifest. You can also select `.tmp/browser-fixtures/synthetic-smashes.mp4` and its matching timing file under the optional synthetic measurement tools.
 

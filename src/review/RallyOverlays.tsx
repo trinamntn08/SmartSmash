@@ -106,7 +106,7 @@ export function PlayerAnalytics({ players, presentation, scope }: {
         </li>)}
       </ul>
       <p>{scope === 'recording'
-        ? 'Distances and coverage reflect tracked movement up to the current frame.'
+        ? 'Distances and coverage reflect near-side movement tracked up to the current frame.'
         : 'Distances estimate movement during tracked portions of the rally.'}</p>
     </section>
     <CourtMap players={players} />

@@ -198,7 +198,7 @@ export function VideoLinkDialog({
         </div>
         <section className="link-reference-section" aria-labelledby="reference-clip-title">
           <h4 id="reference-clip-title">Frame-by-frame analysis</h4>
-          <p id="reference-clip-help">Attach a local H.264 MP4 to detect the court and track players automatically.
+          <p id="reference-clip-help">Attach a local H.264 MP4 to detect the court and track players on the near side.
             The clip uses its own timeline.</p>
           <form className="link-reference-form" onSubmit={submitClip}>
             <label className="file-field">

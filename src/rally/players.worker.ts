@@ -28,10 +28,10 @@ function send(message: PlayerTrackingMessage): void {
   self.postMessage(message);
 }
 
-function playerRegion(floor: readonly Point[], width: number, height: number, topMargin: number) {
+function nearPlayerRegion(floor: readonly Point[], width: number, height: number) {
   const x = Math.max(0, Math.floor(Math.min(...floor.map((point) => point.x)) - width * 0.05));
   const right = Math.min(width, Math.ceil(Math.max(...floor.map((point) => point.x)) + width * 0.05));
-  const y = Math.max(0, Math.floor(Math.min(...floor.map((point) => point.y)) - height * topMargin));
+  const y = Math.max(0, Math.floor(Math.min(...floor.map((point) => point.y)) - height * 0.39));
   const bottom = Math.min(height, Math.ceil(Math.max(...floor.map((point) => point.y)) + height * 0.04));
   const scale = Math.min(1, 1024 / Math.max(right - x, bottom - y));
   const canvas = new OffscreenCanvas(Math.round((right - x) * scale), Math.round((bottom - y) * scale));
@@ -46,32 +46,28 @@ async function analyze({ recording, corners, width, height, assets, startUs, end
   if (!toCourt || !toSource) return { status: 'unavailable', reason: 'insufficient-evidence' } as const;
   const netY = doublesCourt.lengthM / 2;
   const net = [projectPoint(toSource, { x: 0, y: netY })!, projectPoint(toSource, { x: doublesCourt.widthM, y: netY })!];
-  const near = playerRegion([corners[0], corners[1], ...net], width, height, 0.39);
-  const far = playerRegion([corners[2], corners[3], ...net], width, height, 0.19);
+  const { x, y, width: cropWidth, height: cropHeight, canvas, context } = nearPlayerRegion([corners[0], corners[1], ...net], width, height);
   const runtime = await FilesetResolver.forVisionTasks(assets, true);
   const detector = await ObjectDetector.createFromOptions(runtime, {
     runningMode: 'IMAGE', baseOptions: { modelAssetPath: new URL('efficientdet_lite0_int8.tflite', assets).href },
     canvas: new OffscreenCanvas(1, 1), scoreThreshold: 0.28, maxResults: 5, categoryAllowlist: ['person'],
   });
   try {
-    const regions = [{ ...near, farSide: false }, { ...far, farSide: true }];
     const observations: PlayerDetectionFrame[] = [];
     let progressPercent = -1;
     await scanAvc(recording, samplingPeriodUs, (frame, index, progress) => {
+      context.drawImage(frame, x, y, cropWidth, cropHeight, 0, 0, canvas.width, canvas.height);
+      const { detections } = detector.detect(canvas);
       const players: PlayerDetection[] = [];
-      for (const { x, y, width, height, canvas, context, farSide } of regions) {
-        context.drawImage(frame, x, y, width, height, 0, 0, canvas.width, canvas.height);
-        const { detections } = detector.detect(canvas);
-        for (const { boundingBox: box, categories } of detections) {
-          if (!box || box.height < 15 || box.originY + box.height >= canvas.height - 2) continue;
-          const groundPx = {
-            x: x + (box.originX + box.width / 2) * width / canvas.width,
-            y: y + (box.originY + box.height) * height / canvas.height,
-          };
-          const position = projectPoint(toCourt, groundPx);
-          if (!position || (position.y >= netY) !== farSide) continue;
-          players.push({ groundPx, confidence: categories[0].score, shirt: shirtColor(box, context) });
-        }
+      for (const { boundingBox: box, categories } of detections) {
+        if (!box || box.height < 15 || box.originY + box.height >= canvas.height - 2) continue;
+        const groundPx = {
+          x: x + (box.originX + box.width / 2) * cropWidth / canvas.width,
+          y: y + (box.originY + box.height) * cropHeight / canvas.height,
+        };
+        const position = projectPoint(toCourt, groundPx);
+        if (!position || position.y >= netY) continue;
+        players.push({ groundPx, confidence: categories[0].score, shirt: shirtColor(box, context) });
       }
       observations.push({ frameId: index.id, timeUs: index.presentationUs, players });
       const percent = Math.floor(progress * 100);
