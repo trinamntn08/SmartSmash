@@ -6,6 +6,7 @@
 - The refactor in `19f145a` separates capture timing, flight-plane calibration, speed, ranking, rally strokes, and court movement. The review workflow owns session state and calls the algorithms through typed interfaces. [Architecture](architecture.md) · [Algorithm contracts](algorithms.md)
 - Type checking, 107 unit tests, 13 Chrome tests and the production build passed for near-side tracking. The owner’s full sample finished in about 92 seconds in desktop Chrome and reported two near-side tracks with 87% and 84% coverage. The smoke test observed no requests outside the app origin. Distance accuracy and coverage across additional camera placements remain open. [Automatic analysis verification](plans/automatic-court-analysis.md#verification-and-handoff)
 - Presentation-time import supports fragmented H.264 MP4 files. The new Chrome regression opens a generated multi-fragment recording and decodes its last frame. The owner’s 16-minute match file opened in the production app, and Chrome decoded frames at the start, middle and end across all 29,687 indexed frames. Court detection reported insufficient evidence on that clip. Type checking, the production build, all 107 unit tests, the automatic-court and media Chrome specs, and the Collet reference check passed. [Fragmented MP4 regression](../tests/e2e/automatic-court.spec.ts)
+- Automatic review plays the original recording at its native rate while batch analysis runs. Chrome replayed the owner’s fragmented file at the start and after a seek without showing a decoding cover. The separate court reference clip replayed during tracking and after it returned both near-side tracks. Exact frame inspection is available when paused. [Playback verification](plans/recording-playback.md#verification)
 - The prior Android preview signature and assets verified. Native device testing and the Pixel 6 capture trial remain open. [Refactor verification](plans/algorithm-modules.md#verification)
 
 ## Milestone history
@@ -34,6 +35,8 @@
 ## Next milestone
 
 Validate court selection and movement estimates for the half nearest the camera on raw centered and rear-corner views. Any analysis, including future speed, obtains its geometry and timing automatically from the recording. [Automatic analysis plan](plans/automatic-court-analysis.md) · [Product goals](../GOALS.md)
+
+Profile near-side tracking before exposing incremental results in replay or live camera analysis. Measure analysis latency, playback drops, and tracking quality. [Recording playback and real-time analysis](plans/recording-playback.md)
 
 The stroke benchmark can use provisional overlay transitions or independently labeled contacts on the video timeline. The initial trajectory and audio baselines missed most provisional contacts. [Benchmark command](../README.md#stroke-detector-benchmark) · [Verification](plans/automatic-court-analysis.md#verification-and-handoff)
 

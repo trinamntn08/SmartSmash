@@ -217,6 +217,8 @@ export async function openPresentationAvcSource(recording: File, signal: AbortSi
     metadata: {
       timeline: 'presentation', label: recording.name, byteLength: recording.size, codec: track.codec,
       framingId: `${sourceSha256}:${track.id}:${geometry.width}x${geometry.height}:identity`, geometry,
+      // An edit moves its media origin to playback zero. Unedited MP4 keeps its original PTS.
+      playbackOffsetUs: track.edits?.length ? 0 : toMicroseconds(origin, track.timescale),
       index: { clip, timeBase: { numerator: 1, denominator: track.timescale }, frames: visibleFrames },
     },
     samples,
