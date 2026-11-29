@@ -24,6 +24,8 @@
 
 Build the manual fastest-smash journey in the [first milestone implementation plan](plans/first-measurement.md). The [product brief](../GOALS.md) and [measurement contract](decisions/0001-first-smash-metric.md) define the result.
 
+The [video link import plan](plans/video-link-import.md) covers YouTube references and frame-based rally review from direct MP4 links.
+
 - Start the device work by filming a short 1/8× stock-camera timing trial on the standard Pixel 6, copying the untouched file over USB, and comparing the capture clock against the stored samples. Then test the measured target and straight-smash recordings. File timing, framing, cork visibility, and decoding determine the capture and import route.
 - Qualify the original-file route, then run the owner session. Independent reviewer agreement and paired-reference speed and winner-selection checks still need eligible recordings.
 
