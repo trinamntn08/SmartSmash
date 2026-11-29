@@ -2,14 +2,16 @@
 
 ## App brief
 
-SmartSmash helps badminton players film practice on an everyday phone and see their fastest measured smash in km/h. The owner will pilot it with one standard Google Pixel 6 on a tripod at the side of the court. Recorded reference material will supply accuracy evidence because the owner has no radar or second camera. The product should reach web, Android, and iOS, with Android first for native capture.
+SmartSmash analyzes badminton from a single original recording made with a phone or pocket camera. The player opens the video and gets a synchronized replay with court geometry and the metrics that the footage supports. The product should reach web, Android and iOS.
+
+## Automatic analysis requirement
+
+Opening the recording is the only input required to analyze it. Every user-facing analysis must estimate court or flight geometry and determine timing, player tracks, shuttle tracks, contacts and rally boundaries automatically wherever the metric requires them. A user never needs to calibrate a camera or court by hand, supply a timing manifest, pick a court, mark a point or confirm an inferred result. If the video provides insufficient evidence, show which result is unavailable and why. Hand annotations and timing fixtures serve as development and validation references.
 
 ## First milestone
 
-Import one short original Pixel 6 recording of several straight practice smashes. Calibrate the vertical flight plane once, identify candidate impacts, and mark the shuttle's cork on decoded frames. Rank the usable shots by average speed from 15 to 45 ms after impact. Show **Fastest measured smash**, **Average speed 15–45 ms after impact**, the winning replay when there is a clear winner, and how many reviewed shots were measurable. Explain close results, unusable candidates, and recordings without a measurable shot.
-
-Start with a local desktop web reviewer if the stock camera files preserve measurement timing and show enough of the cork. Run a small Android capture experiment if clear footage needs a better recording route. Verify the calculation with known motion, test the actual Pixel 6 workflow, and use suitable same-shot reference footage to assess speed accuracy and winner selection. See the [first milestone implementation plan](docs/plans/first-measurement.md).
+Open a local AVC recording in the browser. Detect the active court, estimate the floor mapping and show the court lines over the original frames. Start with a fixed camera behind the baseline, centered or off to either side. The camera can move between recordings. Test with partial markings, players crossing lines and a visible neighboring court. [Automatic court and rally analysis plan](docs/plans/automatic-court-analysis.md)
 
 ## Later milestones
 
-Suggest tracks and impact moments for confirmation after manual measurement is repeatable and reference accuracy is established. Release native Android capture first, then bring the validated measurement workflow to iOS. Add automatic fastest-smash selection per rally before expanding into history, personal bests, and other player features.
+Track players and estimate movement distances with coverage. Detect contacts and rally boundaries, then show counts, durations and synchronized replay. Validate physical smash speed and automatic fastest-smash ranking on recordings with sufficient image detail, verified timing and paired same-shot reference measurements. The existing 15–45 ms average speed definition is the validation target. [Smash metric](docs/decisions/0001-first-smash-metric.md)

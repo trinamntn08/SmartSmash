@@ -379,7 +379,7 @@ test('reviews the Android demo using source-linked bundled images', async ({ pag
   expect(requests).not.toContain('/src/media/media.worker.ts');
 });
 
-test('rejects files without verified timing and keeps the review on localhost', async ({ page }) => {
+test('rejects invalid capture fixtures and keeps the review on localhost', async ({ page }) => {
   const remoteRequests: string[] = [];
   page.on('request', (request) => {
     if (/^https?:/.test(request.url()) && new URL(request.url()).hostname !== '127.0.0.1') {
@@ -391,8 +391,6 @@ test('rejects files without verified timing and keeps the review on localhost', 
   const manifest = page.getByLabel('Timing manifest', { exact: true });
   const open = page.getByRole('button', { name: 'Open recording', exact: true });
   await source.setInputFiles(retimed);
-  await open.click();
-  await expect(page.getByRole('alert')).toContainText(/timing|manifest/i);
   await manifest.setInputFiles(timing);
   await open.click();
   await expect(page.getByRole('alert')).toContainText(/match|original|source/i);

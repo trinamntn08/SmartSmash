@@ -114,7 +114,7 @@ function inspectRecording(video: (typeof videos)[number]) {
   };
 }
 
-it('checks the public Collet data, exercises the core and rejects unqualified recordings', async () => {
+it('checks the public Collet data and keeps unqualified recordings out of speed review', async () => {
   const files = Object.entries(reference.files).map(([name, expected]) => {
     expect(hash('md5', file(name)), name).toBe(expected);
     return { name, md5: expected, sha256: hash('sha256', file(name)) };
@@ -163,9 +163,12 @@ it('checks the public Collet data, exercises the core and rejects unqualified re
         await page.getByLabel('Recording', { exact: true }).setInputFiles(file(video.name));
         const open = page.getByRole('button', { name: 'Open recording', exact: true });
         await open.click();
-        await page.getByRole('alert').getByText('Capture timing unverified', { exact: true }).waitFor();
-        expect(await page.getByTestId('review-frame').count()).toBe(0);
+        await page.getByRole('heading', { name: 'Automatic court analysis', exact: true }).waitFor();
+        await page.getByTestId('review-frame').waitFor();
+        expect(await page.getByRole('button', { name: 'Review shots', exact: true }).count()).toBe(0);
 
+        await page.goto(`http://127.0.0.1:${address.port}/`);
+        await page.getByLabel('Recording', { exact: true }).setInputFiles(file(video.name));
         const incorrectManifest = fileURLToPath(new URL('../browser-fixtures/synthetic-smashes.timing.json', work));
         await page.getByLabel('Timing manifest', { exact: true }).setInputFiles(incorrectManifest);
         await open.click();
@@ -189,10 +192,10 @@ it('checks the public Collet data, exercises the core and rejects unqualified re
       scope: 'calculation diagnostic',
     },
     recordings,
-    chrome: { recordingsTested: videos.length, correctlyBlockedWithoutTiming: videos.length, mismatchedManifestsRejected: videos.length },
+    chrome: { recordingsTested: videos.length, openedWithoutSpeedReview: videos.length, mismatchedManifestsRejected: videos.length },
     pairedSpeedComparisons: 0,
     pairedWinnerGroups: 0,
   };
   writeFileSync(new URL('collet-validation.json', work), JSON.stringify(report, null, 2) + '\n');
-  console.log(`Published trajectory diagnostic: ${full.nominalKmh.toFixed(3)} km/h. ${videos.length} real clips correctly blocked. 0 paired accuracy comparisons.`);
+  console.log(`Published trajectory diagnostic: ${full.nominalKmh.toFixed(3)} km/h. ${videos.length} real clips opened without speed review. 0 paired accuracy comparisons.`);
 }, 45_000);

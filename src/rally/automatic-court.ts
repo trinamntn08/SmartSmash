@@ -1,0 +1,60 @@
+import type { ReviewMedia } from '../media/contracts';
+import type { Point } from '../geometry/projective';
+import type { CourtEvidence } from './court-evidence';
+import type { AutomaticCourtResult } from './court-fit';
+
+export type { AutomaticCourtResult } from './court-fit';
+
+export async function detectCourt(media: ReviewMedia, signal?: AbortSignal): Promise<AutomaticCourtResult> {
+  const { width, height } = media.geometry;
+  const scale = Math.min(1, 720 / Math.max(width, height));
+  const canvas = new OffscreenCanvas(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (!context) throw new Error('The browser could not read video pixels.');
+
+  const frames = media.index.frames;
+  const sampleCount = Math.min(frames.length, 13);
+  const samples: Uint8Array[] = [];
+  for (let index = 0; index < sampleCount; index++) {
+    signal?.throwIfAborted();
+    const frame = frames[Math.floor((index + 0.5) * frames.length / sampleCount)];
+    const bitmap = await media.readFrame(frame.id, signal);
+    try {
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      const luminance = new Uint8Array(canvas.width * canvas.height);
+      for (let k = 0; k < luminance.length; k++) {
+        const offset = k * 4;
+        luminance[k] = (54 * pixels[offset] + 183 * pixels[offset + 1] + 19 * pixels[offset + 2]) >> 8;
+      }
+      samples.push(luminance);
+    } finally {
+      bitmap.close();
+    }
+  }
+
+  signal?.throwIfAborted();
+  const evidence: CourtEvidence = { width: canvas.width, height: canvas.height, samples };
+  const worker = new Worker(new URL('./court.worker.ts', import.meta.url), { type: 'module' });
+  let abort: (() => void) | undefined;
+  const result = await new Promise<AutomaticCourtResult>((resolve, reject) => {
+    abort = () => reject(signal?.reason);
+    worker.onmessage = ({ data }: MessageEvent<AutomaticCourtResult>) => resolve(data);
+    worker.onerror = () => reject(new Error('Court detection could not be completed.'));
+    worker.onmessageerror = () => reject(new Error('The browser could not read the court result.'));
+    signal?.addEventListener('abort', abort, { once: true });
+    worker.postMessage(evidence, samples.map(({ buffer }) => buffer));
+  }).finally(() => {
+    if (abort) signal?.removeEventListener('abort', abort);
+    worker.terminate();
+  });
+
+  if (result.status !== 'detected') return result;
+  const toSource = ({ x, y }: Point) => ({ x: x * width / canvas.width, y: y * height / canvas.height });
+  const [nearLeft, nearRight, farRight, farLeft] = result.corners;
+  return {
+    status: 'detected',
+    corners: [toSource(nearLeft), toSource(nearRight), toSource(farRight), toSource(farLeft)],
+    lines: result.lines.map(([first, second]) => [toSource(first), toSource(second)]),
+  };
+}

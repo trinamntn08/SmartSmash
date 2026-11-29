@@ -2,9 +2,10 @@
 
 ## Current baseline
 
-- The browser reviewer supports the bundled demo, manual smash measurement and replay, court-calibrated rally review, direct HTTPS MP4 import, and YouTube references with local MP4 attachments. [Development and review guide](../README.md#development)
+- The desktop browser opens a local AVC MP4 and estimates the active court automatically. Playback shows the inferred lines or explains why geometry is unavailable. The development demo and linked-reference tools support the original annotation workflows. [Development and review guide](../README.md#development)
 - The refactor in `19f145a` separates capture timing, flight-plane calibration, speed, ranking, rally strokes, and court movement. The review workflow owns session state and calls the algorithms through typed interfaces. [Architecture](architecture.md) · [Algorithm contracts](algorithms.md)
-- Type checking, 96 unit tests, 12 Chrome tests, the production build, and the Collet reference check passed. The Android APK signature and assets verified. Native device testing and the Pixel 6 capture trial remain open. [Refactor verification](plans/algorithm-modules.md#verification)
+- Type checking, 100 unit tests and 13 Chrome tests passed for the automatic court implementation. Chrome selected the main court on the owner’s rear-view sample and held the outline through frame navigation. Validation across camera placements remains open. [Automatic court verification](plans/automatic-court-analysis.md#verification-and-handoff)
+- The prior Android preview signature and assets verified. Native device testing and the Pixel 6 capture trial remain open. [Refactor verification](plans/algorithm-modules.md#verification)
 
 ## Milestone history
 
@@ -31,11 +32,6 @@
 
 ## Next milestone
 
-The proposed [automatic court and rally analysis plan](plans/automatic-court-analysis.md) records the rear-view sample findings and outlines a single-recording workflow. The first proposed deliverable is validated active-court detection on raw footage.
+Validate automatic active-court detection on raw centered and rear-corner views. Add automatic player tracks and rally events as the court fit earns coverage. Any analysis, including future speed, obtains its geometry and timing automatically from the recording. [Automatic analysis plan](plans/automatic-court-analysis.md) · [Product goals](../GOALS.md)
 
-Validate the manual fastest-smash workflow on the Pixel 6 and on eligible same-shot reference footage. [First milestone plan](plans/first-measurement.md) · [Product goals](../GOALS.md) · [Measurement contract](decisions/0001-first-smash-metric.md)
-
-- Start the device work by filming a short 1/8× stock-camera timing trial on the standard Pixel 6, copying the untouched file over USB, and comparing the capture clock against the stored samples. Then test the measured target and straight-smash recordings. File timing, framing, cork visibility, and decoding determine the capture and import route.
-- Qualify the original-file route, then run the owner session. Independent reviewer agreement and paired-reference speed and winner-selection checks still need eligible recordings.
-
-Planning verified the published Pixel 6 specifications, ran the documented file inspection commands on a synthetic clip, probed the two public Collet smash MP4s at 30 fps presentation, and reproduced the approximately 234 km/h Figure 3 centre-of-mass benchmark under its inferred time convention. The original Pixel clips and suitable same-shot reference footage are still needed to verify the camera route and speed accuracy.
+Speed validation remains open for automatically verifiable camera timing and paired same-shot reference footage. The manual measurement milestone documents the calculation fixtures and the historical Pixel 6 plan. [First measurement prototype](plans/first-measurement.md) · [Measurement contract](decisions/0001-first-smash-metric.md)

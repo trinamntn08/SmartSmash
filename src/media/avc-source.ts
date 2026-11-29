@@ -10,6 +10,7 @@ import type { MediaMetadata } from './messages';
 
 const MP4_SLICE_BYTES = 512 * 1024;
 const MAX_SAMPLE_BYTES = 2 * 1024 * 1024;
+const MAX_PRESENTATION_BYTES = 128 * 1024 * 1024;
 const MAX_PRESENTATION_SAMPLES = 30_000;
 const MAX_PRESENTATION_PIXELS = 1920 * 1080;
 const IDENTITY_DISPLAY_MATRIX = [65536, 0, 0, 0, 65536, 0, 0, 0, 1073741824];
@@ -169,7 +170,10 @@ function playbackWindow(track: Track, samples: readonly Sample[]): { origin: num
 }
 
 export async function openPresentationAvcSource(recording: File, signal: AbortSignal): Promise<AvcSource> {
-  if (recording.size === 0 || recording.size > MAX_RECORDING_BYTES) throw unsupportedContainer();
+  if (recording.size === 0) throw unsupportedContainer();
+  if (recording.size > MAX_PRESENTATION_BYTES) {
+    throw new MediaError('decoder', 'media-presentation-too-large', 'Choose a local AVC MP4 of 128 MiB or less.');
+  }
   const { track, mp4Samples, geometry, config } = await readAvcTrack(recording, signal);
   if (!Number.isSafeInteger(track.id) || track.id <= 0 || !Number.isSafeInteger(track.timescale) || track.timescale <= 0
     || geometry.width * geometry.height > MAX_PRESENTATION_PIXELS || mp4Samples.length > MAX_PRESENTATION_SAMPLES

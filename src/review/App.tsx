@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { RecordingImport } from '../media/recording';
 import { youtubeWatchUrl } from '../media/video-link';
+import { AutomaticCourtWorkspace } from './AutomaticCourtWorkspace';
 import { FrameViewer } from './FrameViewer';
 import type { OverlayMark } from './FrameViewer';
 import { corners, shotLandmarks, shotName } from './model';
@@ -25,6 +26,7 @@ export function App() {
   const [formKey, setFormKey] = useState(0);
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkSessionKey, setLinkSessionKey] = useState(0);
+  const [automaticOpen, setAutomaticOpen] = useState(false);
   const [rallyOpen, setRallyOpen] = useState(false);
   const [rallyPosition, setRallyPosition] = useState<number | null>(null);
   const [rallySession, setRallySession] = useState(createRallySession);
@@ -47,15 +49,18 @@ export function App() {
   useEffect(() => {
     if (!media) return;
     const heading = document.getElementById(
-      rallyOpen ? 'rally-title' : phase === 'calibration' ? 'calibration-title' : phase === 'shots' ? 'review-title' : 'result-title',
+      automaticOpen ? 'automatic-court-title' : rallyOpen ? 'rally-title'
+        : phase === 'calibration' ? 'calibration-title' : phase === 'shots' ? 'review-title' : 'result-title',
     );
     heading?.focus({ preventScroll: true });
-  }, [media, phase, rallyOpen]);
+  }, [media, phase, rallyOpen, automaticOpen]);
 
   function openRecording(input: RecordingImport) {
     return openMedia(input, (loaded) => {
       resetReview(input.kind === 'demo');
-      setRallyOpen(loaded.timeline === 'presentation');
+      const automatic = input.kind === 'local' && !input.manifest && loaded.timeline === 'presentation';
+      setAutomaticOpen(automatic);
+      setRallyOpen(!automatic && loaded.timeline === 'presentation');
       if (input.kind === 'link' || input.kind === 'reference-file') setLinkOpen(false);
     });
   }
@@ -76,6 +81,7 @@ export function App() {
     setManifest(null);
     setFormKey((key) => key + 1);
     resetSmashReview(demo);
+    setAutomaticOpen(false);
     setRallyOpen(false);
     setRallyPosition(null);
     setRallySession(createRallySession());
@@ -137,48 +143,51 @@ export function App() {
     </header>
     {!media && <main className="start-layout">
       <div className="start-intro">
-        <h2>Review your fastest smash</h2>
-        <p>Calibrate a recording, mark the shuttle, and compare measured speeds.</p>
+        <h2>Analyze your badminton video</h2>
+        <p>Open a recording to detect the court automatically.</p>
       </div>
-      <RallyPreview />
       <section className="panel open-panel" aria-labelledby="open-title" aria-busy={loading !== null}>
-        <h3 id="open-title">Practice recording</h3>
-        <p>Try the measurement workflow with a synthetic recording.</p>
-        <button className="primary" type="button" disabled={loading !== null} onClick={() => void openRecording({ kind: 'demo' })}>
-          {loading === 'demo' ? 'Opening demo…' : 'Open demo recording'}
-        </button>
-        {!offline && <button type="button" disabled={loading !== null} onClick={() => setLinkOpen(true)}>Open link</button>}
+        <h3 id="open-title">Your recording</h3>
+        <p>Choose an MP4 filmed from behind the baseline with the court lines visible.</p>
         <form key={formKey} className="local-import" onSubmit={importRecording}>
-          <h4>Open local files</h4>
-          <p>Choose a supported MP4 and its matching timing manifest. Pixel 6 qualification is pending.</p>
           <label className="file-field"><span>Recording</span>
             <input type="file" accept="video/mp4,.mp4" disabled={loading !== null}
               onChange={(event) => { setRecording(event.target.files?.[0] ?? null); clearImportIssue(); }} />
           </label>
-          <label className="file-field"><span>Timing manifest</span>
-            <input type="file" accept="application/json,.json" disabled={loading !== null}
-              onChange={(event) => { setManifest(event.target.files?.[0] ?? null); clearImportIssue(); }} />
-          </label>
-          <button type="submit" disabled={!recording || loading !== null}>
+          <button className="primary" type="submit" disabled={!recording || loading !== null}>
             {loading === 'local' ? 'Checking recording…' : 'Open recording'}
           </button>
+          <details className="synthetic-import" open={manifest ? true : undefined}>
+            <summary>Synthetic measurement tools</summary>
+            <label className="file-field"><span>Timing manifest</span>
+              <input type="file" accept="application/json,.json" disabled={loading !== null}
+                onChange={(event) => { setManifest(event.target.files?.[0] ?? null); clearImportIssue(); }} />
+            </label>
+          </details>
         </form>
         {importIssue && <div className="alert" role="alert">
           <strong>{importIssue.code === 'demo-unavailable' ? 'Demo recording could not be opened' :
             importIssue.stage === 'timing' ? 'Capture timing unverified' : 'Recording could not be decoded'}</strong>
           <p>{importIssue.message}</p>
         </div>}
-        <p className="privacy-note">Recordings and marks stay on this device.</p>
+        <div className="actions open-panel-secondary">
+          {!offline && <button type="button" disabled={loading !== null} onClick={() => setLinkOpen(true)}>Open link</button>}
+          <button type="button" disabled={loading !== null} onClick={() => void openRecording({ kind: 'demo' })}>
+            {loading === 'demo' ? 'Opening demo…' : 'Open demo recording'}
+          </button>
+        </div>
+        <p className="privacy-note">Local recordings stay on this device.</p>
       </section>
+      <RallyPreview />
     </main>}
     {media && frame && <main className="review-layout">
       <div className="recording-bar">
         <div className="recording-title">
-          <span className="fixture-status">{media.timeline === 'presentation' ? 'Video-time review' :
+          <span className="fixture-status">{automaticOpen ? 'Local recording' : media.timeline === 'presentation' ? 'Video-time review' :
             media.index.map.route === 'synthetic' ? 'Synthetic practice fixture' : 'Practice recording'}</span>
           <p title={media.label}>{media.label}</p>
           {media.timeline === 'capture' && media.index.map.route === 'synthetic' && <small>Pixel 6 qualification pending</small>}
-          {media.timeline === 'presentation' && <small>Smash speed requires verified capture timing.</small>}
+          {!automaticOpen && media.timeline === 'presentation' && <small>Smash speed requires verified capture timing.</small>}
           {clipReference && <a className="recording-reference" href={youtubeWatchUrl(clipReference)} target="_blank"
             rel="noreferrer">YouTube reference</a>}
         </div>
@@ -194,7 +203,8 @@ export function App() {
             disabled={rallyOpen}>Rally analysis</button>
         </nav>}
       </div>
-      {rallyOpen || media.timeline === 'presentation' ? <RallyWorkspace key={formKey} media={media} reviews={reviews} session={rallySession} onChange={setRallySession}
+      {automaticOpen ? <AutomaticCourtWorkspace key={formKey} media={media} />
+        : rallyOpen || media.timeline === 'presentation' ? <RallyWorkspace key={formKey} media={media} reviews={reviews} session={rallySession} onChange={setRallySession}
         position={rallyPosition ?? position} onNavigate={setRallyPosition} /> : <div className="workspace-grid">
         <div className="workspace-column">
           <FrameViewer key={formKey} media={media} position={position} frame={frame} onNavigate={navigate}

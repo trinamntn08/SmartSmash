@@ -49,7 +49,7 @@ export function useRecordingImport(offline: boolean) {
       if (!request.signal.aborted) {
         const message = {
           demo: 'Try opening the demo again, or choose a practice recording and its matching timing manifest.',
-          local: 'Try opening the practice recording and its matching timing manifest again.',
+          local: 'Try opening the local H.264 MP4 again.',
           link: 'Try opening a direct HTTPS MP4 link again.',
           'reference-file': 'Try opening the local H.264 MP4 again.',
         }[input.kind];

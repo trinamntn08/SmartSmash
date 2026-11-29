@@ -3,6 +3,8 @@ import type { FormEvent, MouseEvent } from 'react';
 import type { ReviewMedia } from '../media/contracts';
 import type { IndexedFrame, Point } from '../measurement/contracts';
 import type { RallyFrameView } from '../rally/analysis';
+import type { AutomaticCourtResult } from '../rally/automatic-court';
+import { formatReferenceTime } from '../rally/reference';
 import { RallyFrameMetrics, RallyPlayerMarkers } from './RallyOverlays';
 import { RallyMetrics } from './RallyPreview';
 
@@ -19,7 +21,7 @@ interface FrameViewerProps {
   readonly onNavigate: (position: number) => void;
   readonly placement: string | null;
   readonly marks: readonly OverlayMark[];
-  readonly onPlace: (point: Point) => void;
+  readonly onPlace?: (point: Point) => void;
   readonly onFrameReady: (id: string | null) => void;
   readonly playback: boolean;
   readonly onPlaybackChange: (playing: boolean) => void;
@@ -27,11 +29,12 @@ interface FrameViewerProps {
   readonly reviewedCount: number;
   readonly resultSpeedKmh: number | null;
   readonly rally?: RallyFrameView;
+  readonly automatic?: { readonly court: Extract<AutomaticCourtResult, { status: 'detected' }> | null };
 }
 
 export function FrameViewer({
   media, position, frame, onNavigate, placement, marks, onPlace, onFrameReady,
-  playback, onPlaybackChange, showNavigation, reviewedCount, resultSpeedKmh, rally,
+  playback, onPlaybackChange, showNavigation, reviewedCount, resultSpeedKmh, rally, automatic,
 }: FrameViewerProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [loadedFrame, setLoadedFrame] = useState<string | null>(null);
@@ -45,7 +48,7 @@ export function FrameViewer({
   const height = Math.ceil(media.geometry.height);
   const ready = loadedFrame === frame.id && !failure;
   const videoTimeUs = media.timeline === 'presentation' ? frame.presentationUs : undefined;
-  const canPlace = ready && placement !== null && !playback;
+  const canPlace = ready && placement !== null && !playback && Boolean(onPlace);
   const captureMetric = frame.captureUs === null
     ? { label: 'Capture time', value: 'Unverified' }
     : { label: 'Capture time', value: (frame.captureUs / 1000).toFixed(2), unit: 'ms' };
@@ -88,7 +91,7 @@ export function FrameViewer({
       x: Math.min(Number(point.x.toFixed(2)), media.geometry.width - 0.01),
       y: Math.min(Number(point.y.toFixed(2)), media.geometry.height - 0.01),
     };
-    onPlace(precise);
+    onPlace?.(precise);
     setCoords({ x: String(precise.x), y: String(precise.y) });
   }
 
@@ -108,7 +111,10 @@ export function FrameViewer({
   return (
     <section aria-label="Frame workspace" className="frame-workspace">
       <div className="frame-toolbar">
-        {showNavigation && !rally ? <RallyMetrics metrics={[
+        {automatic ? <RallyMetrics metrics={[
+          { label: 'Frame', value: `${position + 1} / ${count}` },
+          { label: 'Video time', value: formatReferenceTime(Math.round(frame.presentationUs / 1000)) },
+        ]} /> : showNavigation && !rally ? <RallyMetrics metrics={[
           { label: 'Frame', value: `${position + 1} / ${count}` },
           captureMetric,
           { label: 'Shots reviewed', value: reviewedCount },
@@ -131,7 +137,7 @@ export function FrameViewer({
               ref={canvas} width={width} height={height}
               aria-label="Decoded source frame"
               data-testid="review-frame" data-frame-id={ready ? frame.id : undefined}
-              className={canPlace ? 'can-mark' : undefined} onClick={clickFrame}
+              className={canPlace ? 'can-mark' : undefined} onClick={canPlace ? clickFrame : undefined}
             />
             <div className="marker-layer" aria-hidden="true">
               {ready && marks.map(({ point, label, kind }) => (
@@ -141,6 +147,8 @@ export function FrameViewer({
                 </span>
               ))}
             </div>
+            {ready && automatic?.court && <CourtOutline court={automatic.court}
+              width={media.geometry.width} height={media.geometry.height} />}
             {ready && rally && <RallyPlayerMarkers players={rally.players} width={media.geometry.width} height={media.geometry.height} />}
             {!ready && <div className="frame-wait" role="status">
               {failure ? <>
@@ -196,4 +204,20 @@ export function FrameViewer({
       </form>}
     </section>
   );
+}
+
+function CourtOutline({ court, width, height }: {
+  readonly court: Extract<AutomaticCourtResult, { status: 'detected' }>;
+  readonly width: number;
+  readonly height: number;
+}) {
+  const outline = court.corners.map(({ x, y }) => `${x},${y}`).join(' ');
+  const lines = court.lines.map(([start, end]) => `M ${start.x} ${start.y} L ${end.x} ${end.y}`).join(' ');
+  return <svg className="automatic-court-overlay" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none"
+    role="img" aria-label="Detected badminton court">
+    <path className="court-line-shadow" d={lines} vectorEffect="non-scaling-stroke" />
+    <polygon className="court-line-shadow" points={outline} vectorEffect="non-scaling-stroke" />
+    <path className="court-interior-lines" d={lines} vectorEffect="non-scaling-stroke" />
+    <polygon className="court-boundary" points={outline} vectorEffect="non-scaling-stroke" />
+  </svg>;
 }

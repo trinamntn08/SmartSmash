@@ -39,3 +39,7 @@ See the [architecture overview](architecture.md) for the call paths and state ow
 `buildCourtTracks` takes the ordered corners, player floor marks keyed by frame ID, and a frame-time lookup in µs. `playerMovementAt` samples the tracks for a rally start and a playhead time. It reports pixel and metre positions, cumulative distance, a time-coverage fraction, and trails. It bridges projected marks up to 500,000 µs apart and retains separate trails around unobserved breaks. An invalid fit or missing usable observations leaves distance unavailable. [Perspective and gap tests](../tests/unit/rally.test.ts) · [Court distance decision](decisions/0004-estimate-distance-on-the-court-floor.md)
 
 [`analyzeRally` and `rallyFrame`](../src/rally/analysis.ts) compose the stroke and court outputs for the review workflow.
+
+## Automatic court detection
+
+[`detectCourt`](../src/rally/automatic-court.ts) reads up to 13 evenly spaced presentation frames and sends downsampled luminance images to a worker. [`findCourt`](../src/rally/court-fit.ts) aggregates static line evidence, tries homographies from pairs of line candidates and scores projected sidelines, baselines and service markings against the images. It checks the fitted proportions, perspective and line stability across samples. Spatial motion helps rank distinct candidate courts. The result contains an ordered court outline and floor lines in oriented source pixels, or a reason for unavailable geometry. It supports a fixed rear view and needs visible markings across both court halves.

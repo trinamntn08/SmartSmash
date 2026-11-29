@@ -25,7 +25,11 @@ export async function loadRecording(
   input: RecordingImport, offline: boolean, signal: AbortSignal,
 ): Promise<Outcome<ReviewMedia>> {
   if (input.kind === 'link') return openLinkedMedia(input.source, input.manifest, signal);
-  if (input.kind === 'local') return openLocalMedia(input.recording, input.manifest, signal);
+  if (input.kind === 'local') {
+    return input.manifest
+      ? openLocalMedia(input.recording, input.manifest, signal)
+      : openPresentationMedia(input.recording, signal);
+  }
   if (input.kind === 'reference-file') return openPresentationMedia(input.recording, signal);
   const [clip, timing] = await Promise.all([
     demoFile('synthetic-smashes.mp4', 'video/mp4', signal),

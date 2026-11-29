@@ -1,5 +1,7 @@
 # SmartSmash first measurement milestone
 
+This plan records the manual development and validation prototype. The current product requirement is automatic analysis from a single recording. [Product goals](../../GOALS.md) · [Automatic analysis plan](automatic-court-analysis.md)
+
 ## Outcome
 
 A player films several straight practice smashes in one short recording with a standard Google Pixel 6 on a tripod. On a desktop, they open the untouched file, calibrate the flight plane, find each impact, and mark the cork on individual frames. SmartSmash shows the fastest comparable measurement in km/h and replays that shot. The [product brief](../../GOALS.md) and [measurement decision](../decisions/0001-first-smash-metric.md) apply to every capture adapter.

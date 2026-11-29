@@ -1,12 +1,12 @@
 # SmartSmash
 
-SmartSmash helps badminton players record practice with one phone and replay their fastest measured smash. The first milestone uses the standard Pixel 6 to validate frame timing and manual measurement in a local desktop reviewer.
+SmartSmash analyzes badminton from one phone or pocket-camera recording. The desktop browser prototype detects court lines automatically and shows them over the original frames.
 
 ## Start here
 
 - [Project goals](GOALS.md) captures the app brief and initial success criteria.
 - [Current status](docs/status.md) records the verified baseline and next milestone.
-- [First measurement plan](docs/plans/first-measurement.md) covers the Pixel pilot, implementation order, and validation.
+- [Automatic analysis plan](docs/plans/automatic-court-analysis.md) covers the active-court milestone and the steps toward player tracking, rally analysis and validated speed.
 - [Development plan](PLANS.md) describes how to plan and verify later work.
 - Trace the recording and review workflows and look up the calculation inputs, outputs, and fixtures. [Architecture](docs/architecture.md) · [Algorithm contracts](docs/algorithms.md)
 - [Codex setup](docs/codex-setup.md) documents repository instructions, custom agents, and skills.
@@ -21,7 +21,7 @@ git status --short --branch
 git log -1 --oneline
 ```
 
-Start the [Pixel 6 timing trial](docs/plans/first-measurement.md#1-qualify-the-pixel-6-camera-to-file-route) with FFmpeg and FFprobe. Keep original videos in a private folder outside the repository. The [measurement fixtures](docs/plans/first-measurement.md#3-implement-the-measurement-contract-and-fixtures) exercise the core while the Pixel clips are collected.
+Keep original videos in a private folder outside the repository. The [measurement fixtures](docs/plans/first-measurement.md#3-implement-the-measurement-contract-and-fixtures) support development of physical speed measurement.
 
 Use Node.js 24 LTS, npm, and installed Google Chrome. The fixture generator needs FFmpeg with `libx264` and FFprobe on the path. Dependency versions are pinned in [package.json](package.json).
 
@@ -31,13 +31,15 @@ npm run fixture:browser
 npm run dev -- --host 127.0.0.1
 ```
 
-Open the local URL printed by Vite and choose **Open demo recording**. The demo includes the recording and its timing manifest. To exercise the file picker, select `.tmp/browser-fixtures/synthetic-smashes.mp4` and `.tmp/browser-fixtures/synthetic-smashes.timing.json`. The Pixel 6 import route is pending the phone timing trial.
+Open the local URL printed by Vite, select an original AVC MP4 and choose **Open recording**. Analysis starts automatically and runs locally. The desktop preview supports fixed-orientation files up to 1080p, 128 MiB and 30,000 frames. Use a fixed rear view that clearly shows the court lines. If the video gives insufficient or ambiguous evidence, SmartSmash reports that the court is unavailable and lets you review the video.
+
+For development of the speed calculation, choose **Open demo recording**. The demo includes the recording and its timing manifest. You can also select `.tmp/browser-fixtures/synthetic-smashes.mp4` and its matching timing file under the optional synthetic measurement tools.
 
 For a fixture rehearsal, use frame 1 to mark the target's four corners and the two ends of the blue check length. Enter 5.28 m for width, 2.48 m for height, and 2.00 m for the check length. Mark both orange landmarks on the target at frame 1 and again at frame 100. At frame 17, add the first shot and recheck the orange landmarks near it. Use frames 17 and 18 as the pre-contact and departure bounds, then mark the white cork centre on frames 18–24. Evaluate the shot and finish the review to see about 252 km/h. The [fixture coordinates](tests/fixtures/browser-v1.json) also describe the other shots.
 
-Choose **Rally analysis** with a recording open to mark one rally, count contacts, and estimate player movement. Use a fixed camera that shows all four outer doubles court corners. The [rally review guide](docs/plans/rally-analysis-ui.md#review-sequence) explains court calibration, position marks, and how to link an existing speed measurement to a stroke.
+The existing manual rally reviewer is available in the development demo and linked-reference workflow. The [rally review guide](docs/plans/rally-analysis-ui.md#review-sequence) covers the reference annotation tools. Automatic player movement and rally events are later milestones.
 
-In the browser, choose **Open link** to add a YouTube reference or load a direct HTTPS MP4 into rally review. Choose **Add YouTube reference** to enter rally bounds, mark stroke timestamps, or save bookmarks while watching on YouTube. For frame review, choose an authorized local MP4 from that reference or open a direct HTTPS MP4. Use a short AVC MP4 up to 16 MiB. Attach the matching timing manifest when opening a supported capture fixture. [Video link import](docs/plans/video-link-import.md)
+In the browser, choose **Open link** to add a YouTube reference or load a direct HTTPS MP4 into rally review. Choose **Add YouTube reference** to enter rally bounds, mark stroke timestamps, or save bookmarks while watching on YouTube. For frame review, choose an authorized local MP4 from that reference or open a direct HTTPS MP4. Direct video links accept AVC MP4 files up to 16 MiB. Attach the matching timing manifest when opening a supported capture fixture. [Video link import](docs/plans/video-link-import.md)
 
 Run the checks from the repository root.
 
@@ -69,7 +71,7 @@ Install `.tmp/deliverables/SmartSmash-preview.apk` on the test phone, open **Sma
 
 ## Public reference checks
 
-Use `curl`, FFmpeg, FFprobe, and installed Chrome. The download caches the open Collet files, checks each published MD5, and keeps media outside Git. The validation command measures the published centre-of-mass trace through the calculation core and checks that the app rejects the two real clips with unverified capture timing.
+Use `curl`, FFmpeg, FFprobe, and installed Chrome. The download caches the open Collet files, checks each published MD5, and keeps media outside Git. The validation command measures the published centre-of-mass trace through the calculation core and checks that ordinary video import keeps the two clips outside the capture-time speed workflow.
 
 ```powershell
 npm run fetch:reference

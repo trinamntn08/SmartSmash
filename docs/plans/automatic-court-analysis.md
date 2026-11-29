@@ -2,11 +2,11 @@
 
 ## Outcome
 
-A player opens one original phone or pocket-camera recording and SmartSmash identifies the active court, analyzes play and shows a synchronized replay with a court map, anonymous player tracks, estimated movement distances, rally durations and detected strokes. The player can move the camera between recordings. The workflow estimates court geometry from each video and requires no calibration target, clicks, timing sidecar or corrections for rally analysis.
+A player opens one original phone or pocket-camera recording and SmartSmash identifies the active court, analyzes play and shows a synchronized replay with a court map, anonymous player tracks, estimated movement distances, rally durations and detected strokes. The player can move the camera between recordings. Every analysis derives its inputs automatically from the recording, including any calibration and timing needed for speed. The user never has to pick a court, calibrate, supply a timing manifest, annotate frames or confirm detections. Insufficient evidence produces a clear unavailable result. Manual annotations serve as development references. [Product goals](../../GOALS.md)
 
 Start with fixed cameras behind the baseline, including centered and rear-corner positions, and one identifiable active court. Test singles and doubles separately. The first release can report the metrics supported by each clip and show a reason when the court or a metric is unavailable. Treat a moving camera or a substantially cropped court as a separate test case for automatic detection of unsupported footage.
 
-## What the sample and app show
+## What the sample and original reviewer showed
 
 - The reference MP4 is H.264, 1280 × 720, with 3,290 video frames at 30 fps and 109.67 seconds of video. Sampled frames show four players in a stable, wide, oblique rear view. The adjacent court appears on the right. The near end extends toward the edge of the image, and burned-in panels cover parts of the floor. White lines remain visible across much of the playing area, with less detail at the far end.
 - The reference overlay shows elapsed time, cumulative strokes, a shuttle speed, player positions and cumulative distances. At video times 8.0, 30.0, 60.0 and 100.0 seconds the overlay clock reads 8.8, 33.0, 66.0 and 110.0. The final decoded frame at 109.633 seconds shows 2:00.5 and 181 strokes. The sampled clock readings are consistent with an overlay clock advancing about 10% faster than the video timeline. The cause and the relationship to physical capture time are unknown.
@@ -32,6 +32,8 @@ Start with fixed cameras behind the baseline, including centered and rear-corner
 
 ## Verification and handoff
 
+- The first implementation opens a local fixed-orientation AVC MP4 through the standard recording picker. It samples the clip, fits the court from stable markings and draws the projected lines during review. Evidence checks can return an unavailable result. It uses playback time and exposes zero manual inputs in the automatic workspace.
+- `npm run typecheck`, `npm run test:unit` (100 tests), `npm run test:e2e` (13 Chrome tests) and `npm run validate:reference` (production build and Collet check) passed. Synthetic fixtures check projected geometry, activity-based adjacent-court ranking, equal candidates, camera cuts and insufficient markings. Chrome exercised one-file import, playback and the unavailable outcome.
+- The owner’s example opened directly in Chrome and the detected outline followed the visible markings on the main court. The near-right corner is inferred outside the image. Seeking and zooming preserved alignment. A looped AVC copy over 16 MiB exercised the larger local-file route. The quantitative benchmark still needs independently annotated raw recordings from multiple placements.
+- The browser preview currently covers fixed rear views and local AVC up to 1080p, 128 MiB and 30,000 frames. Automatic player tracking, strokes, rally boundaries and physical speed remain future work. Demo and linked-reference reviews still expose the earlier annotation tools.
 - Investigation ran `ffprobe` on the local clip, decoded and inspected sampled frames from beginning to end with FFmpeg, and checked video timestamps against the overlay. The exploratory OpenCV check used fixed masks to inspect visible line evidence.
-- A desktop Chrome smoke test verified the manifest requirement on the practice-file path and rendered the sample through the existing reference attachment path. `npm run test:unit` passed all 96 tests. Accuracy benchmarking remains open for automatic court fitting, tracking, contact detection and speed.
-- This is a proposed milestone. The next implementation step is an offline active-court benchmark with labeled line landmarks and a video overlay for checking the fit. App integration follows after that baseline handles the centered and oblique raw views.
