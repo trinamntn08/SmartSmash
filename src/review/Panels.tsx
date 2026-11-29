@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { CorkMark, RankedResult, ShotReview } from '../measurement/contracts';
+import type { CorkMark, Measurement, RankedResult, ShotReview } from '../measurement/contracts';
 import {
   checkEnds, corners, endLandmarks, shotLandmarks, shotName, targetLandmarks,
 } from './model';
@@ -203,14 +203,14 @@ export function ShotPanel({
 interface ResultPanelProps {
   readonly rank: RankedResult;
   readonly reviews: readonly ShotReview[];
+  readonly winner: Measurement | null | undefined;
   readonly playing: boolean;
   readonly onPlay: () => void;
   readonly onEdit: () => void;
   readonly onExport: () => void;
 }
 
-export function ResultPanel({ rank, reviews, playing, onPlay, onEdit, onExport }: ResultPanelProps) {
-  const winner = reviews.find(({ candidate }) => candidate.id === rank.winnerId)?.measurement;
+export function ResultPanel({ rank, reviews, winner, playing, onPlay, onEdit, onExport }: ResultPanelProps) {
   const firstIssue = rank.issues.find(({ severity }) => severity === 'blocking');
   return <section className="panel action-panel result-panel" aria-labelledby="result-title">
     <h2 id="result-title" tabIndex={-1}>{rank.state === 'none' ? 'No measurable smash' :

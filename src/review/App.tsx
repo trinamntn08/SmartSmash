@@ -17,6 +17,7 @@ import {
 } from './model';
 import type { CalibrationDraft, CalibrationSlot, Phase, Placement, ShotDraft, ShotSlot } from './model';
 import { CalibrationPanel, ResultPanel, ShotPanel } from './Panels';
+import { RallyPreview } from './RallyPreview';
 
 declare global {
   interface Window {
@@ -82,6 +83,7 @@ export function App() {
     return shots.map((shot) => evaluateShot(shotCandidate(shot, calibration, draft.points), media.index, calibration));
   }, [media, calibration, shots, draft.points]);
   const rank = useMemo(() => rankShots(reviews), [reviews]);
+  const winningMeasurement = reviews.find(({ candidate }) => candidate.id === rank.winnerId)?.measurement;
   const selected = shots.find(({ candidate }) => candidate.id === selectedId);
   const selectedReview = reviews.find(({ candidate }) => candidate.id === selectedId);
   const selectedMark = selected?.candidate.marks.find(({ frameId }) => frameId === frame?.id);
@@ -496,20 +498,20 @@ export function App() {
       </div>
     </header>
     {!media && <main className="start-layout">
-      <section className="start-message" aria-labelledby="start-title">
-        <h2 id="start-title">Review your<br />fastest smash.</h2>
-        <p>Use decoded frames to calibrate the court, mark the shuttle’s cork and compare measured speeds.</p>
-        <div className="court-lines" aria-hidden="true"><span /><span /><span /></div>
-      </section>
-      <section className="panel open-panel" aria-labelledby="open-title">
-        <h2 id="open-title">Try a practice recording</h2>
-        <p>Open the built-in demo to test calibration, marking, and replay.</p>
+      <div className="start-intro">
+        <h2>Review your fastest smash</h2>
+        <p>Calibrate a recording, mark the shuttle, and compare measured speeds.</p>
+      </div>
+      <RallyPreview />
+      <section className="panel open-panel" aria-labelledby="open-title" aria-busy={loading !== null}>
+        <h3 id="open-title">Practice recording</h3>
+        <p>Try the measurement workflow with a synthetic recording.</p>
         <button className="primary" type="button" disabled={loading !== null} onClick={() => void openRecording()}>
           {loading === 'demo' ? 'Opening demo…' : 'Open demo recording'}
         </button>
         <form key={formKey} className="local-import" onSubmit={importRecording}>
-          <h3>Open local files</h3>
-          <p>Choose a practice recording and its matching timing manifest. Pixel 6 qualification is pending.</p>
+          <h4>Open local files</h4>
+          <p>Choose a supported MP4 and its matching timing manifest. Pixel 6 qualification is pending.</p>
           <label className="file-field"><span>Recording</span>
             <input type="file" accept="video/mp4,.mp4" disabled={loading !== null}
               onChange={(event) => { setRecording(event.target.files?.[0] ?? null); setImportIssue(null); }} />
@@ -533,9 +535,9 @@ export function App() {
     {media && frame && <main className="review-layout">
       <div className="recording-bar">
         <div className="recording-title">
-          <span className="fixture-status">Synthetic practice fixture</span>
+          <span className="fixture-status">{media.index.map.route === 'synthetic' ? 'Synthetic practice fixture' : 'Practice recording'}</span>
           <p title={media.label}>{media.label}</p>
-          <small>Pixel 6 qualification pending</small>
+          {media.index.map.route === 'synthetic' && <small>Pixel 6 qualification pending</small>}
         </div>
         <nav className="workflow" aria-label="Review workflow">
           <button type="button" aria-current={phase === 'calibration' ? 'step' : undefined}
@@ -550,7 +552,8 @@ export function App() {
         <div className="workspace-column">
           <FrameViewer media={media} position={position} frame={frame} onNavigate={navigate}
             placement={placement} marks={overlays()} onPlace={placePoint} onFrameReady={setReadyFrame}
-            playback={playing} onPlaybackChange={setPlaying} showNavigation={phase !== 'result'} />
+            playback={playing} onPlaybackChange={setPlaying} showNavigation={phase !== 'result'}
+            reviewedCount={rank.reviewedCount} resultSpeedKmh={winningMeasurement?.nominalKmh ?? null} />
           {calibration && phase === 'shots' && <section className="panel shots-panel" aria-labelledby="review-title">
             <div className="section-heading">
               <div><h2 id="review-title" tabIndex={-1}>Review shots</h2>
@@ -611,7 +614,7 @@ export function App() {
           <p>Independent length residual {((calibration?.relativeResidual ?? 0) * 100).toFixed(2)}%.</p>
           <p>Add a shot to bracket impact and mark the cork.</p>
         </aside>}
-        {phase === 'result' && <ResultPanel rank={rank} reviews={reviews} playing={playing}
+        {phase === 'result' && <ResultPanel rank={rank} reviews={reviews} winner={winningMeasurement} playing={playing}
           onPlay={toggleReplay} onEdit={backToReview} onExport={exportReview} />}
       </div>
     </main>}

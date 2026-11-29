@@ -3,6 +3,7 @@ import type { FormEvent, MouseEvent } from 'react';
 import type { ReviewMedia } from '../media/contracts';
 import type { IndexedFrame, Point } from '../measurement/contracts';
 import type { Placement } from './model';
+import { RallyMetrics } from './RallyPreview';
 
 export interface OverlayMark {
   readonly point: Point;
@@ -22,11 +23,13 @@ interface FrameViewerProps {
   readonly playback: boolean;
   readonly onPlaybackChange: (playing: boolean) => void;
   readonly showNavigation: boolean;
+  readonly reviewedCount: number;
+  readonly resultSpeedKmh: number | null;
 }
 
 export function FrameViewer({
   media, position, frame, onNavigate, placement, marks, onPlace, onFrameReady,
-  playback, onPlaybackChange, showNavigation,
+  playback, onPlaybackChange, showNavigation, reviewedCount, resultSpeedKmh,
 }: FrameViewerProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [loadedFrame, setLoadedFrame] = useState<string | null>(null);
@@ -40,6 +43,9 @@ export function FrameViewer({
   const height = Math.ceil(media.geometry.height);
   const ready = loadedFrame === frame.id && !failure;
   const canPlace = ready && placement !== null && !playback;
+  const captureMetric = frame.captureUs === null
+    ? { label: 'Capture time', value: 'Unverified' }
+    : { label: 'Capture time', value: (frame.captureUs / 1000).toFixed(2), unit: 'ms' };
 
   useEffect(() => {
     const request = new AbortController();
@@ -99,10 +105,11 @@ export function FrameViewer({
   return (
     <section aria-label="Frame workspace" className="frame-workspace">
       <div className="frame-toolbar">
-        <div className="frame-indicator">
-          <span>Frame {position + 1} / {count}</span>
-          <span>{frame.captureUs === null ? 'Capture time unverified' : `${(frame.captureUs / 1000).toFixed(2)} ms capture`}</span>
-        </div>
+        {showNavigation ? <RallyMetrics metrics={[
+          { label: 'Frame', value: `${position + 1} / ${count}` },
+          captureMetric,
+          { label: 'Shots reviewed', value: reviewedCount },
+        ]} /> : <span className="frame-indicator">Frame {position + 1} / {count}</span>}
         <label className="inline-field">
           <span>Zoom</span>
           <select aria-label="Zoom" value={zoom} onChange={(event) => setZoom(event.target.value)}>
@@ -113,29 +120,37 @@ export function FrameViewer({
           </select>
         </label>
       </div>
-      <div className="frame-viewport">
-        <div className="frame-image" style={{ width: `${zoom}%`, aspectRatio: `${width} / ${height}` }}>
-          <canvas
-            ref={canvas} width={width} height={height}
-            aria-label="Decoded source frame"
-            data-testid="review-frame" data-frame-id={ready ? frame.id : undefined}
-            className={canPlace ? 'can-mark' : undefined} onClick={clickFrame}
-          />
-          <div className="marker-layer" aria-hidden="true">
-            {ready && marks.map(({ point, label, kind }) => (
-              <span className={`marker marker-${kind}`} key={label}
-                style={{ left: `${point.x / media.geometry.width * 100}%`, top: `${point.y / media.geometry.height * 100}%` }}>
-                <span>{label}</span>
-              </span>
-            ))}
+      <div className="frame-stage">
+        <div className="frame-viewport">
+          <div className="frame-image" style={{ width: `${zoom}%`, aspectRatio: `${width} / ${height}` }}>
+            <canvas
+              ref={canvas} width={width} height={height}
+              aria-label="Decoded source frame"
+              data-testid="review-frame" data-frame-id={ready ? frame.id : undefined}
+              className={canPlace ? 'can-mark' : undefined} onClick={clickFrame}
+            />
+            <div className="marker-layer" aria-hidden="true">
+              {ready && marks.map(({ point, label, kind }) => (
+                <span className={`marker marker-${kind}`} key={label}
+                  style={{ left: `${point.x / media.geometry.width * 100}%`, top: `${point.y / media.geometry.height * 100}%` }}>
+                  <span>{label}</span>
+                </span>
+              ))}
+            </div>
+            {!ready && <div className="frame-wait" role="status">
+              {failure ? <>
+                <p>This frame could not be decoded.</p>
+                <button type="button" onClick={() => setReadAttempt((previous) => previous + 1)}>Retry frame</button>
+              </> : 'Decoding frame…'}
+            </div>}
           </div>
-          {!ready && <div className="frame-wait" role="status">
-            {failure ? <>
-              <p>This frame could not be decoded.</p>
-              <button type="button" onClick={() => setReadAttempt((previous) => previous + 1)}>Retry frame</button>
-            </> : 'Decoding frame…'}
-          </div>}
         </div>
+        {!showNavigation && !failure && <RallyMetrics metrics={[
+          captureMetric,
+          { label: 'Shots reviewed', value: reviewedCount },
+          resultSpeedKmh === null ? { label: 'Average smash speed', value: 'Unavailable' }
+            : { label: 'Average smash speed', value: Math.round(resultSpeedKmh), unit: 'km/h' },
+        ]} />}
       </div>
       {showNavigation && <div className="frame-navigation">
         <div className="frame-step">
@@ -151,7 +166,7 @@ export function FrameViewer({
         </label>
         <label className="inline-field frame-lookup">
           <span>Frame number</span>
-          <input type="number" min={1} max={count}
+          <input type="number" aria-label="Frame number" min={1} max={count}
             value={positionDraft?.from === position ? positionDraft.text : position + 1}
             onChange={(event) => setPositionDraft({ from: position, text: event.target.value })}
             onBlur={navigateDraft}

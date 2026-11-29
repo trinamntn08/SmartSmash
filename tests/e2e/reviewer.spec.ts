@@ -139,12 +139,27 @@ async function finalize(page: Page) {
   await page.getByRole('button', { name: 'Finish review', exact: true }).click();
 }
 
-test('opens the bundled demo without selecting files at a phone-sized viewport', async ({ page }) => {
+test('shows the rally preview and opens the bundled demo at a phone-sized viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
+  const preview = page.getByRole('region', { name: 'Rally preview' });
+  const courtPhoto = preview.getByRole('img', { name: 'Four badminton players on an indoor doubles court' });
+  await expect.poll(() => courtPhoto.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  await expect(preview.getByText('Sample data', { exact: true })).toBeVisible();
+  await expect(preview.getByText('163 km/h', { exact: true })).toBeVisible();
+  const imageBottom = await courtPhoto.evaluate((image) => image.getBoundingClientRect().bottom);
+  for (const name of ['Distance covered', 'Court map']) {
+    const panel = preview.getByRole('region', { name });
+    await expect(panel).toBeVisible();
+    expect(await panel.evaluate((section) => section.getBoundingClientRect().top)).toBeGreaterThanOrEqual(imageBottom);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await page.getByRole('button', { name: 'Open demo recording', exact: true }).press('Enter');
   const manifest = await readManifest();
   await expect(page.getByTestId('review-frame')).toHaveAttribute('data-frame-id', sourceFrameId(manifest, 1));
+  await expect(preview).toHaveCount(0);
+  await expect(page.getByText('163 km/h', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Shots reviewed', { exact: true })).toBeVisible();
   await expect(page.getByLabel('Target width (m)', { exact: true })).toHaveValue('5.28');
   await expect(page.getByLabel('Target height (m)', { exact: true })).toHaveValue('2.48');
   await expect(page.getByLabel('Check length (m)', { exact: true })).toHaveValue('2');
@@ -226,6 +241,9 @@ test('measures a winner on decoded frames and counts skipped shots', async ({ pa
   await expect(page.getByRole('heading', { name: 'Fastest measured smash', exact: true })).toBeFocused();
   await expect(page.getByText('Average speed 15–45 ms after impact', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('252 km/h', { exact: true }).first()).toBeVisible();
+  const frameWorkspace = page.getByRole('region', { name: 'Frame workspace' });
+  await expect(frameWorkspace.getByText('Average smash speed', { exact: true })).toBeVisible();
+  await expect(frameWorkspace.getByText('252 km/h', { exact: true })).toBeVisible();
   await expect(page.getByText('2 of 3 reviewed shots measurable', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('Estimated in the calibrated flight plane', { exact: true }).first()).toBeVisible();
   await expect(page.getByRole('spinbutton', { name: 'Frame number', exact: true })).toHaveCount(0);
