@@ -41,14 +41,22 @@ export function AutomaticCourtWorkspace({ media, yoloPreview }: {
   const frame = frames[position];
   const tracking = playerAnalysis.status === 'tracking' ? playerAnalysis : null;
   const tracked = playerAnalysis.status === 'tracked' ? playerAnalysis : tracking?.preview;
-  useEffect(() => {
+  useEffect(function startCourtDetection() {
     const request = new AbortController();
-    void detectCourt(media, request.signal).then((result) => {
+
+    function handleResult(result: CourtAnalysis) {
       if (!request.signal.aborted) setAnalysis(result);
-    }).catch(() => {
+    }
+
+    function handleError() {
       if (!request.signal.aborted) setAnalysis({ status: 'failed' });
-    });
-    return () => request.abort();
+    }
+
+    void detectCourt(media, request.signal).then(handleResult).catch(handleError);
+
+    return function cancelCourtDetection() {
+      request.abort();
+    };
   }, [media]);
 
   useEffect(() => {
