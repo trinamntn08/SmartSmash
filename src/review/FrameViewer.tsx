@@ -3,9 +3,10 @@ import type { CSSProperties, FormEvent, MouseEvent, ReactNode, RefObject } from 
 import type { ReviewMedia } from '../media/contracts';
 import type { IndexedFrame, Point } from '../measurement/contracts';
 import type { createCourtFrameAligner } from '../analysis/court/court-alignment';
+import type { AutomaticCourtResult } from '../analysis/court/detect-court';
 import type { RallyPlayerView } from '../analysis/players/player-movement';
 import type { RallyFrameView } from '../analysis/rally/analyze-rally';
-import { AutomaticReplayMetrics, RallyFrameMetrics, RallyPlayerMarkers } from './RallyOverlays';
+import { AutomaticReplayMetrics, DetectedCourtOverlay, RallyFrameMetrics, RallyPlayerMarkers } from './RallyOverlays';
 import type { AutomaticReplayStats } from './RallyOverlays';
 import { RallyMetrics } from './RallyPreview';
 
@@ -31,6 +32,7 @@ interface FrameViewerProps {
   readonly resultSpeedKmh: number | null;
   readonly rally?: RallyFrameView;
   readonly automatic?: {
+    readonly court: Extract<AutomaticCourtResult, { status: 'detected' }> | null;
     readonly replayStatsAt: (timeUs: number) => AutomaticReplayStats;
     readonly playersAt: (timeUs: number) => readonly RallyPlayerView[] | undefined;
     readonly renderWorkspace: (viewer: ReactNode, displayed: {
@@ -268,6 +270,8 @@ export function FrameViewer({
             {automatic && <video ref={automatic.video.ref} playsInline muted preload="auto" aria-label="Recording playback"
               aria-hidden={!nativeVisible} className={nativeVisible ? 'frame-native-video is-presenting' : 'frame-native-video'}
               data-testid="recording-video" data-frame-id={nativeVisible ? displayedFrame?.id : undefined} />}
+            {showOverlays && automatic?.court && <DetectedCourtOverlay court={automatic.court}
+              offset={courtOffset ?? undefined} width={media.geometry.width} height={media.geometry.height} />}
             <div className="marker-layer" aria-hidden="true">
               {ready && marks.map(({ point, label, kind }) => (
                 <span className={`marker marker-${kind}`} key={label}

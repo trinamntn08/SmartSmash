@@ -513,6 +513,20 @@ summary { cursor: pointer; color: #ddeaf4; }
   pointer-events: none;
 }
 .frame-native-video.is-presenting { opacity: 1; }
+.automatic-court-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.automatic-court-overlay .court-line-shadow { stroke: #08141c; stroke-opacity: .8; stroke-width: 4; }
+.automatic-court-overlay .court-interior-lines { stroke: #b4eef3; stroke-opacity: .86; stroke-width: 1.3; }
+.automatic-court-overlay .court-boundary { stroke: var(--accent); stroke-width: 2; }
+.automatic-court-overlay .court-net { stroke: #ffda84; stroke-width: 2.4; }
 .automatic-court-workspace .frame-workspace { position: static; }
 .automatic-analysis-sidebar { display: grid; gap: .75rem; min-width: 0; }
 .automatic-analysis-sidebar .rally-analytics { grid-template-columns: minmax(0, 1fr); }

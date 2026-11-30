@@ -1,8 +1,14 @@
-import { projectPoint, type Matrix3, type Point } from '../../geometry/projective';
+import { projectPoint, type Matrix3, type Point, type Quad } from '../../geometry/projective';
 import { estimateCourtCamera } from './court-camera';
 import { courtMidpointY, doublesCourt } from './court-geometry';
 
 const postHeightM = 1.55;
+
+interface NetCandidate {
+  readonly y: number;
+  readonly points: Quad<Point>;
+  readonly score: number;
+}
 
 function projectPostTop(transform: Matrix3, width: number, height: number) {
   const { focal } = estimateCourtCamera(transform, 1, width, height);
@@ -81,12 +87,12 @@ function postSupport(image: Uint8Array, width: number, height: number, base: Poi
 }
 
 /** Find the posts along the doubles sidelines, with continuous tape between their tops. */
-export function findNetFloorY(transform: Matrix3, image: Uint8Array, width: number, height: number): number | undefined {
+export function findCourtNet(transform: Matrix3, image: Uint8Array, width: number, height: number) {
   const topAt = projectPostTop(transform, width, height);
   const leftCorner = projectPoint(transform, { x: 0, y: 0 });
   const rightCorner = projectPoint(transform, { x: doublesCourt.widthM, y: 0 });
   if (!leftCorner || !rightCorner) return undefined;
-  const candidates: { y: number; score: number }[] = [];
+  const candidates: NetCandidate[] = [];
 
   // The floor fit already locates the court. Search close to its predicted net and
   // allow for uncertainty in focal length when projecting the elevated tape.
@@ -97,7 +103,7 @@ export function findNetFloorY(transform: Matrix3, image: Uint8Array, width: numb
     const leftBase = projectPoint(transform, left);
     const rightBase = projectPoint(transform, right);
     if (!leftBase || !rightBase || rightBase.x - leftBase.x < 45) continue;
-    let score = 0;
+    let bestAtY: NetCandidate | undefined;
     for (let scaleStep = -5; scaleStep <= 7; scaleStep++) {
       const postHeight = postHeightM * (1 + scaleStep * 0.05);
       const leftTop = topAt(left, postHeight);
@@ -110,13 +116,17 @@ export function findNetFloorY(transform: Matrix3, image: Uint8Array, width: numb
       const leftSupport = postSupport(image, width, height, leftBase, leftTop, leftCorner);
       const rightSupport = postSupport(image, width, height, rightBase, rightTop, rightCorner);
       if (!leftSupport || !rightSupport || Math.max(leftSupport.end, rightSupport.end) < 0.35) continue;
-      score = Math.max(score, tapeSupport + leftSupport.score + rightSupport.score);
+      const score = tapeSupport + leftSupport.score + rightSupport.score;
+      if (!bestAtY || score > bestAtY.score) {
+        bestAtY = { y, points: [leftBase, leftTop, rightTop, rightBase], score };
+      }
     }
-    if (score > 0) candidates.push({ y, score });
+    if (bestAtY) candidates.push(bestAtY);
   }
   candidates.sort((a, b) => b.score - a.score || Math.abs(a.y - courtMidpointY) - Math.abs(b.y - courtMidpointY));
   const [best] = candidates;
   if (!best) return undefined;
   const alternative = candidates.find(({ y }) => Math.abs(y - best.y) > 0.25);
-  return alternative && best.score - alternative.score < 0.12 ? undefined : best.y;
+  if (alternative && best.score - alternative.score < 0.12) return undefined;
+  return { y: best.y, points: best.points };
 }

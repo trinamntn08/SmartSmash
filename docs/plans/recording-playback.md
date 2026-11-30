@@ -37,9 +37,13 @@ On the owner’s 5,445-frame recording, a 36-step timeline drag previously hid t
 
 ### Player labels and court presentation
 
-Automatic replay shows the original video markings. The Court map draws its court lines beneath player trails and markers. On the video, player labels use the top of the tracked person detection, and the floor rings use the tracked ground positions. The replay interpolates head positions within supported track segments and applies the same frame alignment used for floor positions. Labels are omitted during tracking gaps.
+Automatic replay draws the fitted boundary and court markings over the video in cyan. Where the detector finds the net, it draws the posts and top tape in amber. The court and net follow the alignment of the displayed frame during playback, seeks, and zoom. The Court map draws its court lines beneath player trails and markers. Player labels use the top of the tracked person detection, and floor rings use the tracked ground positions. The replay interpolates head positions within supported track segments and applies the same frame alignment used for floor positions. Labels are omitted during tracking gaps.
 
 Production Chrome verified both near-side labels above the players' heads on `aTuan.mp4` at frame 164. Playback started from that frame, and the Court map retained the tracked positions.
+
+Production Chrome opened a mixed-doubles excerpt and showed the fitted lines, net posts, and tape at frame 93. The overlay remained visible at 150% zoom and during native playback. At frame 164 of `aTuan.mp4`, Chrome showed the court lines while net detection was unavailable. The paused-seek regression checks that the overlay stays with the displayed frame while the next selection decodes.
+
+`npm run typecheck`, `npm run test:unit` (143 tests), `npm run build`, and `npx playwright test --workers=1 --retries=1` (22 tests on an isolated local port) passed for the video overlays.
 
 ### Play from the scrubber
 

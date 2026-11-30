@@ -1,5 +1,5 @@
 import type { ReviewMedia } from '../../media/contracts';
-import type { Point } from '../../geometry/projective';
+import { mapQuad, type Point } from '../../geometry/projective';
 import { readCourtLuminance } from './court-alignment';
 import type { CourtEvidence } from './court-image-evidence';
 import type { AutomaticCourtResult } from './find-active-court';
@@ -53,10 +53,10 @@ export async function detectCourt(media: ReviewMedia, signal?: AbortSignal): Pro
 
   if (result.status !== 'detected') return result;
   const toSource = ({ x, y }: Point) => ({ x: x * width / canvas.width, y: y * height / canvas.height });
-  const [nearLeft, nearRight, farRight, farLeft] = result.corners;
   return {
     ...result,
-    corners: [toSource(nearLeft), toSource(nearRight), toSource(farRight), toSource(farLeft)],
+    corners: mapQuad(result.corners, toSource),
     lines: result.lines.map(([first, second]) => [toSource(first), toSource(second)]),
+    ...(result.net && { net: mapQuad(result.net, toSource) }),
   };
 }

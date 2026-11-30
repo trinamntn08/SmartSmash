@@ -3,13 +3,15 @@ import { buildCourtAlignment, findCourtOffset, type CourtAlignment } from './cou
 import { estimateCourtCamera } from './court-camera';
 import { buildCourtEvidence, findLines, focusOnFloor, hasStableLines, intersect, type CourtEvidence } from './court-image-evidence';
 import { doublesCourt } from './court-geometry';
-import { findNetFloorY } from './court-net';
+import { findCourtNet } from './court-net';
 
 export type AutomaticCourtResult =
   | { readonly status: 'detected'; readonly corners: Quad<Point>; readonly lines: readonly (readonly [Point, Point])[];
     readonly alignment?: CourtAlignment;
     /** Observed net floor position in metres along the fitted court's length. */
-    readonly netY?: number }
+    readonly netY?: number;
+    /** Left base, left top, right top, and right base in image pixels. */
+    readonly net?: Quad<Point> }
   | { readonly status: 'unavailable'; readonly reason: 'insufficient-evidence' | 'ambiguous-court' };
 
 const { widthM, lengthM } = doublesCourt;
@@ -208,6 +210,6 @@ export function findActiveCourt(input: CourtEvidence): AutomaticCourtResult {
   const court = findFloorCourt(input, evidence);
   if (court.status !== 'detected') return court;
   const transform = fitHomography(outline, court.corners)!;
-  const netY = findNetFloorY(transform, evidence.image, input.width, input.height);
-  return netY === undefined ? court : { ...court, netY };
+  const net = findCourtNet(transform, evidence.image, input.width, input.height);
+  return net ? { ...court, netY: net.y, net: net.points } : court;
 }

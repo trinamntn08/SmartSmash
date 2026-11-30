@@ -90,6 +90,7 @@ describe('automatic court fitting', () => {
     const result = findActiveCourt(courtFixture([0], 3.05, 0));
     expectCourt(result, 0, 3.05);
     expect(result).not.toHaveProperty('netY');
+    expect(result).not.toHaveProperty('net');
   }, 15_000);
 
   it.each([
@@ -111,6 +112,9 @@ describe('automatic court fitting', () => {
     expect(result.status).toBe('detected');
     if (result.status !== 'detected') return;
     expect(result.netY).toBeDefined();
+    expect(result.net).toBeDefined();
+    const netPoints = [behindCourt(0, netY, cameraX), left, right, behindCourt(widthM, netY, cameraX)];
+    expect(Math.max(...result.net!.map((point, index) => distance(point, netPoints[index])))).toBeLessThan(5);
     const mapToCourt = calibrateCourt(result.corners)!;
     const trueMidpoint = projectPoint(mapToCourt, behindCourt(widthM / 2, netY, cameraX))!.y;
     expect(Math.abs(result.netY! - trueMidpoint)).toBeLessThan(0.20);
@@ -147,6 +151,7 @@ describe('automatic court fitting', () => {
     const result = findActiveCourt(fixture);
     expectCourt(result, 0, cameraX);
     expect(result).not.toHaveProperty('netY');
+    expect(result).not.toHaveProperty('net');
   }, 15_000);
 
   it('fits dark markings and keeps their contrast when aligning replay frames', () => {

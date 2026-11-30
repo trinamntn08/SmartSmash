@@ -26,6 +26,7 @@
 - Automatic court fitting now recovers the dark blue outline on `aTuan.mp4`. Production Chrome opened the original clip and aligned the outline at frame 164. [Dark-marking verification](plans/automatic-court-analysis.md#dark-markings-on-a-light-floor)
 - Automatic replay places player labels above their heads and displays the court lines in the Court map. Production Chrome verified both labels on `aTuan.mp4`. [Replay verification](plans/recording-playback.md#player-labels-and-court-presentation)
 - Automatic replay uses the detected net to refine which players count as near-side when both posts and the tape support the cutoff. The Court map shows the cutoff used for tracking. Controlled views corrected missed near-side and wrongly included far-side detections. Production Chrome exercised the observed and floor-derived cutoffs. Accuracy gains on labeled match footage remain open. [Net verification](plans/automatic-court-analysis.md#net-evidence-for-near-side-tracking)
+- Automatic replay draws the detected court and net directly over the video. Production Chrome verified both overlays on the mixed-doubles excerpt during pause, zoom, and playback, and verified the court-only display on `aTuan.mp4`. [Replay verification](plans/recording-playback.md#player-labels-and-court-presentation)
 
 ## Milestone history
 

@@ -205,7 +205,7 @@ export function AutomaticCourtWorkspace({ media, yoloPreview }: {
 
   return <FrameViewer media={media} position={position} frame={frame} onNavigate={navigate}
     placement={null} marks={[]} playback={playback.playing} onPlaybackChange={playback.pause}
-    showNavigation reviewedCount={0} resultSpeedKmh={null} automatic={{ alignCourt, togglePlayback, seekAndPlay, replayStatsAt,
+    showNavigation reviewedCount={0} resultSpeedKmh={null} automatic={{ court, alignCourt, togglePlayback, seekAndPlay, replayStatsAt,
       playersAt: (timeUs) => tracked && timeUs >= tracked.startUs && timeUs <= tracked.endUs
         ? playerMovementAt(tracked.tracks, tracked.startUs, timeUs) : undefined,
       renderWorkspace: (viewer, { players, hasImage }) => <div className="workspace-grid automatic-court-workspace">

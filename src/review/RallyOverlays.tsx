@@ -2,6 +2,7 @@ import { useId } from 'react';
 import type { CSSProperties } from 'react';
 import type { Point } from '../measurement/contracts';
 import { courtMidpointY, doublesCourt } from '../analysis/court/court-geometry';
+import type { AutomaticCourtResult } from '../analysis/court/detect-court';
 import type { RallyPlayerView } from '../analysis/players/player-movement';
 import type { ActivePlayClock } from '../analysis/rally/active-play';
 import type { RallyFrameView } from '../analysis/rally/analyze-rally';
@@ -10,6 +11,32 @@ import { RallyMetrics } from './RallyPreview';
 
 export const rallyPlayerColors = ['#ff786a', '#59d6f3', '#ffce68', '#c58af9'] as const;
 type PlayerScope = 'rally' | 'recording';
+
+export function DetectedCourtOverlay({ court, offset, width, height }: {
+  readonly court: Extract<AutomaticCourtResult, { status: 'detected' }>;
+  readonly offset?: Point;
+  readonly width: number;
+  readonly height: number;
+}) {
+  const points = (positions: readonly Point[]) => positions.map(({ x, y }) => `${x},${y}`).join(' ');
+  const outline = points(court.corners);
+  const lines = court.lines.map(([from, to]) => `M${from.x} ${from.y} L${to.x} ${to.y}`).join(' ');
+  const net = court.net && points(court.net);
+
+  return <svg className="automatic-court-overlay" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none"
+    role="img" aria-label={net ? 'Detected badminton court and net' : 'Detected badminton court'}>
+    <g transform={offset && `translate(${offset.x} ${offset.y})`}>
+      <path className="court-line-shadow" d={lines} vectorEffect="non-scaling-stroke" />
+      <polygon className="court-line-shadow" points={outline} vectorEffect="non-scaling-stroke" />
+      <path className="court-interior-lines" d={lines} vectorEffect="non-scaling-stroke" />
+      <polygon className="court-boundary" points={outline} vectorEffect="non-scaling-stroke" />
+      {net && <>
+        <polyline className="court-line-shadow" points={net} vectorEffect="non-scaling-stroke" />
+        <polyline className="court-net" points={net} vectorEffect="non-scaling-stroke" />
+      </>}
+    </g>
+  </svg>;
+}
 
 export function rallyPlayerStyle(index: number): CSSProperties {
   return { '--player-color': rallyPlayerColors[index % rallyPlayerColors.length] } as CSSProperties;

@@ -203,13 +203,15 @@ test('keeps the displayed picture and analysis in place during paused frame requ
   await page.getByLabel('Local MP4', { exact: true }).setInputFiles(fragmentedRecording);
   const frame = page.getByTestId('review-frame');
   const visibleCourt = page.getByRole('region', { name: 'Automatic court analysis' }).getByText('Court detected', { exact: true });
-  const outline = page.locator('.frame-image svg');
+  const outline = page.getByRole('img', { name: 'Detected badminton court', exact: true });
   const analytics = page.getByRole('heading', { name: 'Estimated player distances' });
   const tag = page.locator('.rally-player-pin').getByText('Player 1', { exact: true });
   const map = page.getByRole('img', { name: /Top-down court.*Player 1/ });
   await expect(frame).toHaveAttribute('data-frame-id', /:\d+$/);
   await expect(visibleCourt).toBeVisible();
-  await expect(outline).toHaveCount(0);
+  await expect(outline).toBeVisible();
+  await expect(outline.locator('.court-interior-lines')).toHaveAttribute('d', /^M30 150 L230 150/);
+  await expect(outline.locator('.court-net')).toHaveCount(0);
   await expect(map).toBeVisible();
   await expect(map.locator('.rally-court-net')).toHaveAttribute('d', /^M6\.7 /);
   await expect(analytics).toBeVisible();
@@ -227,7 +229,7 @@ test('keeps the displayed picture and analysis in place during paused frame requ
     await number.press('Enter');
   }
   await expect(number).toHaveValue('60');
-  await expect(outline).toHaveCount(0);
+  await expect(outline).toBeVisible();
   await expect(frame).toHaveAttribute('data-frame-id', firstId);
   await expect(page.getByText('1 / 60', { exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Replay stats' }).getByText('Seeking…', { exact: true })).toBeVisible();
@@ -240,7 +242,7 @@ test('keeps the displayed picture and analysis in place during paused frame requ
   await expect(page.getByText('60 / 60', { exact: true })).toBeVisible();
   await expect(frame).not.toHaveAttribute('data-frame-id', firstId);
   await expect(tag).not.toHaveAttribute('style', firstTag);
-  await expect(outline).toHaveCount(0);
+  await expect(outline).toBeVisible();
   await expect(map).toBeVisible();
   await expect(analytics).toBeVisible();
 });
@@ -360,6 +362,7 @@ test('starts playback on a timeline click and continues from the newest position
 test('keeps live distances and the court map visible beside the replay', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 620 });
   const corners = [{ x: 150, y: 450 }, { x: 650, y: 450 }, { x: 550, y: 170 }, { x: 250, y: 170 }];
+  const net = [{ x: 220, y: 270 }, { x: 220, y: 224 }, { x: 580, y: 224 }, { x: 580, y: 270 }];
   const times = [0, 500_000, 1_000_000, 1_500_000, 1_966_667];
   const marks = times.map((time, index) => ({
     time, pointM: { x: 1.5 + index, y: 3 }, pointPx: { x: 300 + 50 * index, y: 375 },
@@ -380,7 +383,7 @@ test('keeps live distances and the court map visible beside the replay', async (
 
   await page.route('**/src/analysis/court/court-detection.worker.ts*', (route) => route.fulfill({
     headers,
-    body: "self.onmessage = () => self.postMessage(" + JSON.stringify({ status: 'detected', corners, lines: [], netY: 6.45 }) + ");",
+    body: "self.onmessage = () => self.postMessage(" + JSON.stringify({ status: 'detected', corners, lines: [], netY: 6.45, net }) + ");",
   }));
   let finishTracking!: () => void;
   const trackingGate = new Promise<void>((resolve) => { finishTracking = resolve; });
@@ -404,6 +407,10 @@ test('keeps live distances and the court map visible beside the replay', async (
     await page.goto('/');
     await page.getByLabel('Local MP4', { exact: true }).setInputFiles(fragmentedRecording);
 
+    const overlay = page.getByRole('img', { name: 'Detected badminton court and net', exact: true });
+    await expect(overlay).toBeVisible();
+    await expect(overlay).toHaveAttribute('viewBox', '0 0 640 360');
+    await expect(overlay.locator('.court-net')).toHaveAttribute('points', '220,270 220,224 580,224 580,270');
     const progress = page.getByRole('progressbar', { name: 'Player tracking progress' });
     const marker = page.locator('.rally-player-pin').filter({ hasText: 'Player 2' });
     await expect(progress).toHaveAttribute('value', '0.6');
@@ -472,6 +479,7 @@ test('keeps live distances and the court map visible beside the replay', async (
     await frame.press('Enter');
     await expect(page.getByText('60 / 60', { exact: true })).toBeVisible();
     await expect(marker).toHaveCount(0);
+    await expect(overlay).toBeVisible();
     await expect(progress).toBeVisible();
     await expect(distances.getByText('Distance estimates will appear when tracking reaches this frame.')).toBeVisible();
     await expect(playerDistance).toHaveCount(0);
