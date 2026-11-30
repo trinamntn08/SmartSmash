@@ -377,7 +377,7 @@ test('keeps live distances and the court map visible beside the replay', async (
   const result = { ...preview, endUs: times[4], tracks: { toSource, tracks: [firstPlayer, player] } };
   const headers = { 'content-type': 'text/javascript' };
 
-  await page.route('**/src/rally/court.worker.ts*', (route) => route.fulfill({
+  await page.route('**/src/analysis/court/court-detection.worker.ts*', (route) => route.fulfill({
     headers,
     body: "self.onmessage = () => self.postMessage(" + JSON.stringify({ status: 'detected', corners, lines: [] }) + ");",
   }));
@@ -387,7 +387,7 @@ test('keeps live distances and the court map visible beside the replay', async (
     await trackingGate;
     await route.fulfill({ status: 200, body: 'ok' });
   });
-  await page.route('**/src/rally/players.worker.ts*', (route) => route.fulfill({
+  await page.route('**/src/analysis/players/player-tracking.worker.ts*', (route) => route.fulfill({
     headers,
     body: [
       'self.onmessage = async () => {',

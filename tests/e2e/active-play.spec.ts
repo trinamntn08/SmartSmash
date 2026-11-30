@@ -4,8 +4,8 @@ import { mkdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { expect, test } from '@playwright/test';
-import type { ActivePlayAnalysis, RallyBoundary } from '../../src/rally/active-play';
-import type { ContactAnalysis, ContactEvent, ReplaySpeedIndex } from '../../src/rally/replay-measurements';
+import type { ActivePlayAnalysis, RallyBoundary } from '../../src/analysis/rally/active-play';
+import type { ContactAnalysis, ContactEvent, ReplaySpeedIndex } from '../../src/analysis/rally/replay-measurements';
 
 test('uses the displayed frame for progressive active play, shots and measured smash speed', async ({ page }, testInfo) => {
   const recording = testInfo.outputPath('active-play.mp4');
@@ -58,7 +58,7 @@ test('uses the displayed frame for progressive active play, shots and measured s
   const speedIndex: ReplaySpeedIndex = {
     status: 'ready', windows: [{ startUs: 545_000, endUs: 1_100_000, kmh: 164.4 }],
   };
-  await page.route('**/src/rally/replay-measurements.ts*', (route) => {
+  await page.route('**/src/analysis/rally/replay-measurements.ts*', (route) => {
     const url = new URL(route.request().url());
     if (url.searchParams.has('original')) return route.continue();
     url.searchParams.set('original', 'true');
@@ -88,11 +88,11 @@ test('uses the displayed frame for progressive active play, shots and measured s
   const corners = [{ x: 40, y: 165 }, { x: 280, y: 165 }, { x: 232, y: 80 }, { x: 88, y: 80 }];
   const probes = [{ x: 80, y: 110, side: 1 }];
   const alignment = { width: 320, height: 180, along: probes, across: probes };
-  await page.route('**/src/rally/court.worker.ts*', (route) => route.fulfill({
+  await page.route('**/src/analysis/court/court-detection.worker.ts*', (route) => route.fulfill({
     contentType,
     body: `self.onmessage = () => self.postMessage(${JSON.stringify({ status: 'detected', corners, lines: [], alignment })});`,
   }));
-  await page.route('**/src/rally/players.worker.ts*', (route) => route.fulfill({
+  await page.route('**/src/analysis/players/player-tracking.worker.ts*', (route) => route.fulfill({
     contentType,
     body: 'self.onmessage = () => self.postMessage({ type: "result", result: { status: "unavailable", reason: "insufficient-evidence" } });',
   }));
@@ -102,7 +102,7 @@ test('uses the displayed frame for progressive active play, shots and measured s
     await analysisGate;
     await route.fulfill({ status: 200, body: 'ok' });
   });
-  await page.route('**/src/rally/active-play.worker.ts*', (route) => route.fulfill({
+  await page.route('**/src/analysis/rally/active-play.worker.ts*', (route) => route.fulfill({
     contentType,
     body: `self.onmessage = async () => {
       self.postMessage(${JSON.stringify({ type: 'snapshot', analysis: initial })});

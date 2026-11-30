@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { distance, type Point } from '../../src/geometry/projective';
-import { findCourtOffset } from '../../src/rally/court-alignment';
-import { findCourt } from '../../src/rally/court-fit';
+import { findCourtOffset } from '../../src/analysis/court/court-alignment';
+import { findActiveCourt } from '../../src/analysis/court/find-active-court';
 
 const width = 480;
 const height = 270;
@@ -55,7 +55,7 @@ function courtFixture(starts: readonly number[], cameraX: number, activeCourt?: 
   return { width, height, samples };
 }
 
-function expectCourt(result: ReturnType<typeof findCourt>, startsAt: number, cameraX: number) {
+function expectCourt(result: ReturnType<typeof findActiveCourt>, startsAt: number, cameraX: number) {
   expect(result.status).toBe('detected');
   if (result.status !== 'detected') return;
   const expected = [[0, 0], [widthM, 0], [widthM, lengthM], [0, lengthM]]
@@ -85,7 +85,7 @@ function translate(image: Uint8Array, dx: number, dy: number) {
 
 describe('automatic court fitting', () => {
   it('fits the full doubles layout from the original pixels', () => {
-    expectCourt(findCourt(courtFixture([0], 3.05, 0)), 0, 3.05);
+    expectCourt(findActiveCourt(courtFixture([0], 3.05, 0)), 0, 3.05);
   }, 15_000);
 
   it('fits dark markings and keeps their contrast when aligning replay frames', () => {
@@ -96,7 +96,7 @@ describe('automatic court fitting', () => {
       const value = samples[0][Math.floor(index / 4)];
       return channel === 3 ? 255 : value + [15, 0, -18][channel];
     });
-    const result = findCourt({ ...fixture, samples, color });
+    const result = findActiveCourt({ ...fixture, samples, color });
     expectCourt(result, 0, 3.05);
     if (result.status !== 'detected' || !result.alignment) throw new Error('Expected a dark-line alignment.');
     expect(result.alignment.darkMarkings).toBe(true);
@@ -110,8 +110,8 @@ describe('automatic court fitting', () => {
   it('selects the court with activity and abstains when two courts are equally plausible', () => {
     const starts = [0, 7.5];
     const cameraX = 6.8;
-    expectCourt(findCourt(courtFixture(starts, cameraX, 0)), 0, cameraX);
-    expect(findCourt(courtFixture(starts, cameraX))).toEqual({ status: 'unavailable', reason: 'ambiguous-court' });
+    expectCourt(findActiveCourt(courtFixture(starts, cameraX, 0)), 0, cameraX);
+    expect(findActiveCourt(courtFixture(starts, cameraX))).toEqual({ status: 'unavailable', reason: 'ambiguous-court' });
   }, 15_000);
 
   it('leaves the outline unavailable after a camera cut', () => {
@@ -119,7 +119,7 @@ describe('automatic court fitting', () => {
     const differentAngle = courtFixture([0], 0.35);
     const color = floorColors(fixed.samples[0]);
     fixed.samples[fixed.samples.length - 1] = differentAngle.samples[0];
-    expect(findCourt({ ...fixed, color })).toEqual({ status: 'unavailable', reason: 'insufficient-evidence' });
+    expect(findActiveCourt({ ...fixed, color })).toEqual({ status: 'unavailable', reason: 'insufficient-evidence' });
   }, 15_000);
 
   it('recovers the same marked court after a small change in framing', () => {
@@ -128,7 +128,7 @@ describe('automatic court fitting', () => {
     fixed.samples[0] = translate(fixed.samples[0], 10, -6);
     fixed.samples[1] = translate(fixed.samples[1], 10, -6);
 
-    const result = findCourt({ ...fixed, color });
+    const result = findActiveCourt({ ...fixed, color });
     expectCourt(result, 0, 3.05);
     expect(result.status === 'detected' && result.alignment).toBeTruthy();
     if (result.status !== 'detected' || !result.alignment) return;
@@ -144,6 +144,6 @@ describe('automatic court fitting', () => {
     const image = new Uint8Array(width * height).fill(72);
     drawLine(image, { x: 90, y: 271 }, { x: 500, y: 264 });
     drawLine(image, { x: 140, y: 170 }, { x: 502, y: 290 });
-    expect(findCourt({ width, height, samples: [image, image] })).toEqual({ status: 'unavailable', reason: 'insufficient-evidence' });
+    expect(findActiveCourt({ width, height, samples: [image, image] })).toEqual({ status: 'unavailable', reason: 'insufficient-evidence' });
   });
 });

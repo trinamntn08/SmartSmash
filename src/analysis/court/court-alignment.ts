@@ -1,5 +1,5 @@
-import type { Point } from '../geometry/projective';
-import { lineProbes, type LineProbe } from './court-evidence';
+import type { Point } from '../../geometry/projective';
+import { lineProbes, type LineProbe } from './court-image-evidence';
 
 export interface CourtAlignment {
   readonly width: number;

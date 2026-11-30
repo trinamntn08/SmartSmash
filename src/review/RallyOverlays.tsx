@@ -1,10 +1,11 @@
 import { useId } from 'react';
 import type { CSSProperties } from 'react';
 import type { Point } from '../measurement/contracts';
-import type { ActivePlayClock } from '../rally/active-play';
-import type { ReplaySpeedView, ShotCountView } from '../rally/replay-measurements';
-import { doublesCourt } from '../rally/analysis';
-import type { RallyFrameView, RallyPlayerView } from '../rally/analysis';
+import { doublesCourt } from '../analysis/court/court-geometry';
+import type { RallyPlayerView } from '../analysis/players/player-movement';
+import type { ActivePlayClock } from '../analysis/rally/active-play';
+import type { RallyFrameView } from '../analysis/rally/analyze-rally';
+import type { ReplaySpeedView, ShotCountView } from '../analysis/rally/replay-measurements';
 import { RallyMetrics } from './RallyPreview';
 
 export const rallyPlayerColors = ['#ff786a', '#59d6f3', '#ffce68', '#c58af9'] as const;

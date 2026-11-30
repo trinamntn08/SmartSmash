@@ -1,7 +1,7 @@
-import { projectPoint, type Matrix3, type Point } from '../geometry/projective';
+import { projectPoint, type Matrix3, type Point } from '../../geometry/projective';
 import type { PlayObservation } from './active-play';
 import { returnContact } from './contact-evidence';
-import { doublesCourt } from './court';
+import { doublesCourt } from '../court/court-geometry';
 import type { ContactEvent } from './replay-measurements';
 
 export interface ShuttlePlayer {

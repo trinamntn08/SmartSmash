@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import type { ActivePlayAnalysis } from '../../src/rally/active-play';
-import { buildContactAnalysis, returnContact } from '../../src/rally/contact-evidence';
-import { shotCountAt, speedAt } from '../../src/rally/replay-measurements';
-import type { ContactEvent } from '../../src/rally/replay-measurements';
+import type { ActivePlayAnalysis } from '../../src/analysis/rally/active-play';
+import { buildContactAnalysis, returnContact } from '../../src/analysis/rally/contact-evidence';
+import { shotCountAt, speedAt } from '../../src/analysis/rally/replay-measurements';
+import type { ContactEvent } from '../../src/analysis/rally/replay-measurements';
 
 const turningPath = [30, 40, 50, 40, 30].map((x, i) => ({ x, y: x / 4, timeUs: i * 33_333, frameId: String(i) }));
 

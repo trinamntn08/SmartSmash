@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { activePlayAt, createActivePlayAccumulator, type PlayObservation } from '../../src/rally/active-play';
-import { calibrateCourt } from '../../src/rally/court';
-import { createShuttleEvidence, type ShuttlePlayer } from '../../src/rally/shuttle-flight';
+import { activePlayAt, createActivePlayAccumulator, type PlayObservation } from '../../src/analysis/rally/active-play';
+import { calibrateCourt } from '../../src/analysis/court/court-geometry';
+import { createShuttleEvidence, type ShuttlePlayer } from '../../src/analysis/rally/shuttle-flight';
 
 function frame(timeUs: number, fields: Partial<PlayObservation> = {}): PlayObservation {
   return { timeUs, frameId: `frame-${timeUs}`, visibility: 'reviewable', ...fields };

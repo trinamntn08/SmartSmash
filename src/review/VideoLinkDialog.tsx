@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { parseVideoLink, youtubeWatchUrl } from '../media/video-link';
 import type { Mp4Link, YouTubeLink } from '../media/video-link';
-import { emptyReferenceRally } from '../rally/reference';
-import type { ReferenceRally } from '../rally/reference';
+import { emptyReferenceRally } from '../analysis/rally/reference-rally';
+import type { ReferenceRally } from '../analysis/rally/reference-rally';
 import { ReferenceRallyPanel } from './ReferenceRallyPanel';
 
 interface Bookmark {

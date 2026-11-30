@@ -1,8 +1,8 @@
-import type { Quad, Point } from '../geometry/projective';
-import type { PresentationReviewMedia } from '../media/contracts';
+import type { Quad, Point } from '../../geometry/projective';
+import type { PresentationReviewMedia } from '../../media/contracts';
 import type { ActivePlayAnalysis } from './active-play';
-import type { AutomaticCourtResult } from './automatic-court';
-import type { CourtAlignment } from './court-alignment';
+import type { AutomaticCourtResult } from '../court/detect-court';
+import type { CourtAlignment } from '../court/court-alignment';
 
 export interface ActivePlayRequest {
   readonly recording: File;

@@ -1,16 +1,16 @@
 import { FilesetResolver, ObjectDetector } from '@mediapipe/tasks-vision';
-import type { Point, Quad } from '../geometry/projective';
-import { projectPoint } from '../geometry/projective';
-import { hasAudioTransient, readAudioTransients } from '../media/audio-transients';
-import { sameOriginFetch } from '../media/same-origin-fetch';
-import { scanAvc } from '../media/scan-avc';
+import type { Point, Quad } from '../../geometry/projective';
+import { projectPoint } from '../../geometry/projective';
+import { hasAudioTransient, readAudioTransients } from '../../media/audio-transients';
+import { sameOriginFetch } from '../../media/same-origin-fetch';
+import { scanAvc } from '../../media/scan-avc';
 import { createActivePlayAccumulator } from './active-play';
-import type { ActivePlayMessage, ActivePlayRequest } from './automatic-active-play';
+import type { ActivePlayMessage, ActivePlayRequest } from './analyze-active-play';
 import { buildContactAnalysis } from './contact-evidence';
 import type { ContactEvent } from './replay-measurements';
-import { createCourtFrameAligner, readCourtLuminance } from './court-alignment';
-import { calibrateCourt, doublesCourt } from './court';
-import { detectVideoCuts } from './player-image-evidence';
+import { createCourtFrameAligner, readCourtLuminance } from '../court/court-alignment';
+import { calibrateCourt, doublesCourt } from '../court/court-geometry';
+import { detectVideoCuts } from '../players/player-image-evidence';
 import { createShuttleEvidence, type ShuttlePlayer } from './shuttle-flight';
 
 self.fetch = sameOriginFetch(self.fetch.bind(self), self.location.href);

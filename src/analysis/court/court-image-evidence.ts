@@ -1,4 +1,4 @@
-import type { Point } from '../geometry/projective';
+import type { Point } from '../../geometry/projective';
 
 export interface CourtEvidence {
   readonly width: number;

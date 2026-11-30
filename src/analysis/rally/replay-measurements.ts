@@ -1,6 +1,6 @@
-import type { ReplaySpeedWindow } from '../measurement/automatic-speed';
-import type { IndexedFrame } from '../measurement/contracts';
-import { isMeasurementFrame, MAX_MEASUREMENT_GAP_US } from '../measurement/timing';
+import type { ReplaySpeedWindow } from '../../measurement/automatic-speed';
+import type { IndexedFrame } from '../../measurement/contracts';
+import { isMeasurementFrame, MAX_MEASUREMENT_GAP_US } from '../../measurement/timing';
 
 export interface ContactEvent {
   readonly timeUs: number;

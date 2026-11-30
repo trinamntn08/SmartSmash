@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { formatReferenceTime } from '../rally/reference';
+import { formatReferenceTime } from '../analysis/rally/reference-rally';
 
 const modes = {
   'yolo-pose': 'YOLO Pose',

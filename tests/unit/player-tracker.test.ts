@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest';
 import type { Point, Quad } from '../../src/geometry/projective';
-import { playerMovementAt } from '../../src/rally/court';
-import { createPlayerIdentityMatcher, defaultPlayerIdentityTuning } from '../../src/rally/player-identity';
-import { assemblePlayerTracks, createPlayerTracker, type PlayerDetection, type PlayerDetectionFrame } from '../../src/rally/player-tracker';
+import { playerMovementAt } from '../../src/analysis/players/player-movement';
+import { createPlayerIdentityMatcher, defaultPlayerIdentityTuning } from '../../src/analysis/players/player-identity';
+import { assemblePlayerTracks, createPlayerTracker, type PlayerDetection, type PlayerDetectionFrame } from '../../src/analysis/players/assemble-player-tracks';
 
 const corners: Quad<Point> = [{ x: 0, y: 0 }, { x: 6.1, y: 0 }, { x: 6.1, y: 13.4 }, { x: 0, y: 13.4 }];
 

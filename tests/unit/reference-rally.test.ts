@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addReferenceStroke, emptyReferenceRally, formatReferenceTime, parseReferenceTime, setReferenceBounds, summarizeReferenceRally,
-} from '../../src/rally/reference';
+} from '../../src/analysis/rally/reference-rally';
 
 describe('manually timed reference rallies', () => {
   it.each([

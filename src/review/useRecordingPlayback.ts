@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { Point } from '../geometry/projective';
 import type { PresentationReviewMedia } from '../media/contracts';
 import { presentationPositionAt } from '../media/presentation-clock';
-import type { createCourtFrameAligner } from '../rally/court-alignment';
+import type { createCourtFrameAligner } from '../analysis/court/court-alignment';
 
 interface PlaybackRun {
   callback: number;

@@ -4,8 +4,8 @@ import { youtubeWatchUrl } from '../media/video-link';
 import type { YouTubeLink } from '../media/video-link';
 import {
   addReferenceStroke, formatReferenceTime, parseReferenceTime, setReferenceBounds, summarizeReferenceRally,
-} from '../rally/reference';
-import type { ReferenceRally } from '../rally/reference';
+} from '../analysis/rally/reference-rally';
+import type { ReferenceRally } from '../analysis/rally/reference-rally';
 
 interface ReferenceRallyPanelProps {
   readonly source: YouTubeLink;

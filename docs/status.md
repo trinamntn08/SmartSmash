@@ -2,6 +2,7 @@
 
 ## Current baseline
 
+- Recording analysis lives under `src/analysis/`, grouped by court, players, and rally. [Module structure and verification](plans/analysis-module-structure.md)
 - Automatic replay has **Play** and **Pause** beside the timeline. Clicking or dragging the timeline seeks and plays from the selected point. The displayed frame and its analysis stay in sync while the newest selection decodes. Typing a frame number pauses for inspection. [Playback verification](plans/recording-playback.md#play-from-the-scrubber)
 - The desktop browser estimates the active court and near-side player movement from local AVC files, direct MP4 links and attached recordings. Replay shows player positions and estimated movement with coverage. The Court map displays the court lines. Development tools retain the original annotation workflows. [Development and review guide](../README.md#development)
 - The refactor in `19f145a` separates capture timing, flight-plane calibration, speed, ranking, rally strokes, and court movement. The review workflow owns session state and calls the algorithms through typed interfaces. [Architecture](architecture.md) · [Algorithm contracts](algorithms.md)

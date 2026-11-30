@@ -1,4 +1,4 @@
-import type { Point } from '../geometry/projective';
+import type { Point } from '../../geometry/projective';
 import type { ActivePlayAnalysis } from './active-play';
 import type { ContactAnalysis, ContactEvent } from './replay-measurements';
 

@@ -1,4 +1,4 @@
-import { distance, type Point } from '../geometry/projective';
+import { distance, type Point } from '../../geometry/projective';
 
 export interface PlayerAppearance {
   readonly shirt: readonly [number, number, number] | null;

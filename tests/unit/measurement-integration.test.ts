@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SCHEMA_VERSION } from '../../src/measurement/contracts';
 import type { CalibrationInput, CaptureMap, Point, ShotCandidate, SourceSample } from '../../src/measurement/contracts';
 import { evaluateAutomaticSmash } from '../../src/measurement/automatic-speed';
-import { recordingSpeedIndex } from '../../src/rally/replay-measurements';
+import { recordingSpeedIndex } from '../../src/analysis/rally/replay-measurements';
 import { calibrate } from '../../src/measurement/geometry';
 import { rankShots } from '../../src/measurement/ranking';
 import { evaluateShot } from '../../src/measurement/shot';

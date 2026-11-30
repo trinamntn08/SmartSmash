@@ -1,6 +1,6 @@
 import type { IndexedFrame, Point } from '../measurement/contracts';
-import { courtCornerLabels, doublesCourt } from '../rally/analysis';
-import type { RallyAnalysis, RallyDraft } from '../rally/analysis';
+import { courtCornerLabels, doublesCourt } from '../analysis/court/court-geometry';
+import type { RallyAnalysis, RallyDraft } from '../analysis/rally/analyze-rally';
 import { rallyPlayerStyle } from './RallyOverlays';
 
 export type CourtCorner = typeof courtCornerLabels[number];

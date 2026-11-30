@@ -1,12 +1,12 @@
 import { FilesetResolver, ObjectDetector } from '@mediapipe/tasks-vision';
-import { invertMatrix3, projectPoint, type Point } from '../geometry/projective';
-import { sameOriginFetch } from '../media/same-origin-fetch';
-import { scanAvc } from '../media/scan-avc';
-import type { PlayerTrackingMessage, PlayerTrackingRequest } from './automatic-players';
-import { createCourtFrameAligner } from './court-alignment';
-import { calibrateCourt, doublesCourt } from './court';
+import { invertMatrix3, projectPoint, type Matrix3, type Point } from '../../geometry/projective';
+import { sameOriginFetch } from '../../media/same-origin-fetch';
+import { scanAvc } from '../../media/scan-avc';
+import type { PlayerTrackingMessage, PlayerTrackingRequest } from './track-players';
+import { createCourtFrameAligner } from '../court/court-alignment';
+import { calibrateCourt, doublesCourt } from '../court/court-geometry';
 import { detectVideoCuts, readPlayerAppearance } from './player-image-evidence';
-import { createPlayerTracker, type PlayerDetection, type TrackedPlayers } from './player-tracker';
+import { createPlayerTracker, type PlayerDetection, type TrackedPlayers } from './assemble-player-tracks';
 
 const samplingPeriodUs = 166_667;
 const cutSamplingPeriodUs = 66_000;
@@ -29,6 +29,29 @@ function nearPlayerRegion(floor: readonly Point[], width: number, height: number
   return { x, y, width: right - x, height: bottom - y, canvas, context };
 }
 
+function detectPlayers(
+  detector: ObjectDetector, region: ReturnType<typeof nearPlayerRegion>,
+  toCourt: Matrix3, toSource: Matrix3, netY: number, offset: Point | undefined,
+): PlayerDetection[] {
+  const { x, y, width, height, canvas, context } = region;
+  const { detections } = detector.detect(canvas);
+  const players: PlayerDetection[] = [];
+  for (const { boundingBox: box, categories } of detections) {
+    if (!box || box.height < 15 || box.originY + box.height >= canvas.height - 2) continue;
+    const groundPx = {
+      x: x + (box.originX + box.width / 2) * width / canvas.width - (offset?.x ?? 0),
+      y: y + (box.originY + box.height) * height / canvas.height - (offset?.y ?? 0),
+    };
+    const position = projectPoint(toCourt, groundPx);
+    if (!position || position.y >= netY) continue;
+    const depth = Math.abs(toSource[6] * position.x + toSource[7] * position.y + toSource[8]);
+    const appearance = readPlayerAppearance(box, context, height / canvas.height, depth);
+    const headPx = { x: groundPx.x, y: y + box.originY * height / canvas.height - (offset?.y ?? 0) };
+    players.push({ groundPx, headPx, confidence: categories[0].score, ...appearance });
+  }
+  return players;
+}
+
 async function analyze({ recording, corners, width, height, assets, startUs, endUs, alignment }: PlayerTrackingRequest) {
   const toCourt = calibrateCourt(corners);
   const toSource = toCourt && invertMatrix3(toCourt);
@@ -36,7 +59,8 @@ async function analyze({ recording, corners, width, height, assets, startUs, end
   if (!toCourt || !toSource || !tracker) return { status: 'unavailable', reason: 'insufficient-evidence' } as const;
   const netY = doublesCourt.lengthM / 2;
   const net = [projectPoint(toSource, { x: 0, y: netY })!, projectPoint(toSource, { x: doublesCourt.widthM, y: netY })!];
-  const { x, y, width: cropWidth, height: cropHeight, canvas, context } = nearPlayerRegion([corners[0], corners[1], ...net], width, height);
+  const region = nearPlayerRegion([corners[0], corners[1], ...net], width, height);
+  const { x, y, width: cropWidth, height: cropHeight, canvas, context } = region;
   const runtime = await FilesetResolver.forVisionTasks(assets, true);
   const detector = await ObjectDetector.createFromOptions(runtime, {
     runningMode: 'IMAGE', baseOptions: { modelAssetPath: new URL('efficientdet_lite0_int8.tflite', assets).href },
@@ -65,21 +89,7 @@ async function analyze({ recording, corners, width, height, assets, startUs, end
         return;
       }
       context.drawImage(frame, x, y, cropWidth, cropHeight, 0, 0, canvas.width, canvas.height);
-      const { detections } = detector.detect(canvas);
-      const players: PlayerDetection[] = [];
-      for (const { boundingBox: box, categories } of detections) {
-        if (!box || box.height < 15 || box.originY + box.height >= canvas.height - 2) continue;
-        const groundPx = {
-          x: x + (box.originX + box.width / 2) * cropWidth / canvas.width - (offset?.x ?? 0),
-          y: y + (box.originY + box.height) * cropHeight / canvas.height - (offset?.y ?? 0),
-        };
-        const position = projectPoint(toCourt, groundPx);
-        if (!position || position.y >= netY) continue;
-        const depth = Math.abs(toSource[6] * position.x + toSource[7] * position.y + toSource[8]);
-        const appearance = readPlayerAppearance(box, context, cropHeight / canvas.height, depth);
-        const headPx = { x: groundPx.x, y: y + box.originY * cropHeight / canvas.height - (offset?.y ?? 0) };
-        players.push({ groundPx, headPx, confidence: categories[0].score, ...appearance });
-      }
+      const players = detectPlayers(detector, region, toCourt, toSource, netY, offset);
       const timeUs = index.presentationUs;
       tracker.addFrame({ frameId: index.id, timeUs, players, cutBefore: cutPending });
       cutPending = false;
