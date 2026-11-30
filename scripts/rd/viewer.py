@@ -1,0 +1,514 @@
+"""Native playback and frame-synchronized overlays for SmartSmash experiments."""
+
+import argparse
+import math
+import tkinter as tk
+from dataclasses import dataclass
+from pathlib import Path
+from queue import Empty, Queue
+from threading import Condition, Thread
+from time import monotonic
+from tkinter import filedialog, ttk
+
+import cv2
+import numpy as np
+from PIL import Image, ImageTk
+
+from rd_analysis import PersonDetector, analyze_court
+
+
+@dataclass(eq=False)
+class Frame:
+    index: int
+    time_ms: float
+    bgr: np.ndarray
+
+
+class LatestJob:
+    """Keep one requested job while the worker finishes its current operation."""
+
+    def __init__(self, process, results):
+        self.condition = Condition()
+        self.pending = None
+        self.closed = False
+        self.thread = Thread(target=process, args=(self.next, results), daemon=True)
+        self.thread.start()
+
+    def next(self):
+        with self.condition:
+            self.condition.wait_for(lambda: self.pending is not None or self.closed)
+            job = self.pending
+            self.pending = None
+            return job
+
+    def submit(self, job):
+        with self.condition:
+            self.pending = job
+            self.condition.notify()
+
+    def clear(self):
+        with self.condition:
+            self.pending = None
+
+    def close(self):
+        with self.condition:
+            self.pending = None
+            self.closed = True
+            self.condition.notify()
+
+
+def court_worker(next_job, results):
+    while (job := next_job()) is not None:
+        token, path = job
+        try:
+            results.put(("court", token, analyze_court(path), None))
+        except Exception as error:
+            results.put(("court", token, None, str(error)))
+
+
+def person_worker(next_job, results):
+    detector = None
+    try:
+        while (job := next_job()) is not None:
+            token, bgr = job
+            try:
+                if detector is None:
+                    detector = PersonDetector()
+                results.put(("people", token, detector.detect(bgr), None))
+            except Exception as error:
+                results.put(("people", token, None, str(error)))
+                if detector is not None:
+                    detector.close()
+                    detector = None
+    finally:
+        if detector is not None:
+            detector.close()
+
+
+def format_time(milliseconds):
+    total = max(0, round(milliseconds))
+    seconds, fraction = divmod(total, 1000)
+    minutes, seconds = divmod(seconds, 60)
+    return f"{minutes:02d}:{seconds:02d}.{fraction:03d}"
+
+
+class Viewer:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("SmartSmash R&D Viewer")
+        self.root.geometry("1100x760")
+        self.root.minsize(630, 440)
+        self.root.protocol("WM_DELETE_WINDOW", self.close)
+
+        self.capture = None
+        self.path = None
+        self.frame = None
+        self.frame_image = None
+        self.photo = None
+        self.frame_count = 0
+        self.fps = 30
+        self.next_index = 0
+        self.playing = False
+        self.play_timer = None
+        self.seek_timer = None
+        self.render_timer = None
+        self.frame_started = 0
+        self.eof = False
+
+        self.court_result = None
+        self.court_message = "Open a video to fit the court."
+        self.court_token = 0
+        self.person_token = 0
+        self.pending_person_frame = None
+        self.person_error = None
+        self.boxes = None
+        self.results = Queue()
+        self.court_jobs = LatestJob(court_worker, self.results)
+        self.person_jobs = LatestJob(person_worker, self.results)
+
+        self.file_name = tk.StringVar(value="No video open")
+        self.position = tk.StringVar(value="00:00.000")
+        self.frame_number = tk.DoubleVar(value=0)
+        self.show_court = tk.BooleanVar(value=True)
+        self.show_people = tk.BooleanVar(value=True)
+        self.file_message = tk.StringVar()
+        self.court_status = tk.StringVar()
+        self.person_status = tk.StringVar()
+        self.build_controls()
+        self.update_status()
+        self.poll_timer = self.root.after(16, self.poll_results)
+
+    def build_controls(self):
+        wrapper = ttk.Frame(self.root, padding=(18, 14))
+        wrapper.pack(fill="both", expand=True)
+        wrapper.columnconfigure(0, weight=1)
+        wrapper.rowconfigure(2, weight=1)
+
+        header = ttk.Frame(wrapper)
+        header.grid(row=0, column=0, sticky="ew", pady=(0, 6))
+        header.columnconfigure(0, weight=1)
+        ttk.Label(header, text="SmartSmash R&D", font=("Segoe UI", 18, "bold")).grid(row=0, column=0, sticky="w")
+        self.rerun_button = ttk.Button(header, text="Rerun analysis", command=self.analyze, state="disabled")
+        self.rerun_button.grid(row=0, column=1, padx=(8, 8))
+        ttk.Button(header, text="Open video…", command=self.pick_video).grid(row=0, column=2)
+        ttk.Label(wrapper, textvariable=self.file_name, anchor="w").grid(row=1, column=0, sticky="ew", pady=(0, 10))
+
+        self.canvas = tk.Canvas(wrapper, bg="#0E1620", highlightthickness=0, takefocus=False, width=1, height=1)
+        self.canvas.grid(row=2, column=0, sticky="nsew")
+        self.canvas.bind("<Configure>", self.queue_render)
+
+        controls = ttk.Frame(wrapper)
+        controls.grid(row=3, column=0, sticky="ew", pady=(10, 8))
+        controls.columnconfigure(3, weight=1)
+        self.play_button = ttk.Button(controls, text="Play", width=8, command=self.toggle_play, state="disabled")
+        self.play_button.grid(row=0, column=0, padx=(0, 6))
+        self.back_button = ttk.Button(controls, text="Previous frame", command=lambda: self.step(-1), state="disabled")
+        self.back_button.grid(row=0, column=1, padx=(0, 6))
+        self.next_button = ttk.Button(controls, text="Next frame", command=lambda: self.step(1), state="disabled")
+        self.next_button.grid(row=0, column=2, padx=(0, 12))
+        self.timeline = ttk.Scale(controls, from_=0, to=1, variable=self.frame_number, command=self.schedule_seek, state="disabled")
+        self.timeline.grid(row=0, column=3, sticky="ew")
+        ttk.Label(controls, textvariable=self.position, font=("Consolas", 10), anchor="e").grid(row=0, column=4, padx=(12, 0))
+
+        analysis = ttk.Frame(wrapper)
+        analysis.grid(row=4, column=0, sticky="ew")
+        ttk.Checkbutton(analysis, text="Court overlay", variable=self.show_court, command=self.change_court_visibility).grid(row=0, column=0, padx=(0, 22))
+        ttk.Checkbutton(analysis, text="Person boxes", variable=self.show_people, command=self.change_person_visibility).grid(row=0, column=1, sticky="w")
+        ttk.Label(analysis, textvariable=self.court_status, wraplength=540, anchor="w").grid(row=1, column=0, columnspan=2, sticky="w", pady=(5, 0))
+        ttk.Label(analysis, textvariable=self.person_status, wraplength=540, anchor="w").grid(row=2, column=0, columnspan=2, sticky="w")
+        ttk.Label(wrapper, textvariable=self.file_message, wraplength=540, foreground="#A23125").grid(row=5, column=0, sticky="w")
+
+        self.root.bind("<Control-o>", lambda _: self.pick_video())
+        self.root.bind("<Control-r>", lambda _: self.analyze())
+        self.root.bind("<space>", lambda event: self.video_shortcut(event, self.toggle_play))
+        self.root.bind("<Left>", lambda event: self.video_shortcut(event, lambda: self.step(-1)))
+        self.root.bind("<Right>", lambda event: self.video_shortcut(event, lambda: self.step(1)))
+
+    def video_shortcut(self, event, action):
+        if event.widget.winfo_class() in {"TScale", "TButton", "TCheckbutton"}:
+            return None
+        action()
+        return "break"
+
+    def pick_video(self):
+        self.pause()
+        choice = filedialog.askopenfilename(
+            parent=self.root,
+            title="Open a local video",
+            filetypes=[("Videos", "*.mp4 *.mov *.mkv *.avi *.m4v *.webm *.mts *.m2ts *.wmv"), ("All files", "*.*")],
+        )
+        if choice:
+            self.open_video(Path(choice))
+
+    def open_video(self, path):
+        if not path.is_file():
+            self.file_message.set(f"Cannot open {path.name}. Choose a local video file.")
+            return False
+        candidate = cv2.VideoCapture(str(path))
+        if candidate.isOpened():
+            candidate.set(cv2.CAP_PROP_ORIENTATION_AUTO, 1)
+        ok, image = candidate.read() if candidate.isOpened() else (False, None)
+        if not ok or image is None:
+            candidate.release()
+            self.file_message.set(f"Could not decode {path.name}. Try another video or an H.264 MP4 copy.")
+            return False
+
+        self.pause()
+        self.cancel_seek()
+        if self.capture is not None:
+            self.capture.release()
+        self.capture = candidate
+        self.path = path.resolve()
+        self.next_index = 1
+        self.eof = False
+        fps = candidate.get(cv2.CAP_PROP_FPS)
+        self.fps = fps if math.isfinite(fps) and fps > 0 else 30
+        count = candidate.get(cv2.CAP_PROP_FRAME_COUNT)
+        self.frame_count = int(count) if math.isfinite(count) and count > 0 else 0
+        self.timeline.configure(to=max(1, self.frame_count - 1), state="normal" if self.frame_count > 1 else "disabled")
+        for button in (self.play_button, self.back_button, self.next_button, self.rerun_button):
+            button.configure(state="normal")
+        self.file_message.set("")
+        self.file_name.set(path.name)
+        self.court_result = None
+        self.present(Frame(0, self.read_time(0), image), None)
+        self.analyze()
+        return True
+
+    def analyze(self):
+        if self.path is None:
+            return
+        self.court_token += 1
+        self.court_result = None
+        self.court_message = "Fitting the court…"
+        self.court_jobs.submit((self.court_token, self.path))
+        self.cancel_person()
+        self.boxes = None
+        self.person_error = None
+        self.request_person(self.frame)
+        self.update_status()
+        self.render()
+        self.schedule_play()
+
+    def cancel_person(self):
+        self.person_token += 1
+        self.pending_person_frame = None
+        self.person_jobs.clear()
+
+    def request_person(self, frame):
+        if self.show_people.get() and self.person_error is None:
+            self.person_token += 1
+            self.pending_person_frame = frame
+            self.person_jobs.submit((self.person_token, frame.bgr))
+
+    def change_court_visibility(self):
+        self.update_status()
+        self.render()
+
+    def change_person_visibility(self):
+        self.cancel_person()
+        self.boxes = None
+        if self.frame is not None:
+            self.request_person(self.frame)
+        self.update_status()
+        self.render()
+        self.schedule_play()
+
+    def poll_results(self):
+        while True:
+            try:
+                kind, token, result, error = self.results.get_nowait()
+            except Empty:
+                break
+            if kind == "court" and token == self.court_token:
+                self.court_result = result
+                if error is not None:
+                    self.court_message = error
+                elif result["status"] == "detected":
+                    self.court_message = f"Fixed fit · {result['fitMs']:.0f} ms"
+                else:
+                    reason = result.get("reason", "insufficient evidence").replace("-", " ")
+                    self.court_message = f"Unavailable · {reason}"
+                self.update_status()
+                self.render()
+            elif kind == "people" and token == self.person_token and self.pending_person_frame is not None:
+                frame = self.pending_person_frame
+                self.pending_person_frame = None
+                self.person_error = error
+                self.present(frame, result)
+                self.schedule_play()
+        self.poll_timer = self.root.after(16, self.poll_results)
+
+    def read_time(self, frame_index):
+        value = self.capture.get(cv2.CAP_PROP_POS_MSEC)
+        if math.isfinite(value) and (value > 0 or frame_index == 0 and value == 0):
+            return value
+        return frame_index * 1000 / self.fps
+
+    def decode(self, index):
+        if index != self.next_index and not self.capture.set(cv2.CAP_PROP_POS_FRAMES, index):
+            return None
+        ok, bgr = self.capture.read()
+        if not ok or bgr is None:
+            self.next_index = -1
+            return None
+        reported_position = self.capture.get(cv2.CAP_PROP_POS_FRAMES)
+        if math.isfinite(reported_position) and reported_position >= 1:
+            index = round(reported_position) - 1
+        self.next_index = index + 1
+        return Frame(index, self.read_time(index), bgr)
+
+    def present(self, frame, boxes):
+        if frame is not self.frame:
+            self.frame_image = Image.fromarray(cv2.cvtColor(frame.bgr, cv2.COLOR_BGR2RGB))
+        self.frame = frame
+        self.boxes = boxes
+        self.frame_number.set(frame.index)
+        self.position.set(f"{format_time(frame.time_ms)}   ·   Frame {frame.index + 1:,}")
+        self.update_status()
+        self.render()
+
+    def update_status(self):
+        self.court_status.set(f"Court · {self.court_message}" if self.show_court.get() else "Court · Overlay hidden")
+        if not self.show_people.get():
+            status = "Overlay hidden"
+        elif self.person_error is not None:
+            status = self.person_error
+        elif self.frame is None:
+            status = "Open a video to detect people."
+        elif self.boxes is None:
+            status = "Analyzing frame…"
+        else:
+            status = f"{len(self.boxes)} detected on this frame"
+            if self.playing:
+                status += " · Playback follows analyzed frames"
+        self.person_status.set(f"Person boxes · {status}")
+
+    def queue_render(self, _event):
+        if self.render_timer is None:
+            self.render_timer = self.root.after_idle(self.render_after_resize)
+
+    def render_after_resize(self):
+        self.render_timer = None
+        self.render()
+
+    def render(self):
+        canvas = self.canvas
+        canvas.delete("all")
+        view_width = canvas.winfo_width()
+        view_height = canvas.winfo_height()
+        if self.frame_image is None:
+            canvas.create_text(view_width / 2, view_height / 2, text="Open a local video to start", fill="#D9E5EF", font=("Segoe UI", 14))
+            return
+        width, height = self.frame_image.size
+        scale = min(view_width / width, view_height / height)
+        fit_width = max(1, round(width * scale))
+        fit_height = max(1, round(height * scale))
+        x0 = (view_width - fit_width) / 2
+        y0 = (view_height - fit_height) / 2
+        if (fit_width, fit_height) != (width, height):
+            displayed = self.frame_image.resize((fit_width, fit_height), Image.Resampling.BILINEAR)
+        else:
+            displayed = self.frame_image
+        self.photo = ImageTk.PhotoImage(displayed, master=canvas)
+        canvas.create_image(x0, y0, image=self.photo, anchor="nw")
+
+        court = self.court_result
+        if self.show_court.get() and court and court["status"] == "detected":
+            if math.isclose(court["width"] / court["height"], width / height, rel_tol=0.02):
+                for (ax, ay), (bx, by) in court["lines"]:
+                    coordinates = (x0 + ax * fit_width / court["width"], y0 + ay * fit_height / court["height"],
+                                   x0 + bx * fit_width / court["width"], y0 + by * fit_height / court["height"])
+                    canvas.create_line(*coordinates, fill="#103436", width=4)
+                    canvas.create_line(*coordinates, fill="#62F1D9", width=2)
+            else:
+                self.court_status.set("Court · Overlay unavailable for this frame geometry")
+        if self.show_people.get() and self.boxes:
+            for left, top, right, bottom, score in self.boxes:
+                a = x0 + left * fit_width / width
+                b = y0 + top * fit_height / height
+                c = x0 + right * fit_width / width
+                d = y0 + bottom * fit_height / height
+                canvas.create_rectangle(a, b, c, d, outline="#131621", width=4)
+                canvas.create_rectangle(a, b, c, d, outline="#FFCD56", width=2)
+                label_y = max(y0 + 1, b - 20)
+                label = canvas.create_text(a + 5, label_y + 2, text=f"{score:.0%}", anchor="nw", fill="#131621", font=("Segoe UI", 9, "bold"))
+                bounds = canvas.bbox(label)
+                tag = canvas.create_rectangle(bounds[0] - 3, bounds[1] - 1, bounds[2] + 3, bounds[3] + 1, fill="#FFCD56", outline="")
+                canvas.tag_lower(tag, label)
+
+    def cancel_seek(self):
+        if self.seek_timer is not None:
+            self.root.after_cancel(self.seek_timer)
+            self.seek_timer = None
+
+    def schedule_seek(self, value):
+        self.pause()
+        self.cancel_seek()
+        self.seek_timer = self.root.after(50, self.seek, round(float(value)))
+
+    def seek(self, index):
+        self.cancel_seek()
+        if self.capture is None:
+            return
+        index = max(0, index)
+        if self.frame_count:
+            index = min(index, self.frame_count - 1)
+        if self.frame is not None and index == self.frame.index:
+            return
+        self.cancel_person()
+        frame = self.decode(index)
+        if frame is None:
+            self.file_message.set(f"Could not read frame {index + 1:,}.")
+            self.frame_number.set(self.frame.index)
+            if self.boxes is None:
+                self.request_person(self.frame)
+            return
+        self.eof = False
+        self.file_message.set("")
+        self.request_person(frame)
+        self.present(frame, None)
+
+    def step(self, delta):
+        if self.frame is not None:
+            self.pause()
+            self.seek(self.frame.index + delta)
+
+    def toggle_play(self):
+        if self.frame is None:
+            return
+        if self.playing:
+            self.pause()
+            return
+        if self.eof or self.frame_count and self.frame.index >= self.frame_count - 1:
+            self.seek(0)
+        self.playing = True
+        self.play_button.configure(text="Pause")
+        self.file_message.set("")
+        self.frame_started = monotonic()
+        self.update_status()
+        self.schedule_play()
+
+    def schedule_play(self):
+        if self.playing and self.play_timer is None and self.pending_person_frame is None:
+            wait = max(1, round((self.frame_started + 1 / self.fps - monotonic()) * 1000))
+            self.play_timer = self.root.after(wait, self.advance)
+
+    def advance(self):
+        self.play_timer = None
+        if not self.playing or self.pending_person_frame is not None:
+            return
+        index = self.frame.index + 1
+        if self.frame_count and index >= self.frame_count:
+            self.eof = True
+            self.pause()
+            return
+        self.frame_started = monotonic()
+        frame = self.decode(index)
+        if frame is None:
+            self.eof = True
+            self.pause()
+            if self.frame_count:
+                self.file_message.set(f"Playback stopped at frame {self.frame.index + 1:,}.")
+            return
+        self.request_person(frame)
+        if self.pending_person_frame is None:
+            self.present(frame, None)
+            self.schedule_play()
+
+    def pause(self):
+        if self.play_timer is not None:
+            self.root.after_cancel(self.play_timer)
+            self.play_timer = None
+        if self.pending_person_frame is not None and self.pending_person_frame is not self.frame:
+            self.cancel_person()
+        self.playing = False
+        self.play_button.configure(text="Play")
+        self.update_status()
+
+    def close(self):
+        self.pause()
+        self.cancel_seek()
+        self.root.after_cancel(self.poll_timer)
+        if self.render_timer is not None:
+            self.root.after_cancel(self.render_timer)
+        self.court_jobs.close()
+        self.person_jobs.close()
+        if self.capture is not None:
+            self.capture.release()
+        self.root.destroy()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("video", nargs="?", type=Path, help="Path to a local video")
+    args = parser.parse_args()
+    root = tk.Tk()
+    viewer = Viewer(root)
+    if args.video is not None:
+        root.after_idle(viewer.open_video, args.video)
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()

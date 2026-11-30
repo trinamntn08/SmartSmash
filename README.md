@@ -71,6 +71,19 @@ npm run apk
 
 Install `.tmp/deliverables/SmartSmash-preview.apk` on the test phone, open **SmartSmash Preview**, and tap **Load local file** to choose an MP4 from the phone. The APK is debug-signed and runs offline. Local decoding depends on the device’s WebView support for H.264 via WebCodecs. [Android preview decision](docs/decisions/0003-package-the-android-preview.md)
 
+## Local R&D viewer
+
+From a Windows checkout with Node.js 24, Python 3.10, FFmpeg and FFprobe on PATH, run one of these PowerShell commands.
+
+```powershell
+npm run rd:viewer
+npm run rd:viewer -- "D:\Videos\badminton.mp4"
+```
+
+The first launch installs Python dependencies into `.tmp/rd-venv` and downloads the same verified person model used by the app. Follow-up launches use the local environment and model. The viewer opens a desktop window and reads the recording locally. Use **Open video** to choose another file. Playback is silent. The viewer supports the local video formats and codecs its decoders can open.
+
+Seek or step through the video to inspect person bounding boxes for the displayed frame and the fitted court lines. Toggle either overlay while reviewing. Person inference can slow playback. Court lines show the fitted geometry for fixed framing. After editing a court algorithm, use **Rerun analysis** to test it against the open video. Sampled pixels are cached in `.tmp/rd-court-cache` so a rerun can skip video decoding. [Local viewer plan and checks](docs/plans/local-rd-viewer.md)
+
 ## Automatic active-play timing
 
 Open an AVC recording through **Load local file** or a direct MP4 link. The replay's **Elapsed time** estimates supported active play at the displayed frame. Rally analysis runs locally and publishes a reviewed prefix. **Export rally intervals** saves source-linked timestamps, frame IDs, evidence and excluded gaps as JSON.

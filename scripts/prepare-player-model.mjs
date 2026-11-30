@@ -34,6 +34,8 @@ await Promise.all([
     '8707eef0533987efc5b155d64761eeb6e20793f50b9bd1a68dad1cf4719d0ed8'),
 ]);
 
-for (const asset of ['vision_wasm_module_internal.js', 'vision_wasm_module_internal.wasm']) {
-  await copyFile(new URL(asset, runtime), new URL(asset, target));
+if (!process.argv.includes('--model-only')) {
+  for (const asset of ['vision_wasm_module_internal.js', 'vision_wasm_module_internal.wasm']) {
+    await copyFile(new URL(asset, runtime), new URL(asset, target));
+  }
 }
