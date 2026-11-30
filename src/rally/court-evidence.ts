@@ -4,12 +4,19 @@ export interface CourtEvidence {
   readonly width: number;
   readonly height: number;
   readonly samples: readonly Uint8Array[];
+  readonly color?: Uint8ClampedArray;
 }
 
 export interface ImageLine {
   readonly x: number;
   readonly y: number;
   readonly offset: number;
+}
+
+export interface LineProbe {
+  readonly x: number;
+  readonly y: number;
+  readonly side: number;
 }
 
 const vicinity = [-2, -1, 0, 1, 2].flatMap((y) => [-2, -1, 0, 1, 2]
@@ -42,7 +49,11 @@ export function buildCourtEvidence({ width, height, samples }: CourtEvidence) {
     }
   }
 
-  const proximity = new Float32Array(image.length);
+  return { width, height, ridges, proximity: expandRidges(ridges, width, height), motion };
+}
+
+function expandRidges(ridges: Float32Array, width: number, height: number): Float32Array {
+  const proximity = new Float32Array(ridges.length);
   const nearby = vicinity.map(({ x, y, weight }) => ({ offset: y * width + x, weight }));
   for (let y = 2; y < height - 2; y++) {
     for (let x = 2; x < width - 2; x++) {
@@ -52,35 +63,84 @@ export function buildCourtEvidence({ width, height, samples }: CourtEvidence) {
       proximity[pixel] = best;
     }
   }
-  return { width, height, ridges, proximity, motion };
+  return proximity;
+}
+
+/** Isolate markings next to the dominant foreground floor color, independent of brightness. */
+export function focusOnFloor(evidence: ReturnType<typeof buildCourtEvidence>, color: Uint8ClampedArray) {
+  const { width, height } = evidence;
+  const bins = 33;
+  const counts = new Uint32Array(bins ** 2);
+  const chroma = new Int16Array(width * height).fill(-1);
+  for (let pixel = 0; pixel < chroma.length; pixel++) {
+    const offset = pixel * 4;
+    const red = color[offset];
+    const green = color[offset + 1];
+    const blue = color[offset + 2];
+    if (Math.max(red, green, blue) - Math.min(red, green, blue) < 18) continue;
+    const rg = Math.round((red - green) / 16) + 16;
+    const bg = Math.round((blue - green) / 16) + 16;
+    chroma[pixel] = bg * bins + rg;
+  }
+  let observed = 0;
+  for (let y = Math.floor(height * 0.65); y < height * 0.90; y += 3) {
+    for (let x = Math.floor(width * 0.25); x < width * 0.75; x += 3) {
+      const bin = chroma[y * width + x];
+      if (bin >= 0) counts[bin]++;
+      observed++;
+    }
+  }
+  const peak = counts.reduce((best, count, bin) => count > counts[best] ? bin : best, 0);
+  const redGreen = peak % bins;
+  const blueGreen = Math.floor(peak / bins);
+  const neighbors = counts.map((_, bin) => Number(Math.abs(bin % bins - redGreen) <= 1 &&
+    Math.abs(Math.floor(bin / bins) - blueGreen) <= 1));
+  const colorCoverage = counts.reduce((sum, count, bin) => sum + count * neighbors[bin], 0) / observed;
+  if (colorCoverage < 0.35) return null;
+
+  const ridges = evidence.ridges.slice();
+  const offsets = [-3, 0, 3].flatMap((y) => [-3, 0, 3].map((x) => y * width + x));
+  for (let pixel = 0; pixel < ridges.length; pixel++) {
+    if (ridges[pixel] === 0) continue;
+    let matched = 0;
+    for (const offset of offsets) matched += neighbors[chroma[pixel + offset]] ?? 0;
+    if (matched < 3) ridges[pixel] = 0;
+  }
+  return { ...evidence, ridges, proximity: expandRidges(ridges, width, height) };
+}
+
+export function lineProbes(
+  [first, second]: readonly [Point, Point], ridges: Float32Array, width: number, height: number, spacing: number,
+): LineProbe[] {
+  const probes: LineProbe[] = [];
+  const dx = second.x - first.x;
+  const dy = second.y - first.y;
+  const length = Math.hypot(dx, dy);
+  const normalX = dy / length;
+  const normalY = -dx / length;
+  const side = Math.round(3.5 * normalX) + Math.round(3.5 * normalY) * width;
+  const steps = Math.ceil(length / spacing);
+  for (let index = 0; index < steps; index++) {
+    const fraction = (index + 0.5) / steps;
+    const x = Math.round(first.x + dx * fraction);
+    const y = Math.round(first.y + dy * fraction);
+    if (x < 6 || x >= width - 6 || y < 6 || y >= height - 6) continue;
+    let center = y * width + x;
+    for (const direction of [-2, -1, 1, 2]) {
+      const nearby = (y + Math.round(normalY * direction)) * width + x + Math.round(normalX * direction);
+      if (ridges[nearby] > ridges[center]) center = nearby;
+    }
+    if (ridges[center] >= 0.27) probes.push({ x: center % width, y: Math.floor(center / width), side });
+  }
+  return probes;
 }
 
 /** Check that enough of the fitted markings recur at the same pixels across the sampled clip. */
 export function hasStableLines(
   { width, height, samples }: CourtEvidence, ridges: Float32Array, lines: readonly (readonly [Point, Point])[],
 ): boolean {
-  const probes: { readonly center: number; readonly side: number }[] = [];
-  for (const [first, second] of lines) {
-    const dx = second.x - first.x;
-    const dy = second.y - first.y;
-    const length = Math.hypot(dx, dy);
-    const stepX = dy / length;
-    const stepY = -dx / length;
-    const side = Math.round(3.5 * stepX) + Math.round(3.5 * stepY) * width;
-    const steps = Math.ceil(length / 8);
-    for (let index = 0; index < steps; index++) {
-      const fraction = (index + 0.5) / steps;
-      const x = Math.round(first.x + dx * fraction);
-      const y = Math.round(first.y + dy * fraction);
-      if (x < 6 || x >= width - 6 || y < 6 || y >= height - 6) continue;
-      let center = y * width + x;
-      for (const direction of [-2, -1, 1, 2]) {
-        const nearby = (y + Math.round(stepY * direction)) * width + x + Math.round(stepX * direction);
-        if (ridges[nearby] > ridges[center]) center = nearby;
-      }
-      if (ridges[center] >= 0.27) probes.push({ center, side });
-    }
-  }
+  const probes = lines.flatMap((line) => lineProbes(line, ridges, width, height, 8))
+    .map(({ x, y, side }) => ({ center: y * width + x, side }));
   if (probes.length < 18) return false;
   return samples.every((sample) => {
     let supported = 0;

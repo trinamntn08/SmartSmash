@@ -1,18 +1,34 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { Point } from '../geometry/projective';
 import type { PresentationReviewMedia } from '../media/contracts';
 import { presentationPositionAt } from '../media/presentation-clock';
+import type { createCourtFrameAligner } from '../rally/court-alignment';
 
 interface PlaybackRun {
   callback: number;
 }
 
-export function useRecordingPlayback(media: PresentationReviewMedia, onPresent: (position: number) => void) {
+interface PresentedFrame {
+  readonly position: number;
+  readonly courtOffset?: Point | null;
+}
+
+export function useRecordingPlayback(
+  media: PresentationReviewMedia,
+  onPresent: (position: number) => void,
+  alignCourt?: ReturnType<typeof createCourtFrameAligner>,
+) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const activeRun = useRef<PlaybackRun | null>(null);
+  const activeAligner = useRef(alignCourt);
   const [playing, setPlaying] = useState(false);
-  const [presentedPosition, setPresentedPosition] = useState<number | null>(null);
+  const [presentedFrame, setPresentedFrame] = useState<PresentedFrame | null>(null);
   const [failure, setFailure] = useState(false);
   const { recording, playbackOffsetUs, index: { frames } } = media;
+
+  useLayoutEffect(() => {
+    activeAligner.current = alignCourt;
+  }, [alignCourt]);
 
   const pause = useCallback(() => {
     const video = videoRef.current;
@@ -34,7 +50,7 @@ export function useRecordingPlayback(media: PresentationReviewMedia, onPresent: 
     };
     const fail = () => {
       pause();
-      setPresentedPosition(null);
+      setPresentedFrame(null);
       setFailure(true);
     };
     video.addEventListener('ended', finish);
@@ -60,8 +76,8 @@ export function useRecordingPlayback(media: PresentationReviewMedia, onPresent: 
       return;
     }
     setFailure(false);
-    if (presentedPosition !== position || video.ended) {
-      setPresentedPosition(null);
+    if (presentedFrame?.position !== position || video.ended) {
+      setPresentedFrame(null);
       // Seek just inside the displayed sample to account for timestamp rounding.
       video.currentTime = Math.max(0, (frames[position].presentationUs + playbackOffsetUs + 1) / 1_000_000);
     }
@@ -80,10 +96,12 @@ export function useRecordingPlayback(media: PresentationReviewMedia, onPresent: 
       if (video.seeking) return;
       const next = presentationPositionAt(frames, mediaTime * 1_000_000 - playbackOffsetUs);
       if (next < position) return;
-      setPresentedPosition(next);
+      const courtOffset = activeAligner.current?.(video);
+      setPresentedFrame((previous) => previous?.position === next && previous.courtOffset === courtOffset
+        ? previous : { position: next, courtOffset });
       onPresent(next);
     }
   }
 
-  return { videoRef, playing, presentedPosition, failure, pause, play };
+  return { videoRef, playing, presentedFrame, failure, pause, play };
 }

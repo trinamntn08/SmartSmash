@@ -1,9 +1,11 @@
 import { distance, fitHomography, mapQuad, projectPoint, sameFiniteSide, type Matrix3, type Point, type Quad } from '../geometry/projective';
-import { buildCourtEvidence, findLines, hasStableLines, intersect, type CourtEvidence } from './court-evidence';
+import { buildCourtAlignment, findCourtOffset, type CourtAlignment } from './court-alignment';
+import { buildCourtEvidence, findLines, focusOnFloor, hasStableLines, intersect, type CourtEvidence } from './court-evidence';
 import { doublesCourt } from './court';
 
 export type AutomaticCourtResult =
-  | { readonly status: 'detected'; readonly corners: Quad<Point>; readonly lines: readonly (readonly [Point, Point])[] }
+  | { readonly status: 'detected'; readonly corners: Quad<Point>; readonly lines: readonly (readonly [Point, Point])[];
+    readonly alignment?: CourtAlignment }
   | { readonly status: 'unavailable'; readonly reason: 'insufficient-evidence' | 'ambiguous-court' };
 
 const { widthM, lengthM } = doublesCourt;
@@ -177,9 +179,7 @@ function sameCourt(first: Quad<Point>, second: Quad<Point>): boolean {
   return first.reduce((sum, point, index) => sum + distance(point, second[index]), 0) / 4 < Math.max(width * 0.23, 12);
 }
 
-export function findCourt(input: CourtEvidence): AutomaticCourtResult {
-  if (input.samples.length < 2) return { status: 'unavailable', reason: 'insufficient-evidence' };
-  const evidence = buildCourtEvidence(input);
+function fitCourt(input: CourtEvidence, evidence: ReturnType<typeof buildCourtEvidence>, allowReframing: boolean): AutomaticCourtResult {
   const { width, height, motion } = evidence;
   const candidates = findCandidates(evidence);
   if (candidates.length === 0) return { status: 'unavailable', reason: 'insufficient-evidence' };
@@ -193,10 +193,22 @@ export function findCourt(input: CourtEvidence): AutomaticCourtResult {
 
   const transform = fitHomography(outline, best.corners)!;
   const lines = floorLines.map(([start, end]) => [projectPoint(transform, start)!, projectPoint(transform, end)!] as const);
-  if (!hasStableLines(input, evidence.ridges, lines)) return { status: 'unavailable', reason: 'insufficient-evidence' };
-  return {
-    status: 'detected',
-    corners: best.corners,
-    lines,
-  };
+  if (!allowReframing) {
+    if (!hasStableLines(input, evidence.ridges, lines)) return { status: 'unavailable', reason: 'insufficient-evidence' };
+    return { status: 'detected', corners: best.corners, lines };
+  }
+  const alignment = buildCourtAlignment(width, height, evidence.ridges, lines);
+  if (!alignment || !input.samples.every((sample) => findCourtOffset(alignment, sample))) {
+    return { status: 'unavailable', reason: 'insufficient-evidence' };
+  }
+  return { status: 'detected', corners: best.corners, lines, alignment };
+}
+
+export function findCourt(input: CourtEvidence): AutomaticCourtResult {
+  if (input.samples.length < 2) return { status: 'unavailable', reason: 'insufficient-evidence' };
+  const evidence = buildCourtEvidence(input);
+  const result = fitCourt(input, evidence, false);
+  if (result.status === 'detected' || result.reason === 'ambiguous-court' || !input.color) return result;
+  const floor = focusOnFloor(evidence, input.color);
+  return floor ? fitCourt(input, floor, true) : result;
 }

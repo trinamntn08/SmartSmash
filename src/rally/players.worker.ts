@@ -3,6 +3,7 @@ import { invertMatrix3, projectPoint, type Point } from '../geometry/projective'
 import { sameOriginFetch } from '../media/same-origin-fetch';
 import { scanAvc } from '../media/scan-avc';
 import type { PlayerTrackingMessage, PlayerTrackingRequest } from './automatic-players';
+import { createCourtFrameAligner } from './court-alignment';
 import { calibrateCourt, doublesCourt } from './court';
 import { detectVideoCuts, readPlayerAppearance } from './player-image-evidence';
 import { assemblePlayerTracks, type PlayerDetection, type PlayerDetectionFrame } from './player-tracker';
@@ -27,7 +28,7 @@ function nearPlayerRegion(floor: readonly Point[], width: number, height: number
   return { x, y, width: right - x, height: bottom - y, canvas, context };
 }
 
-async function analyze({ recording, corners, width, height, assets, startUs, endUs }: PlayerTrackingRequest) {
+async function analyze({ recording, corners, width, height, assets, startUs, endUs, alignment }: PlayerTrackingRequest) {
   const toCourt = calibrateCourt(corners);
   const toSource = toCourt && invertMatrix3(toCourt);
   if (!toCourt || !toSource) return { status: 'unavailable', reason: 'insufficient-evidence' } as const;
@@ -42,18 +43,29 @@ async function analyze({ recording, corners, width, height, assets, startUs, end
   try {
     const observations: PlayerDetectionFrame[] = [];
     const isCut = detectVideoCuts();
+    const alignFrame = alignment && createCourtFrameAligner(alignment, width, height);
     let cutPending = false;
     let nextCutSampleUs = -Infinity;
     let progressPercent = -1;
     await scanAvc(recording, samplingPeriodUs, (frame, index, progress) => {
+      const percent = Math.floor(progress * 100);
+      if (percent > progressPercent) {
+        send({ type: 'progress', fraction: progress });
+        progressPercent = percent;
+      }
+      const offset = alignFrame?.(frame);
+      if (offset === null) {
+        cutPending = true;
+        return;
+      }
       context.drawImage(frame, x, y, cropWidth, cropHeight, 0, 0, canvas.width, canvas.height);
       const { detections } = detector.detect(canvas);
       const players: PlayerDetection[] = [];
       for (const { boundingBox: box, categories } of detections) {
         if (!box || box.height < 15 || box.originY + box.height >= canvas.height - 2) continue;
         const groundPx = {
-          x: x + (box.originX + box.width / 2) * cropWidth / canvas.width,
-          y: y + (box.originY + box.height) * cropHeight / canvas.height,
+          x: x + (box.originX + box.width / 2) * cropWidth / canvas.width - (offset?.x ?? 0),
+          y: y + (box.originY + box.height) * cropHeight / canvas.height - (offset?.y ?? 0),
         };
         const position = projectPoint(toCourt, groundPx);
         if (!position || position.y >= netY) continue;
@@ -63,11 +75,6 @@ async function analyze({ recording, corners, width, height, assets, startUs, end
       }
       observations.push({ frameId: index.id, timeUs: index.presentationUs, players, cutBefore: cutPending });
       cutPending = false;
-      const percent = Math.floor(progress * 100);
-      if (percent > progressPercent) {
-        send({ type: 'progress', fraction: progress });
-        progressPercent = percent;
-      }
     }, new AbortController().signal, (frame, selected) => {
       if (!selected && frame.timestamp < nextCutSampleUs) return;
       if (isCut(frame)) cutPending = true;

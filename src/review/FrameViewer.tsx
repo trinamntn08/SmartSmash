@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FormEvent, MouseEvent, RefObject } from 'react';
 import type { ReviewMedia } from '../media/contracts';
 import type { IndexedFrame, Point } from '../measurement/contracts';
 import type { RallyFrameView, RallyPlayerView } from '../rally/analysis';
 import type { AutomaticCourtResult } from '../rally/automatic-court';
+import type { createCourtFrameAligner } from '../rally/court-alignment';
 import { formatReferenceTime } from '../rally/reference';
 import { RallyFrameMetrics, RallyPlayerMarkers } from './RallyOverlays';
 import { RallyMetrics } from './RallyPreview';
@@ -32,11 +33,18 @@ interface FrameViewerProps {
   readonly automatic?: {
     readonly court: Extract<AutomaticCourtResult, { status: 'detected' }> | null;
     readonly players?: readonly RallyPlayerView[];
+    readonly alignCourt?: ReturnType<typeof createCourtFrameAligner>;
     readonly video: {
       readonly ref: RefObject<HTMLVideoElement | null>;
       readonly frameId: string | null;
+      readonly courtOffset?: Point | null;
     };
   };
+}
+
+interface LoadedFrame {
+  readonly id: string;
+  readonly afterNativeId: string | null;
 }
 
 export function FrameViewer({
@@ -44,7 +52,8 @@ export function FrameViewer({
   playback, onPlaybackChange, showNavigation, reviewedCount, resultSpeedKmh, rally, automatic,
 }: FrameViewerProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [loadedFrame, setLoadedFrame] = useState<{ id: string; afterNativeId: string | null } | null>(null);
+  const [loadedFrame, setLoadedFrame] = useState<LoadedFrame | null>(null);
+  const [pausedAlignment, setPausedAlignment] = useState<{ frame: LoadedFrame; offset: Point | null } | null>(null);
   const [failure, setFailure] = useState(false);
   const [readAttempt, setReadAttempt] = useState(0);
   const [zoom, setZoom] = useState('100');
@@ -62,7 +71,14 @@ export function FrameViewer({
   const nativeVisible = nativeFrameId !== null && (nativePlaying || loadedFrame?.afterNativeId !== nativeFrameId);
   const ready = nativeVisible ? nativeFrameId === frame.id : canvasReady;
   const hasImage = nativeVisible || loadedFrame !== null;
+  const alignCourt = automatic?.alignCourt;
+  const courtOffset = nativeVisible ? automatic?.video.courtOffset
+    : pausedAlignment?.frame === loadedFrame ? pausedAlignment.offset : null;
+  const showOverlays = ready && (!alignCourt || courtOffset != null);
   const playerMarkers = automatic?.players ?? rally?.players;
+  const alignedMarkers = courtOffset && playerMarkers ? playerMarkers.map((player) => player.pointPx ? {
+    ...player, pointPx: { x: player.pointPx.x + courtOffset.x, y: player.pointPx.y + courtOffset.y },
+  } : player) : playerMarkers;
   const videoTimeUs = media.timeline === 'presentation' ? frame.presentationUs : undefined;
   const canPlace = ready && placement !== null && !playback && Boolean(onPlace);
   const captureMetric = frame.captureUs === null
@@ -92,6 +108,12 @@ export function FrameViewer({
     });
     return () => request.abort();
   }, [media, frame.id, width, height, onFrameReady, onPlaybackChange, readAttempt, nativePlaying, hasNativePlayback, afterNativeId]);
+
+  useLayoutEffect(() => {
+    if (alignCourt && canvasReady && !nativeVisible && loadedFrame && canvas.current) {
+      setPausedAlignment({ frame: loadedFrame, offset: alignCourt(canvas.current) });
+    }
+  }, [alignCourt, canvasReady, nativeVisible, loadedFrame]);
 
   function navigateDraft() {
     if (!positionDraft || positionDraft.from !== position) return;
@@ -167,9 +189,9 @@ export function FrameViewer({
                 </span>
               ))}
             </div>
-            {ready && automatic?.court && <CourtOutline court={automatic.court}
-              width={media.geometry.width} height={media.geometry.height} />}
-            {ready && playerMarkers && <RallyPlayerMarkers players={playerMarkers}
+            {showOverlays && automatic?.court && <CourtOutline court={automatic.court}
+              offset={courtOffset ?? undefined} width={media.geometry.width} height={media.geometry.height} />}
+            {showOverlays && alignedMarkers && <RallyPlayerMarkers players={alignedMarkers}
               width={media.geometry.width} height={media.geometry.height} />}
             {!ready && (!hasNativePlayback || !hasImage) && <div className="frame-wait" role="status">
               {failure ? <>
@@ -231,8 +253,9 @@ export function FrameViewer({
   );
 }
 
-function CourtOutline({ court, width, height }: {
+function CourtOutline({ court, offset, width, height }: {
   readonly court: Extract<AutomaticCourtResult, { status: 'detected' }>;
+  readonly offset?: Point;
   readonly width: number;
   readonly height: number;
 }) {
@@ -240,9 +263,11 @@ function CourtOutline({ court, width, height }: {
   const lines = court.lines.map(([start, end]) => `M ${start.x} ${start.y} L ${end.x} ${end.y}`).join(' ');
   return <svg className="automatic-court-overlay" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none"
     role="img" aria-label="Detected badminton court">
-    <path className="court-line-shadow" d={lines} vectorEffect="non-scaling-stroke" />
-    <polygon className="court-line-shadow" points={outline} vectorEffect="non-scaling-stroke" />
-    <path className="court-interior-lines" d={lines} vectorEffect="non-scaling-stroke" />
-    <polygon className="court-boundary" points={outline} vectorEffect="non-scaling-stroke" />
+    <g transform={offset && `translate(${offset.x} ${offset.y})`}>
+      <path className="court-line-shadow" d={lines} vectorEffect="non-scaling-stroke" />
+      <polygon className="court-line-shadow" points={outline} vectorEffect="non-scaling-stroke" />
+      <path className="court-interior-lines" d={lines} vectorEffect="non-scaling-stroke" />
+      <polygon className="court-boundary" points={outline} vectorEffect="non-scaling-stroke" />
+    </g>
   </svg>;
 }

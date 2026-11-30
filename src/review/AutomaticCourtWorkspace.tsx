@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { PresentationReviewMedia } from '../media/contracts';
 import { detectCourt } from '../rally/automatic-court';
 import type { AutomaticCourtResult } from '../rally/automatic-court';
 import { trackPlayers } from '../rally/automatic-players';
 import type { AutomaticPlayersResult } from '../rally/automatic-players';
 import { playerMovementAt } from '../rally/court';
+import { createCourtFrameAligner } from '../rally/court-alignment';
 import { FrameViewer } from './FrameViewer';
 import { PlayerAnalytics } from './RallyOverlays';
 import { useRecordingPlayback } from './useRecordingPlayback';
@@ -18,12 +19,16 @@ export function AutomaticCourtWorkspace({ media }: { readonly media: Presentatio
   const [playerProgress, setPlayerProgress] = useState(0);
   const [position, setPosition] = useState(0);
   const [readyFrame, setReadyFrame] = useState<string | null>(null);
-  const playback = useRecordingPlayback(media, setPosition);
+  const court = analysis?.status === 'detected' ? analysis : null;
+  const alignment = court?.alignment;
+  const { width, height } = media.geometry;
+  const alignCourt = useMemo(() => alignment ? createCourtFrameAligner(alignment, width, height) : undefined,
+    [alignment, width, height]);
+  const playback = useRecordingPlayback(media, setPosition, alignCourt);
   const frames = media.index.frames;
   const frame = frames[position];
-  const nativeFrameId = playback.presentedPosition === null ? null : frames[playback.presentedPosition].id;
+  const nativeFrameId = playback.presentedFrame ? frames[playback.presentedFrame.position].id : null;
   const ready = readyFrame === frame.id || nativeFrameId === frame.id;
-  const court = analysis?.status === 'detected' ? analysis : null;
   const players = ready && playerAnalysis?.status === 'tracked'
     ? playerMovementAt(playerAnalysis.tracks, playerAnalysis.startUs, frame.presentationUs)
     : undefined;
@@ -43,7 +48,7 @@ export function AutomaticCourtWorkspace({ media }: { readonly media: Presentatio
     const request = new AbortController();
     void trackPlayers(media, court.corners, (fraction) => {
       if (!request.signal.aborted) setPlayerProgress(fraction);
-    }, request.signal).then((result) => {
+    }, request.signal, court.alignment).then((result) => {
       if (!request.signal.aborted) setPlayerAnalysis(result);
     }).catch(() => {
       if (!request.signal.aborted) setPlayerAnalysis({ status: 'failed' });
@@ -116,8 +121,8 @@ export function AutomaticCourtWorkspace({ media }: { readonly media: Presentatio
       {playback.failure && <p className="alert" role="alert">Playback is unavailable. You can still review individual frames.</p>}
       <FrameViewer media={media} position={position} frame={frame} onNavigate={navigate}
         placement={null} marks={[]} onFrameReady={setReadyFrame} playback={playback.playing} onPlaybackChange={playback.pause}
-        showNavigation reviewedCount={0} resultSpeedKmh={null} automatic={{ court, players,
-          video: { ref: playback.videoRef, frameId: nativeFrameId },
+        showNavigation reviewedCount={0} resultSpeedKmh={null} automatic={{ court, players, alignCourt,
+          video: { ref: playback.videoRef, frameId: nativeFrameId, courtOffset: playback.presentedFrame?.courtOffset },
         }} />
       {players && <PlayerAnalytics players={players} presentation scope="recording" />}
     </div>

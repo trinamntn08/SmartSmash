@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { distance, type Point } from '../../src/geometry/projective';
+import { findCourtOffset } from '../../src/rally/court-alignment';
 import { findCourt } from '../../src/rally/court-fit';
 
 const width = 480;
@@ -63,6 +64,25 @@ function expectCourt(result: ReturnType<typeof findCourt>, startsAt: number, cam
   expect(result.lines).toHaveLength(12);
 }
 
+function floorColors(image: Uint8Array) {
+  const color = new Uint8ClampedArray(image.length * 4);
+  image.forEach((value, pixel) => {
+    const floor = pixel >= width * 90 && value === 72;
+    color.set(floor ? [46, 79, 113, 255] : [value, value, value, 255], pixel * 4);
+  });
+  return color;
+}
+
+function translate(image: Uint8Array, dx: number, dy: number) {
+  const translated = new Uint8Array(image.length).fill(72);
+  for (let y = Math.max(0, -dy); y < Math.min(height, height - dy); y++) {
+    const left = Math.max(0, -dx);
+    const right = Math.min(width, width - dx);
+    translated.set(image.subarray(y * width + left, y * width + right), (y + dy) * width + left + dx);
+  }
+  return translated;
+}
+
 describe('automatic court fitting', () => {
   it('fits the full doubles layout from the original pixels', () => {
     expectCourt(findCourt(courtFixture([0], 3.05, 0)), 0, 3.05);
@@ -78,8 +98,27 @@ describe('automatic court fitting', () => {
   it('leaves the outline unavailable after a camera cut', () => {
     const fixed = courtFixture([0], 3.05);
     const differentAngle = courtFixture([0], 0.35);
+    const color = floorColors(fixed.samples[0]);
     fixed.samples[fixed.samples.length - 1] = differentAngle.samples[0];
-    expect(findCourt(fixed)).toEqual({ status: 'unavailable', reason: 'insufficient-evidence' });
+    expect(findCourt({ ...fixed, color })).toEqual({ status: 'unavailable', reason: 'insufficient-evidence' });
+  }, 15_000);
+
+  it('recovers the same marked court after a small change in framing', () => {
+    const fixed = courtFixture([0], 3.05, 0);
+    const color = floorColors(fixed.samples[0]);
+    fixed.samples[0] = translate(fixed.samples[0], 10, -6);
+    fixed.samples[1] = translate(fixed.samples[1], 10, -6);
+
+    const result = findCourt({ ...fixed, color });
+    expectCourt(result, 0, 3.05);
+    expect(result.status === 'detected' && result.alignment).toBeTruthy();
+    if (result.status !== 'detected' || !result.alignment) return;
+    const shifted = findCourtOffset(result.alignment, fixed.samples[0]);
+    const original = findCourtOffset(result.alignment, fixed.samples[4]);
+    expect(shifted).not.toBeNull();
+    expect(original).not.toBeNull();
+    expect(distance({ x: shifted!.x - original!.x, y: shifted!.y - original!.y }, { x: 10, y: -6 })).toBeLessThan(2);
+    expect(findCourtOffset(result.alignment, new Uint8Array(width * height).fill(72))).toBeNull();
   }, 15_000);
 
   it('abstains when a recording has insufficient court markings', () => {

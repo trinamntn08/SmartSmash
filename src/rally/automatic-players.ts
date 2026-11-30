@@ -1,5 +1,6 @@
 import type { Point, Quad } from '../geometry/projective';
 import type { ReviewMedia } from '../media/contracts';
+import type { CourtAlignment } from './court-alignment';
 import type { AutomaticPlayersResult } from './player-tracker';
 
 export type { AutomaticPlayersResult } from './player-tracker';
@@ -12,6 +13,7 @@ export interface PlayerTrackingRequest {
   readonly assets: string;
   readonly startUs: number;
   readonly endUs: number;
+  readonly alignment?: CourtAlignment;
 }
 
 export type PlayerTrackingMessage =
@@ -20,6 +22,7 @@ export type PlayerTrackingMessage =
 
 export async function trackPlayers(
   media: ReviewMedia, corners: Quad<Point>, onProgress: (fraction: number) => void, signal: AbortSignal,
+  alignment?: CourtAlignment,
 ): Promise<AutomaticPlayersResult> {
   signal.throwIfAborted();
   if (media.timeline !== 'presentation') return { status: 'unavailable', reason: 'insufficient-evidence' };
@@ -44,7 +47,7 @@ export async function trackPlayers(
     worker.onmessageerror = () => resolve({ status: 'unavailable', reason: 'model-unavailable' });
     worker.postMessage({
       recording: media.recording, corners, width, height, assets,
-      startUs: first.presentationUs, endUs: last.presentationUs,
+      startUs: first.presentationUs, endUs: last.presentationUs, alignment,
     } satisfies PlayerTrackingRequest);
   }).finally(() => {
     if (abort) signal.removeEventListener('abort', abort);
