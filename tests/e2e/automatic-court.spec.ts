@@ -1,8 +1,62 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 
 const recordingWithoutCourt = fileURLToPath(new URL('../../.tmp/browser-fixtures/unverified-retimed.mp4', import.meta.url));
 const fragmentedRecording = fileURLToPath(new URL('../../.tmp/browser-fixtures/fragmented-avc.mp4', import.meta.url));
+
+async function expectFullFrame(media: Locator, aspectRatio: number) {
+  await expect(async () => {
+    const layout = await media.evaluate((element) => {
+      const viewport = element.closest('.frame-viewport')!;
+      const frame = element.getBoundingClientRect();
+      const area = viewport.getBoundingClientRect();
+      return {
+        width: frame.width, height: frame.height,
+        leftGap: frame.left - area.left, rightGap: area.right - frame.right,
+        topGap: frame.top - area.top, bottomGap: area.bottom - frame.bottom,
+        horizontalOverflow: viewport.scrollWidth - viewport.clientWidth,
+        verticalOverflow: viewport.scrollHeight - viewport.clientHeight,
+      };
+    });
+    expect(layout.width).toBeGreaterThan(0);
+    expect(Math.abs(layout.height - layout.width / aspectRatio)).toBeLessThan(1);
+    expect(Math.abs(layout.leftGap - layout.rightGap)).toBeLessThan(1);
+    expect(Math.min(layout.leftGap, layout.rightGap, layout.topGap, layout.bottomGap)).toBeGreaterThanOrEqual(-1);
+    expect(layout.horizontalOverflow).toBe(0);
+    expect(layout.verticalOverflow).toBe(0);
+  }).toPass({ timeout: 5000 });
+}
+
+test('fits landscape, square, and portrait recordings without scrolling the video area', async ({ page }, testInfo) => {
+  for (const [width, height, viewport] of [
+    [1280, 720, { width: 1600, height: 730 }],
+    [480, 480, { width: 390, height: 640 }],
+    [360, 640, { width: 390, height: 640 }],
+  ] as const) {
+    const recording = testInfo.outputPath(`fit-${width}x${height}.mp4`);
+    mkdirSync(dirname(recording), { recursive: true });
+    execFileSync('ffmpeg', [
+      '-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=navy:size=${width}x${height}:rate=30:duration=2`,
+      '-c:v', 'libx264', '-threads', '1', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', recording,
+    ], { windowsHide: true });
+
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    await page.getByLabel('Recording', { exact: true }).setInputFiles(recording);
+    await page.getByRole('button', { name: 'Open recording', exact: true }).click();
+    const paused = page.getByTestId('review-frame');
+    await expect(paused).toHaveAttribute('data-frame-id', /:\d+$/);
+    await expectFullFrame(paused, width / height);
+
+    await page.getByRole('button', { name: 'Play recording', exact: true }).click();
+    const video = page.getByTestId('recording-video');
+    await expect(video).toHaveAttribute('data-frame-id', /:\d+$/);
+    await expectFullFrame(video, width / height);
+  }
+});
 
 test('opens a local MP4 and reports insufficient court evidence automatically', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

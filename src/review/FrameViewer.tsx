@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { FormEvent, MouseEvent, RefObject } from 'react';
+import type { CSSProperties, FormEvent, MouseEvent, RefObject } from 'react';
 import type { ReviewMedia } from '../media/contracts';
 import type { IndexedFrame, Point } from '../measurement/contracts';
 import type { RallyFrameView, RallyPlayerView } from '../rally/analysis';
@@ -62,6 +62,7 @@ export function FrameViewer({
   const count = media.index.frames.length;
   const width = Math.ceil(media.geometry.width);
   const height = Math.ceil(media.geometry.height);
+  const isZoomed = zoom !== '100';
   const nativeFrameId = automatic?.video.frameId ?? null;
   const canvasReady = loadedFrame?.id === frame.id && !failure;
   const hasNativePlayback = Boolean(automatic);
@@ -161,7 +162,7 @@ export function FrameViewer({
         <label className="inline-field">
           <span>Zoom</span>
           <select aria-label="Zoom" value={zoom} onChange={(event) => setZoom(event.target.value)}>
-            <option value="100">100%</option>
+            <option value="100">Fit</option>
             <option value="150">150%</option>
             <option value="200">200%</option>
             <option value="300">300%</option>
@@ -170,8 +171,11 @@ export function FrameViewer({
       </div>
       {rally && placement && !failure && <div className="rally-mark-metrics"><RallyFrameMetrics view={rally} videoTimeUs={videoTimeUs} /></div>}
       <div className="frame-stage">
-        <div className="frame-viewport">
-          <div className="frame-image" style={{ width: `${zoom}%`, aspectRatio: `${width} / ${height}` }}>
+        <div className={isZoomed ? 'frame-viewport is-zoomed' : 'frame-viewport'}
+          role={isZoomed ? 'region' : undefined} aria-label={isZoomed ? 'Pan zoomed video' : undefined}
+          tabIndex={isZoomed ? 0 : undefined}
+          style={{ '--frame-aspect': width / height, '--frame-zoom': Number(zoom) / 100 } as CSSProperties}>
+          <div className="frame-image">
             <canvas
               ref={canvas} width={width} height={height}
               aria-label="Decoded source frame" aria-hidden={nativeVisible || undefined}
