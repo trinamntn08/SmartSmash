@@ -11,6 +11,8 @@
 
 ## Milestone history
 
+- Automatic court detection accepts bright and dark markings with local brightness contrast. Type checking, 108 unit tests, and the Vite production build passed. Four Chrome checks passed against the production preview, including import and overlay display for a generated black-line MP4. Real black-lined wood footage remains unverified.
+
 - The repository has Git, editor conventions, project-scoped Codex configuration, and planning and review workflows.
 - The local Codex CLI discovered `AGENTS.md` and both skills. This milestone used the named `domain-builder`, `ui-builder`, and `change-reviewer` roles in the app client.
 - The first measurement work began on `feat/first-measurement`, based on `main` at `b8fcd4d`. The TypeScript core and Chrome desktop reviewer are ready for synthetic rehearsal. The import checkpoint requires generated AVC and a matching source-linked manifest. [Synthetic rehearsal](../README.md#development) · [Source-linked media decision](decisions/0002-source-linked-media-evidence.md)

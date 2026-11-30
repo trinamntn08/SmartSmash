@@ -15,6 +15,13 @@ export interface ImageLine {
 const vicinity = [-2, -1, 0, 1, 2].flatMap((y) => [-2, -1, 0, 1, 2]
   .map((x) => ({ x, y, weight: 1 - 0.15 * Math.hypot(x, y) })));
 
+function lineContrast(center: number, first: number, second: number): number {
+  // A marking must be brighter than both neighbours or darker than both.
+  const bright = center >= 85 ? center - Math.max(first, second) : 0;
+  const dark = Math.min(first, second) - center;
+  return Math.max(bright, dark);
+}
+
 export function buildCourtEvidence({ width, height, samples }: CourtEvidence) {
   const image = new Uint8Array(width * height);
   const motion = new Float32Array(image.length);
@@ -35,9 +42,10 @@ export function buildCourtEvidence({ width, height, samples }: CourtEvidence) {
     for (let x = 4; x < width - 4; x++) {
       const pixel = y * width + x;
       const center = image[pixel];
-      if (center < 85) continue;
       let contrast = 0;
-      for (const offset of offsets) contrast = Math.max(contrast, center - Math.max(image[pixel - offset], image[pixel + offset]));
+      for (const offset of offsets) {
+        contrast = Math.max(contrast, lineContrast(center, image[pixel - offset], image[pixel + offset]));
+      }
       ridges[pixel] = Math.min(1, Math.max(0, (contrast - 5) / 28));
     }
   }
@@ -85,7 +93,7 @@ export function hasStableLines(
   return samples.every((sample) => {
     let supported = 0;
     for (const { center, side } of probes) {
-      if (sample[center] - Math.max(sample[center - side], sample[center + side]) >= 8) supported++;
+      if (lineContrast(sample[center], sample[center - side], sample[center + side]) >= 8) supported++;
     }
     return supported >= probes.length * 0.38;
   });

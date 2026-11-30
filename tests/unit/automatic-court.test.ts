@@ -68,6 +68,12 @@ describe('automatic court fitting', () => {
     expectCourt(findCourt(courtFixture([0], 3.05, 0)), 0, 3.05);
   }, 15_000);
 
+  it('fits black markings on a light floor', () => {
+    const fixture = courtFixture([0], 3.05, 0);
+    const samples = fixture.samples.map((image) => image.map((pixel) => 255 - pixel));
+    expectCourt(findCourt({ ...fixture, samples }), 0, 3.05);
+  }, 15_000);
+
   it('selects the court with activity and abstains when two courts are equally plausible', () => {
     const starts = [0, 7.5];
     const cameraX = 6.8;
