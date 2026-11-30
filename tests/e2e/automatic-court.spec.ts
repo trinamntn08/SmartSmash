@@ -7,6 +7,14 @@ import { expect, test, type Locator } from '@playwright/test';
 const recordingWithoutCourt = fileURLToPath(new URL('../../.tmp/browser-fixtures/unverified-retimed.mp4', import.meta.url));
 const fragmentedRecording = fileURLToPath(new URL('../../.tmp/browser-fixtures/fragmented-avc.mp4', import.meta.url));
 
+function makeSizeFixture(recording: string, width: number, height: number) {
+  mkdirSync(dirname(recording), { recursive: true });
+  execFileSync('ffmpeg', [
+    '-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=navy:size=${width}x${height}:rate=30:duration=2`,
+    '-c:v', 'libx264', '-threads', '1', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', recording,
+  ], { windowsHide: true });
+}
+
 async function expectFullFrame(media: Locator, aspectRatio: number) {
   await expect(async () => {
     const layout = await media.evaluate((element) => {
@@ -37,11 +45,7 @@ test('fits landscape, square, and portrait recordings without scrolling the vide
     [360, 640, { width: 390, height: 640 }],
   ] as const) {
     const recording = testInfo.outputPath(`fit-${width}x${height}.mp4`);
-    mkdirSync(dirname(recording), { recursive: true });
-    execFileSync('ffmpeg', [
-      '-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=navy:size=${width}x${height}:rate=30:duration=2`,
-      '-c:v', 'libx264', '-threads', '1', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', recording,
-    ], { windowsHide: true });
+    makeSizeFixture(recording, width, height);
 
     await page.setViewportSize(viewport);
     await page.goto('/');
@@ -56,6 +60,38 @@ test('fits landscape, square, and portrait recordings without scrolling the vide
     await expect(video).toHaveAttribute('data-frame-id', /:\d+$/);
     await expectFullFrame(video, width / height);
   }
+});
+
+test('can retry a failed frame in a very wide recording', async ({ page }, testInfo) => {
+  const recording = testInfo.outputPath('very-wide.mp4');
+  makeSizeFixture(recording, 1080, 96);
+  await page.addInitScript(() => {
+    let failRead = true;
+    window.addEventListener('resume-frame-reads', () => { failRead = false; }, { once: true });
+    const postMessage = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (message: unknown, ...options: []) {
+      const request = message as { type?: string; id?: number } | null;
+      if (failRead && request?.type === 'read') {
+        queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', { data: {
+          type: 'failed', id: request.id, issue: { kind: 'decoder', code: 'test-decode', message: 'Test decode failure' },
+        } })));
+        return;
+      }
+      return postMessage.call(this, message, ...options);
+    };
+  });
+
+  await page.setViewportSize({ width: 390, height: 640 });
+  await page.goto('/');
+  await page.getByLabel('Recording', { exact: true }).setInputFiles(recording);
+  await page.getByRole('button', { name: 'Open recording', exact: true }).click();
+  const retry = page.getByRole('button', { name: 'Retry frame', exact: true });
+  await expect(retry).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('resume-frame-reads')));
+  await retry.click();
+  const paused = page.getByTestId('review-frame');
+  await expect(paused).toHaveAttribute('data-frame-id', /:\d+$/);
+  await expectFullFrame(paused, 1080 / 96);
 });
 
 test('opens a local MP4 and reports insufficient court evidence automatically', async ({ page }) => {
@@ -136,7 +172,7 @@ test('plays a fragmented recording continuously at its native rate and returns t
   const playback = await video.evaluate(async (element: HTMLVideoElement) => {
     const first = element.currentTime;
     const start = performance.now();
-    const stage = element.closest('.frame-image')!;
+    const stage = element.closest('.frame-stage')!;
     let decodedBlanket = Boolean(stage.querySelector('.frame-wait'));
     const observer = new MutationObserver(() => { decodedBlanket ||= Boolean(stage.querySelector('.frame-wait')); });
     observer.observe(stage, { childList: true, subtree: true });

@@ -197,14 +197,14 @@ export function FrameViewer({
               offset={courtOffset ?? undefined} width={media.geometry.width} height={media.geometry.height} />}
             {showOverlays && alignedMarkers && <RallyPlayerMarkers players={alignedMarkers}
               width={media.geometry.width} height={media.geometry.height} />}
-            {!ready && (!hasNativePlayback || !hasImage) && <div className="frame-wait" role="status">
-              {failure ? <>
-                <p>This frame could not be decoded.</p>
-                <button type="button" onClick={() => setReadAttempt((previous) => previous + 1)}>Retry frame</button>
-              </> : 'Decoding frame…'}
-            </div>}
           </div>
         </div>
+        {!ready && (!hasNativePlayback || !hasImage) && <div className="frame-wait" role="status">
+          {failure ? <>
+            <p>This frame could not be decoded.</p>
+            <button type="button" onClick={() => setReadAttempt((previous) => previous + 1)}>Retry frame</button>
+          </> : 'Decoding frame…'}
+        </div>}
         {hasNativePlayback && hasImage && failure && <div className="alert" role="status">
           <p>This frame could not be decoded.</p>
           <button type="button" onClick={() => setReadAttempt((previous) => previous + 1)}>Retry frame</button>

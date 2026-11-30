@@ -449,6 +449,8 @@ summary { cursor: pointer; color: #ddeaf4; }
 .inline-field { display: flex; align-items: center; gap: .48rem; font-size: .82rem; white-space: nowrap; color: var(--muted); }
 .inline-field input, .inline-field select { min-width: 0; }
 .frame-stage { position: relative; container-type: inline-size; }
+.frame-stage:has(> .frame-wait) { display: grid; grid-template-columns: minmax(0, 1fr); }
+.frame-stage:has(> .frame-wait) > .frame-viewport { grid-area: 1 / 1; }
 .frame-viewport {
   --frame-max-height: min(59dvh, 36rem);
   background: #0a121a;
@@ -500,15 +502,17 @@ summary { cursor: pointer; color: #ddeaf4; }
 .player-tracking-progress { display: flex; align-items: center; gap: .6rem; font-size: .8rem; font-variant-numeric: tabular-nums; }
 .player-tracking-progress progress { flex: 1; min-width: 0; height: .7rem; accent-color: var(--accent); }
 .frame-wait {
+  grid-area: 1 / 1;
   display: grid;
   align-content: center;
   justify-items: center;
   gap: .75rem;
-  position: absolute;
-  inset: 0;
+  min-height: 6rem;
+  padding: .65rem;
   background: #0c151ee8;
   z-index: 1;
   color: var(--muted);
+  text-align: center;
 }
 .frame-step { display: flex; gap: .35rem; }
 .frame-step button { min-width: 2.6rem; padding-inline: .55rem; }
