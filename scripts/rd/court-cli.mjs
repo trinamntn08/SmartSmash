@@ -104,7 +104,8 @@ async function main() {
     samples.push(luminance);
     if (index === Math.floor(count / 2)) color = rgba;
   }
-  const result = findActiveCourt({ width, height, samples, color });
+  // FFmpeg samples can yield a weak bright fit before the fitter sees the dark markings.
+  const result = findActiveCourt({ width, height, samples, color }, { checkWeakBrightFit: true });
   const base = { status: result.status, width: sourceWidth, height: sourceHeight, fitMs: Math.round(performance.now() - start) };
   const point = ({ x, y }) => [x * sourceWidth / width, y * sourceHeight / height];
   const output = result.status === 'detected' ? {

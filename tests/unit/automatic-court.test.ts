@@ -173,6 +173,30 @@ describe('automatic court fitting', () => {
     expect(distance({ x: shifted!.x - original!.x, y: shifted!.y - original!.y }, { x: 8, y: -5 })).toBeLessThan(2);
   }, 15_000);
 
+  it('uses the complete dark court when a partial bright layout also passes the fit checks', () => {
+    const cameraX = 6.8;
+    const fixture = courtFixture([0], cameraX, 0);
+    const bright = new Uint8Array(width * height);
+    const toImage = (x: number, y: number) => behindCourt(x + 7.5, y, cameraX);
+    for (const x of [0, 0.46, 6.1]) drawLine(bright, toImage(x, 0), toImage(x, lengthM));
+    for (const y of [0, 0.76, 13.4]) drawLine(bright, toImage(0, y), toImage(widthM, y));
+    const samples = fixture.samples.map((image) => image.map((value, pixel) => {
+      if (bright[pixel]) return 240;
+      if (value === 227) return 34;
+      return value === 164 ? 106 : 167;
+    }));
+    const color = Uint8ClampedArray.from({ length: width * height * 4 }, (_, index) =>
+      index % 4 === 3 ? 255 : samples[0][Math.floor(index / 4)]);
+    const input = { ...fixture, samples, color };
+    const brightFirst = findActiveCourt(input);
+    expect(brightFirst.status).toBe('detected');
+    expect(brightFirst).not.toHaveProperty('alignment.darkMarkings');
+
+    const checked = findActiveCourt(input, { checkWeakBrightFit: true });
+    expectCourt(checked, 0, cameraX);
+    expect(checked).toHaveProperty('alignment.darkMarkings', true);
+  }, 15_000);
+
   it('selects the court with activity and abstains when two courts are equally plausible', () => {
     const starts = [0, 7.5];
     const cameraX = 6.8;
