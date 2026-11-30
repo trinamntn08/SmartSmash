@@ -71,6 +71,18 @@ npm run apk
 
 Install `.tmp/deliverables/SmartSmash-preview.apk` on the test phone, open **SmartSmash Preview**, and tap **Load local file** to choose an MP4 from the phone. The APK is debug-signed and runs offline. Local decoding depends on the device’s WebView support for H.264 via WebCodecs. [Android preview decision](docs/decisions/0003-package-the-android-preview.md)
 
+## Automatic active-play timing
+
+Open an AVC recording through **Load local file** or a direct MP4 link. The replay's **Elapsed time** estimates supported active play at the displayed frame. Rally analysis runs locally and publishes a reviewed prefix. **Export rally intervals** saves source-linked timestamps, frame IDs, evidence and excluded gaps as JSON.
+
+Run this command to score a finished export against visual labels.
+
+```sh
+node scripts/benchmark-active-play.mjs --labels labels.json --result smartsmash-rally-intervals.json --tolerance-ms 250
+```
+
+Each entry in the labels file's `rallies` array supplies `startUs` and `endUs` as integer microseconds. Set a missing boundary to `null` and supply `supportedFromUs` or `supportedToUs` for that edge. [Timing basis and validation](docs/plans/automatic-active-play.md)
+
 ## Public reference checks
 
 Use `curl`, FFmpeg, FFprobe, and installed Chrome. The download caches the open Collet files, checks each published MD5, and keeps media outside Git. The validation command measures the published centre-of-mass trace through the calculation core and checks that ordinary video import keeps the two clips outside the capture-time speed workflow.

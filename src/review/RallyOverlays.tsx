@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import type { CSSProperties } from 'react';
 import type { Point } from '../measurement/contracts';
+import type { ActivePlayClock } from '../rally/active-play';
 import { doublesCourt } from '../rally/analysis';
 import type { RallyFrameView, RallyPlayerView } from '../rally/analysis';
 import { RallyMetrics } from './RallyPreview';
@@ -24,16 +25,34 @@ function elapsedTime(microseconds: number): string {
   return `${minutes}:${seconds}.${tenths % 10}`;
 }
 
-export function AutomaticReplayMetrics({ elapsedUs }: { readonly elapsedUs: number }) {
+export function AutomaticReplayMetrics({ clock, frameFailed }: {
+  readonly clock: ActivePlayClock | null;
+  readonly frameFailed: boolean;
+}) {
   const descriptionId = useId();
+  let elapsed = 'Seeking…';
+  let timingNote = 'Elapsed time counts detected active play.';
+  if (clock?.status === 'estimated' || clock?.status === 'uncertain') {
+    elapsed = elapsedTime(Math.round(clock.seconds * 1_000_000));
+    if (clock.status === 'uncertain') {
+      elapsed = `~${elapsed}`;
+      timingNote = 'This estimate counts supported play. Gaps may contain additional play.';
+    }
+  } else if (clock?.status === 'analyzing') {
+    elapsed = 'Analyzing…';
+    timingNote = 'Rally analysis has yet to reach this frame.';
+  } else if (clock?.status === 'unavailable' || frameFailed) {
+    elapsed = 'Unavailable';
+    timingNote = clock?.status === 'unavailable' ? clock.reason : 'The requested frame could not be decoded.';
+  }
   return <>
     <RallyMetrics label="Replay stats" descriptionId={descriptionId} metrics={[
-      { label: 'Elapsed time', value: elapsedTime(elapsedUs) },
+      { label: 'Elapsed time', value: elapsed },
       { label: 'Shots played', value: 'Unavailable' },
       { label: 'Shuttle speed', value: 'Unavailable' },
     ]} />
     <p className="replay-stats-note" id={descriptionId}>
-      Automatic shot counting is still in development. SmartSmash cannot yet verify capture timing and flight geometry for shuttle speed.
+      {timingNote} Automatic shot counting is still in development. SmartSmash cannot yet verify capture timing and flight geometry for shuttle speed.
     </p>
   </>;
 }

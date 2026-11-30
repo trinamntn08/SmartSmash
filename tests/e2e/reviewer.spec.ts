@@ -261,7 +261,8 @@ test('automatically reviews a linked retimed MP4 using video time', async ({ pag
     const id = await canvas.getAttribute('data-frame-id');
     return id?.startsWith(hash) && id !== firstSample;
   }).toBe(true);
-  await expect(page.getByRole('region', { name: 'Replay stats', exact: true }).getByText('00:00.3', { exact: true })).toBeVisible();
+  const stats = page.getByRole('region', { name: 'Replay stats', exact: true });
+  await expect(stats.locator('div').filter({ hasText: 'Elapsed time' }).getByText('Unavailable', { exact: true })).toBeVisible();
   await expect(page.getByText('signature=example')).toHaveCount(0);
 });
 

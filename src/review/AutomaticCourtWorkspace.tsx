@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { PresentationReviewMedia } from '../media/contracts';
+import { activePlayAt } from '../rally/active-play';
+import type { ActivePlayAnalysis, ActivePlayClock } from '../rally/active-play';
+import { analyzeActivePlay } from '../rally/automatic-active-play';
 import { detectCourt } from '../rally/automatic-court';
 import type { AutomaticCourtResult } from '../rally/automatic-court';
 import { trackPlayers } from '../rally/automatic-players';
@@ -17,6 +20,8 @@ type PlayerAnalysis = AutomaticPlayersResult
 export function AutomaticCourtWorkspace({ media }: { readonly media: PresentationReviewMedia }) {
   const [analysis, setAnalysis] = useState<CourtAnalysis | null>(null);
   const [playerAnalysis, setPlayerAnalysis] = useState<PlayerAnalysis>({ status: 'tracking', fraction: 0 });
+  const [activePlay, setActivePlay] = useState<ActivePlayAnalysis | null>(null);
+  const [activePlayFailed, setActivePlayFailed] = useState(false);
   const [position, setPosition] = useState(0);
   const court = analysis?.status === 'detected' ? analysis : null;
   const alignment = court?.alignment;
@@ -53,6 +58,47 @@ export function AutomaticCourtWorkspace({ media }: { readonly media: Presentatio
     });
     return () => request.abort();
   }, [court, media]);
+
+  useEffect(() => {
+    if (!court) return;
+    const request = new AbortController();
+    void analyzeActivePlay(media, court, (snapshot) => {
+      if (!request.signal.aborted) setActivePlay(snapshot);
+    }, request.signal).catch(() => {
+      if (!request.signal.aborted) setActivePlayFailed(true);
+    });
+    return () => request.abort();
+  }, [court, media]);
+
+  function activePlayClockAt(timeUs: number): ActivePlayClock {
+    if (analysis && !court) {
+      return { status: 'unavailable', reason: 'Elapsed time requires a reliably identified court.' };
+    }
+    const clock = activePlayAt(activePlay, timeUs);
+    return clock.status === 'analyzing' && activePlayFailed
+      ? { status: 'unavailable', reason: 'Rally analysis stopped before reaching this frame.' }
+      : clock;
+  }
+
+  function exportRallies() {
+    if (!activePlay) return;
+    const json = JSON.stringify({
+      kind: 'smartsmash-rally-intervals',
+      source: { ...media.index.clip, name: media.label, byteLength: media.byteLength },
+      ...activePlay,
+    }, null, 2);
+    const host = window.SmartSmashHost;
+    if (typeof host?.postMessage === 'function') {
+      host.postMessage(json);
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'smartsmash-rally-intervals.json';
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
 
   function navigate(next: number) {
     if (next < 0 || next >= frames.length) return;
@@ -116,12 +162,17 @@ export function AutomaticCourtWorkspace({ media }: { readonly media: Presentatio
       {playback.failure && <p className="alert" role="alert">Playback is unavailable. You can still review individual frames.</p>}
       <FrameViewer media={media} position={position} frame={frame} onNavigate={navigate}
         placement={null} marks={[]} playback={playback.playing} onPlaybackChange={playback.pause}
-        showNavigation reviewedCount={0} resultSpeedKmh={null} automatic={{ court, alignCourt, togglePlayback,
+        showNavigation reviewedCount={0} resultSpeedKmh={null} automatic={{ court, alignCourt, togglePlayback, activePlayClockAt,
           playersAt: (timeUs) => tracked && timeUs >= tracked.startUs && timeUs <= tracked.endUs
             ? playerMovementAt(tracked.tracks, tracked.startUs, timeUs) : undefined,
           trackingInProgress: court !== null && tracking !== null,
           video: { ref: playback.videoRef, position: playback.presentedFrame?.position ?? null, courtOffset: playback.presentedFrame?.courtOffset },
         }} />
+      {activePlay && (activePlay.reviewedThroughUs !== null || activePlay.complete) && <div className="actions">
+        <button type="button" onClick={exportRallies}>
+          {activePlay.complete ? 'Export rally intervals' : 'Export analyzed rally intervals'}
+        </button>
+      </div>}
     </div>
   </div>;
 }

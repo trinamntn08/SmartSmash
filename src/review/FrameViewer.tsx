@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent, MouseEvent, RefObject } from 'react';
 import type { ReviewMedia } from '../media/contracts';
 import type { IndexedFrame, Point } from '../measurement/contracts';
+import type { ActivePlayClock } from '../rally/active-play';
 import type { RallyFrameView, RallyPlayerView } from '../rally/analysis';
 import type { AutomaticCourtResult } from '../rally/automatic-court';
 import type { createCourtFrameAligner } from '../rally/court-alignment';
@@ -31,6 +32,7 @@ interface FrameViewerProps {
   readonly rally?: RallyFrameView;
   readonly automatic?: {
     readonly court: Extract<AutomaticCourtResult, { status: 'detected' }> | null;
+    readonly activePlayClockAt: (timeUs: number) => ActivePlayClock;
     readonly playersAt: (timeUs: number) => readonly RallyPlayerView[] | undefined;
     readonly trackingInProgress: boolean;
     readonly alignCourt?: ReturnType<typeof createCourtFrameAligner>;
@@ -88,6 +90,9 @@ export function FrameViewer({
   const displayedPosition = nativeVisible ? nativePosition : loadedFrame?.position ?? null;
   const hasImage = displayedPosition !== null;
   const displayedFrame = displayedPosition === null ? null : media.index.frames[displayedPosition];
+  const activePlayClock = automatic && displayedFrame && (ready || (nativePlaying && nativeVisible))
+    ? automatic.activePlayClockAt(displayedFrame.presentationUs)
+    : null;
   const alignCourt = automatic?.alignCourt;
   const courtOffset = nativeVisible ? automatic?.video.courtOffset
     : pausedAlignment?.frame === loadedFrame ? pausedAlignment.offset : null;
@@ -270,7 +275,7 @@ export function FrameViewer({
               width={media.geometry.width} height={media.geometry.height} />}
           </div>
         </div>
-        {automatic && displayedFrame && <AutomaticReplayMetrics elapsedUs={displayedFrame.presentationUs} />}
+        {automatic && displayedFrame && <AutomaticReplayMetrics clock={activePlayClock} frameFailed={failure} />}
         {!ready && (!hasNativePlayback || !hasImage) && <div className="frame-wait" role="status">
           {failure ? <>
             <p>This frame could not be decoded.</p>

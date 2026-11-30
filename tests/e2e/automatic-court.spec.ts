@@ -107,13 +107,11 @@ test('shows replay stats on a phone after opening a local MP4 without a detectab
   await expect(page.getByRole('img', { name: 'Detected badminton court' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /calibration|mark near left/i })).toHaveCount(0);
   const stats = page.getByRole('region', { name: 'Replay stats', exact: true });
-  await expect(stats.getByText('Elapsed time', { exact: true })).toBeVisible();
-  await expect(stats.getByText('00:00.0', { exact: true })).toBeVisible();
-  for (const label of ['Shots played', 'Shuttle speed']) {
+  for (const label of ['Elapsed time', 'Shots played', 'Shuttle speed']) {
     const metric = stats.locator('div').filter({ has: page.getByText(label, { exact: true }) });
     await expect(metric.getByText('Unavailable', { exact: true })).toBeVisible();
   }
-  await expect(stats).toHaveAccessibleDescription(/Automatic shot counting.*cannot yet verify capture timing and flight geometry/);
+  await expect(stats).toHaveAccessibleDescription(/requires a reliably identified court.*Automatic shot counting.*cannot yet verify capture timing and flight geometry/);
   await expect(page.getByText('Video time', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Automatic shot counting is still in development.', { exact: false })).toBeVisible();
   for (const zoom of ['100', '200']) {
@@ -162,8 +160,7 @@ test('opens a fragmented local recording and seeks to its final presentation fra
   await number.press('Enter');
   await expect(frame).toHaveAttribute('data-frame-id', /:\d+$/);
   await expect(frame).not.toHaveAttribute('data-frame-id', firstFrameId!);
-  const stats = page.getByRole('region', { name: 'Replay stats', exact: true });
-  await expect(stats.getByText('00:01.9', { exact: true })).toBeVisible();
+  await expect(page.getByText('60 / 60', { exact: true })).toBeVisible();
 });
 
 test('keeps the displayed picture and analysis in place while the scrubber requests newer frames', async ({ page }) => {
@@ -177,14 +174,14 @@ test('keeps the displayed picture and analysis in place while the scrubber reque
       for (const send of pending.splice(0)) send();
     });
     Worker.prototype.postMessage = function (message: unknown, ...options: []) {
-      const request = message as { type?: string; samples?: unknown[]; corners?: unknown[] } | null;
+      const request = message as { type?: string; samples?: unknown[]; corners?: unknown[]; startUs?: number } | null;
       const reply = (data: unknown) => queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', { data })));
       if (request?.samples) {
         const corners = [{ x: 30, y: 150 }, { x: 230, y: 150 }, { x: 180, y: 50 }, { x: 80, y: 50 }];
         reply({ status: 'detected', corners, lines: corners.map((point, index) => [point, corners[(index + 1) % corners.length]]) });
         return;
       }
-      if (request?.corners) {
+      if (request?.corners && request.startUs !== undefined) {
         const from = { x: 1, y: 2 };
         const to = { x: 4, y: 3 };
         reply({ type: 'result', result: { status: 'tracked', startUs: 0, endUs: 2_000_000,
@@ -218,7 +215,7 @@ test('keeps the displayed picture and analysis in place while the scrubber reque
   const slider = page.getByRole('slider', { name: 'Scrub recording' });
   await slider.evaluate((element) => element.scrollIntoView({ block: 'center' }));
   const track = (await slider.boundingBox())!;
-  const stage = page.locator('.frame-stage');
+  const stage = page.locator('.frame-viewport');
   const start = await stage.boundingBox();
   await page.evaluate(() => window.dispatchEvent(new Event('hold-viewer-reads')));
   await page.mouse.move(track.x + 10, track.y + track.height / 2);
@@ -230,12 +227,13 @@ test('keeps the displayed picture and analysis in place while the scrubber reque
   await expect(outline).toBeVisible();
   await expect(frame).toHaveAttribute('data-frame-id', firstId);
   await expect(page.getByText('1 / 60', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Replay stats' }).getByText('Seeking…', { exact: true })).toBeVisible();
   await expect(pin).toHaveAttribute('style', firstPin);
   await expect(analytics).toBeVisible();
   expect(await stage.boundingBox()).toEqual(start);
 
   await page.evaluate(() => window.dispatchEvent(new Event('release-viewer-reads')));
-  await expect(page.getByRole('region', { name: 'Replay stats' }).getByText('00:01.9', { exact: true })).toBeVisible();
+  await expect(page.getByText('60 / 60', { exact: true })).toBeVisible();
   await expect(frame).not.toHaveAttribute('data-frame-id', firstId);
   await expect(pin).not.toHaveAttribute('style', firstPin);
   await expect(outline).toBeVisible();
@@ -260,8 +258,7 @@ test('plays a fragmented recording continuously at its native rate and returns t
   const number = page.getByRole('spinbutton', { name: 'Frame number' });
   await number.fill('16');
   await number.press('Enter');
-  const stats = page.getByRole('region', { name: 'Replay stats', exact: true });
-  await expect(stats.getByText('00:00.5', { exact: true })).toBeVisible();
+  await expect(page.getByText('16 / 60', { exact: true })).toBeVisible();
   await expect(frame).toHaveAttribute('data-frame-id', /:\d+$/);
   await page.evaluate(() => { delete document.documentElement.dataset.frameRead; });
   await video.evaluate((element: HTMLVideoElement) => {
@@ -300,7 +297,6 @@ test('plays a fragmented recording continuously at its native rate and returns t
   expect(playback.speed).toBeLessThan(1.25);
   expect(playback.decodedBlanket).toBe(false);
   expect(playback.read).toBe(false);
-  await expect(stats.getByText(/^00:0(?:0\.[6-9]|1\.\d)$/)).toBeVisible();
 
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await expect(frame).toHaveAttribute('data-frame-id', /:\d+$/);
@@ -384,7 +380,7 @@ test('shows near-side markers and distance estimates as frames are analyzed', as
 
     await frame.fill('60');
     await frame.press('Enter');
-    await expect(page.getByText('00:01.9', { exact: true })).toBeVisible();
+    await expect(page.getByText('60 / 60', { exact: true })).toBeVisible();
     await expect(marker).toHaveCount(0);
     await expect(progress).toBeVisible();
     await expect(distances.getByText('Distance estimates will appear when tracking reaches this frame.')).toBeVisible();

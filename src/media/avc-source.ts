@@ -1,4 +1,4 @@
-import { createFile, MP4BoxBuffer, VisualSampleEntry } from 'mp4box';
+import { AudioSampleEntry, createFile, MP4BoxBuffer, VisualSampleEntry } from 'mp4box';
 import type { Movie, Sample, Track } from 'mp4box';
 import { orientSourceGeometry } from './source-geometry';
 import { indexFrames, sourceFrameId } from '../measurement/timing';
@@ -60,7 +60,7 @@ async function inspectMovie(recording: File, signal: AbortSignal, timeline: Impo
   const { movie } = inspection;
   if (!movie || movie.videoTracks.length !== 1 || (movie.isFragmented && timeline === 'capture')) throw unsupportedContainer();
   if (movie.isFragmented) file.flush();
-  return { file, track: movie.videoTracks[0] };
+  return { file, track: movie.videoTracks[0], audioTracks: movie.audioTracks };
 }
 
 function toMicroseconds(ticks: number, timescale: number): number {
@@ -223,5 +223,36 @@ export async function openPresentationAvcSource(recording: File, signal: AbortSi
     },
     samples,
     config,
+  };
+}
+
+// Optional audio must share the native player's movie clock. Complex audio edits are omitted.
+export async function readPresentationAac(recording: File, signal: AbortSignal) {
+  const { file, track: video, audioTracks } = await inspectMovie(recording, signal, 'presentation');
+  if (audioTracks.length !== 1) return null;
+  const [track] = audioTracks;
+  if (track.codec !== 'mp4a.40.2' || !track.audio || track.timescale <= 0) return null;
+  const audio = file.getTrackSamplesInfo(track.id);
+  const videoSamples = file.getTrackSamplesInfo(video.id);
+  if (audio.length === 0 || audio.length > 80_000 || !videoSamples.length) return null;
+  const entry = audio[0].description;
+  if (!(entry instanceof AudioSampleEntry)) return null;
+  const esds = entry.boxes?.find((box) => box.type === 'esds') as
+    { esd?: { findDescriptor(tag: number): { findDescriptor(tag: number): { data?: unknown } | undefined } | undefined } } | undefined;
+  const description: unknown = esds?.esd?.findDescriptor(4)?.findDescriptor(5)?.data;
+  if (!(description instanceof Uint8Array) || description.length < 2 || description.length > 64) return null;
+  const audioOrigin = track.edits?.length ? playbackWindow(track, audio).origin : 0;
+  const videoOffset = video.edits?.length ? 0 : toMicroseconds(playbackWindow(video, videoSamples).origin, video.timescale);
+  if (audio.some((sample) => sample.description !== entry || sample.timescale !== track.timescale ||
+    !Number.isSafeInteger(sample.cts) || !Number.isSafeInteger(sample.duration) || sample.duration <= 0 ||
+    !Number.isSafeInteger(sample.offset) || !Number.isSafeInteger(sample.size) || sample.offset < 0 ||
+    sample.size <= 0 || sample.size > 32_768 || sample.offset + sample.size > recording.size)) return null;
+  return {
+    config: { codec: track.codec, description: Uint8Array.from(description), sampleRate: track.audio.sample_rate,
+      numberOfChannels: track.audio.channel_count } satisfies AudioDecoderConfig,
+    samples: audio.map(({ offset, size, cts, duration, timescale }) => ({
+      offset, size, timestamp: toMicroseconds(cts - audioOrigin, timescale) - videoOffset,
+      duration: toMicroseconds(duration, timescale),
+    })),
   };
 }

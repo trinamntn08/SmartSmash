@@ -195,7 +195,8 @@ function fitCourt(input: CourtEvidence, evidence: ReturnType<typeof buildCourtEv
   const lines = floorLines.map(([start, end]) => [projectPoint(transform, start)!, projectPoint(transform, end)!] as const);
   if (!allowReframing) {
     if (!hasStableLines(input, evidence.ridges, lines)) return { status: 'unavailable', reason: 'insufficient-evidence' };
-    return { status: 'detected', corners: best.corners, lines };
+    const alignment = buildCourtAlignment(width, height, evidence.ridges, lines);
+    return { status: 'detected', corners: best.corners, lines, alignment: alignment ?? undefined };
   }
   const alignment = buildCourtAlignment(width, height, evidence.ridges, lines);
   if (!alignment || !input.samples.every((sample) => findCourtOffset(alignment, sample))) {
