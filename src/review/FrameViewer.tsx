@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent, MouseEvent, RefObject } from 'react';
 import type { ReviewMedia } from '../media/contracts';
 import type { IndexedFrame, Point } from '../measurement/contracts';
@@ -6,7 +6,7 @@ import type { RallyFrameView, RallyPlayerView } from '../rally/analysis';
 import type { AutomaticCourtResult } from '../rally/automatic-court';
 import type { createCourtFrameAligner } from '../rally/court-alignment';
 import { formatReferenceTime } from '../rally/reference';
-import { RallyFrameMetrics, RallyPlayerMarkers } from './RallyOverlays';
+import { PlayerAnalytics, RallyFrameMetrics, RallyPlayerMarkers } from './RallyOverlays';
 import { RallyMetrics } from './RallyPreview';
 
 export interface OverlayMark {
@@ -23,7 +23,7 @@ interface FrameViewerProps {
   readonly placement: string | null;
   readonly marks: readonly OverlayMark[];
   readonly onPlace?: (point: Point) => void;
-  readonly onFrameReady: (id: string | null) => void;
+  readonly onFrameReady?: (id: string | null) => void;
   readonly playback: boolean;
   readonly onPlaybackChange: (playing: boolean) => void;
   readonly showNavigation: boolean;
@@ -32,19 +32,30 @@ interface FrameViewerProps {
   readonly rally?: RallyFrameView;
   readonly automatic?: {
     readonly court: Extract<AutomaticCourtResult, { status: 'detected' }> | null;
-    readonly players?: readonly RallyPlayerView[];
+    readonly playersAt: (timeUs: number) => readonly RallyPlayerView[] | undefined;
     readonly alignCourt?: ReturnType<typeof createCourtFrameAligner>;
+    readonly togglePlayback: () => void;
     readonly video: {
       readonly ref: RefObject<HTMLVideoElement | null>;
-      readonly frameId: string | null;
+      readonly position: number | null;
       readonly courtOffset?: Point | null;
     };
   };
 }
 
 interface LoadedFrame {
-  readonly id: string;
-  readonly afterNativeId: string | null;
+  readonly position: number;
+  readonly afterNativePosition: number | null;
+}
+
+interface StagedFrame {
+  readonly frame: LoadedFrame;
+  readonly bitmap: ImageBitmap;
+}
+
+interface PositionDraft {
+  readonly text: string;
+  readonly edited: boolean;
 }
 
 export function FrameViewer({
@@ -52,31 +63,37 @@ export function FrameViewer({
   playback, onPlaybackChange, showNavigation, reviewedCount, resultSpeedKmh, rally, automatic,
 }: FrameViewerProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const requestFrame = useRef<((frame: LoadedFrame) => void) | null>(null);
+  const stagedFrame = useRef<StagedFrame | null>(null);
+  const [decodedVersion, setDecodedVersion] = useState(0);
   const [loadedFrame, setLoadedFrame] = useState<LoadedFrame | null>(null);
   const [pausedAlignment, setPausedAlignment] = useState<{ frame: LoadedFrame; offset: Point | null } | null>(null);
   const [failure, setFailure] = useState(false);
   const [readAttempt, setReadAttempt] = useState(0);
   const [zoom, setZoom] = useState('100');
-  const [positionDraft, setPositionDraft] = useState<{ from: number; text: string } | null>(null);
+  const [positionDraft, setPositionDraft] = useState<PositionDraft | null>(null);
   const [coords, setCoords] = useState({ x: '', y: '' });
   const count = media.index.frames.length;
   const width = Math.ceil(media.geometry.width);
   const height = Math.ceil(media.geometry.height);
   const isZoomed = zoom !== '100';
-  const nativeFrameId = automatic?.video.frameId ?? null;
-  const canvasReady = loadedFrame?.id === frame.id && !failure;
+  const nativePosition = automatic?.video.position ?? null;
+  const canvasReady = loadedFrame?.position === position && !failure;
   const hasNativePlayback = Boolean(automatic);
   const nativePlaying = hasNativePlayback && playback;
-  const afterNativeId = nativePlaying ? null : nativeFrameId;
+  const afterNativePosition = nativePlaying ? null : nativePosition;
   // Keep the native image until a paused read replaces it, then hold those canvas pixels on later seeks.
-  const nativeVisible = nativeFrameId !== null && (nativePlaying || loadedFrame?.afterNativeId !== nativeFrameId);
-  const ready = nativeVisible ? nativeFrameId === frame.id : canvasReady;
-  const hasImage = nativeVisible || loadedFrame !== null;
+  const nativeVisible = nativePosition !== null && (nativePlaying || loadedFrame?.afterNativePosition !== nativePosition);
+  const ready = nativeVisible ? nativePosition === position : canvasReady;
+  const displayedPosition = nativeVisible ? nativePosition : loadedFrame?.position ?? null;
+  const hasImage = displayedPosition !== null;
+  const displayedFrame = displayedPosition === null ? null : media.index.frames[displayedPosition];
   const alignCourt = automatic?.alignCourt;
   const courtOffset = nativeVisible ? automatic?.video.courtOffset
     : pausedAlignment?.frame === loadedFrame ? pausedAlignment.offset : null;
-  const showOverlays = ready && (!alignCourt || courtOffset != null);
-  const playerMarkers = automatic?.players ?? rally?.players;
+  const showOverlays = (hasNativePlayback ? hasImage : ready) && (!alignCourt || courtOffset != null);
+  const players = displayedFrame && automatic?.playersAt(displayedFrame.presentationUs);
+  const playerMarkers = players ?? rally?.players;
   const alignedMarkers = courtOffset && playerMarkers ? playerMarkers.map((player) => player.pointPx ? {
     ...player, pointPx: { x: player.pointPx.x + courtOffset.x, y: player.pointPx.y + courtOffset.y },
   } : player) : playerMarkers;
@@ -86,41 +103,96 @@ export function FrameViewer({
     ? { label: 'Capture time', value: 'Unverified' }
     : { label: 'Capture time', value: (frame.captureUs / 1000).toFixed(2), unit: 'ms' };
 
-  useEffect(() => {
+  // Automatic scrubbing keeps one read in flight and replaces the pending target as the slider moves.
+  const manualFrameId = hasNativePlayback ? null : frame.id;
+  useLayoutEffect(() => {
     if (nativePlaying) return;
     const request = new AbortController();
-    const context = canvas.current?.getContext('2d');
-    onFrameReady(null);
-    if (!hasNativePlayback) setLoadedFrame(null);
-    setFailure(false);
-    void media.readFrame(frame.id, request.signal).then((bitmap) => {
-      if (!request.signal.aborted && context) {
-        context.clearRect(0, 0, width, height);
-        context.drawImage(bitmap, 0, 0, width, height);
-        setLoadedFrame({ id: frame.id, afterNativeId });
-        onFrameReady(frame.id);
+    let pending: LoadedFrame | null = null;
+    let reading = false;
+
+    function discardStagedFrame() {
+      stagedFrame.current?.bitmap.close();
+      stagedFrame.current = null;
+    }
+
+    const decode = async () => {
+      reading = true;
+      while (pending && !request.signal.aborted) {
+        const next = pending;
+        const nextFrame = media.index.frames[next.position];
+        pending = null;
+        try {
+          const bitmap = await media.readFrame(nextFrame.id, request.signal);
+          if (request.signal.aborted || pending) {
+            bitmap.close();
+            continue;
+          }
+          discardStagedFrame();
+          stagedFrame.current = { frame: next, bitmap };
+          setDecodedVersion((version) => version + 1);
+        } catch {
+          if (!request.signal.aborted && !pending) {
+            setFailure(true);
+            onPlaybackChange(false);
+          }
+        }
       }
-      bitmap.close();
-    }).catch(() => {
-      if (!request.signal.aborted) {
-        setFailure(true);
-        onPlaybackChange(false);
+      reading = false;
+    };
+
+    requestFrame.current = (next) => {
+      discardStagedFrame();
+      if (!hasNativePlayback) {
+        onFrameReady?.(null);
+        setLoadedFrame(null);
       }
-    });
-    return () => request.abort();
-  }, [media, frame.id, width, height, onFrameReady, onPlaybackChange, readAttempt, nativePlaying, hasNativePlayback, afterNativeId]);
+      setFailure(false);
+      pending = next;
+      if (!reading) void decode();
+    };
+    return () => {
+      requestFrame.current = null;
+      request.abort();
+      discardStagedFrame();
+    };
+  }, [media, onFrameReady, onPlaybackChange, readAttempt, nativePlaying, hasNativePlayback, manualFrameId]);
 
   useLayoutEffect(() => {
-    if (alignCourt && canvasReady && !nativeVisible && loadedFrame && canvas.current) {
+    requestFrame.current?.({ position, afterNativePosition });
+  }, [media, position, frame.id, afterNativePosition, readAttempt, nativePlaying, onFrameReady, onPlaybackChange]);
+
+  // Draw the decoded image and publish its frame ID before the browser paints the matching overlays.
+  useLayoutEffect(() => {
+    const staged = stagedFrame.current;
+    if (!staged) return;
+    stagedFrame.current = null;
+    try {
+      const context = canvas.current?.getContext('2d');
+      if (!context) return;
+      context.clearRect(0, 0, width, height);
+      context.drawImage(staged.bitmap, 0, 0, width, height);
+      setLoadedFrame(staged.frame);
+      onFrameReady?.(media.index.frames[staged.frame.position].id);
+    } catch {
+      setFailure(true);
+      onPlaybackChange(false);
+    } finally {
+      staged.bitmap.close();
+    }
+  }, [decodedVersion, height, media, onFrameReady, onPlaybackChange, width]);
+
+  useLayoutEffect(() => {
+    if (alignCourt && !nativeVisible && loadedFrame && canvas.current) {
       setPausedAlignment({ frame: loadedFrame, offset: alignCourt(canvas.current) });
     }
-  }, [alignCourt, canvasReady, nativeVisible, loadedFrame]);
+  }, [alignCourt, nativeVisible, loadedFrame]);
 
-  function navigateDraft() {
-    if (!positionDraft || positionDraft.from !== position) return;
-    const next = Number(positionDraft.text);
-    setPositionDraft(null);
-    if (Number.isInteger(next) && next >= 1 && next <= count) onNavigate(next - 1);
+  function navigateDraft(keepFocus: boolean) {
+    const next = positionDraft?.edited ? Number(positionDraft.text) : NaN;
+    const valid = Number.isInteger(next) && next >= 1 && next <= count;
+    setPositionDraft(keepFocus ? { text: String(valid ? next : position + 1), edited: false } : null);
+    if (valid) onNavigate(next - 1);
   }
 
   function place(point: Point) {
@@ -148,12 +220,12 @@ export function FrameViewer({
     if (coords.x.trim() && coords.y.trim()) place({ x: Number(coords.x), y: Number(coords.y) });
   }
 
-  return (
+  return <>
     <section aria-label="Frame workspace" className="frame-workspace">
       <div className="frame-toolbar">
         {automatic ? <RallyMetrics metrics={[
-          { label: 'Frame', value: `${position + 1} / ${count}` },
-          { label: 'Video time', value: formatReferenceTime(Math.round(frame.presentationUs / 1000)) },
+          { label: 'Frame', value: `${(displayedPosition ?? position) + 1} / ${count}` },
+          { label: 'Video time', value: formatReferenceTime(Math.round((displayedFrame ?? frame).presentationUs / 1000)) },
         ]} /> : showNavigation && !rally ? <RallyMetrics metrics={[
           { label: 'Frame', value: `${position + 1} / ${count}` },
           captureMetric,
@@ -179,12 +251,12 @@ export function FrameViewer({
             <canvas
               ref={canvas} width={width} height={height}
               aria-label="Decoded source frame" aria-hidden={nativeVisible || undefined}
-              data-testid="review-frame" data-frame-id={canvasReady && !nativeVisible ? frame.id : undefined}
+              data-testid="review-frame" data-frame-id={!nativeVisible && (hasNativePlayback || ready) ? displayedFrame?.id : undefined}
               className={canPlace ? 'can-mark' : undefined} onClick={canPlace ? clickFrame : undefined}
             />
             {automatic && <video ref={automatic.video.ref} playsInline muted preload="auto" aria-label="Recording playback"
               aria-hidden={!nativeVisible} className={nativeVisible ? 'frame-native-video is-presenting' : 'frame-native-video'}
-              data-testid="recording-video" data-frame-id={nativeVisible && ready ? frame.id : undefined} />}
+              data-testid="recording-video" data-frame-id={nativeVisible ? displayedFrame?.id : undefined} />}
             <div className="marker-layer" aria-hidden="true">
               {ready && marks.map(({ point, label, kind }) => (
                 <span className={`marker marker-${kind}`} key={label}
@@ -217,13 +289,17 @@ export function FrameViewer({
             : { label: 'Average smash speed', value: Math.round(resultSpeedKmh), unit: 'km/h' },
         ]} />}
       </div>
-      {showNavigation && <div className="frame-navigation">
-        <div className="frame-step">
+      {showNavigation && <div className="frame-navigation" role={automatic ? 'group' : undefined}
+        aria-label={automatic ? 'Recording playback' : undefined}>
+        {automatic ? <button className="primary frame-playback" type="button" onClick={automatic.togglePlayback}
+          disabled={count < 2 || (!playback && !ready)}>
+          {playback ? 'Pause' : 'Play'}
+        </button> : <div className="frame-step">
           <button type="button" onClick={() => onNavigate(position - 1)}
             disabled={position === 0} aria-label="Previous frame">←</button>
           <button type="button" onClick={() => onNavigate(position + 1)}
             disabled={position === count - 1} aria-label="Next frame">→</button>
-        </div>
+        </div>}
         <label className="frame-slider">
           <span className="sr-only">Scrub recording</span>
           <input type="range" min={1} max={count} value={position + 1}
@@ -232,13 +308,14 @@ export function FrameViewer({
         <label className="inline-field frame-lookup">
           <span>Frame number</span>
           <input type="number" aria-label="Frame number" min={1} max={count}
-            value={positionDraft?.from === position ? positionDraft.text : position + 1}
-            onChange={(event) => setPositionDraft({ from: position, text: event.target.value })}
-            onBlur={navigateDraft}
+            value={positionDraft?.text ?? position + 1}
+            onFocus={(event) => setPositionDraft({ text: event.currentTarget.value, edited: false })}
+            onChange={(event) => setPositionDraft({ text: event.currentTarget.value, edited: true })}
+            onBlur={() => navigateDraft(false)}
             onKeyDown={(event) => {
               if (event.key === 'Enter') {
                 event.preventDefault();
-                navigateDraft();
+                navigateDraft(true);
               }
             }} />
         </label>
@@ -254,7 +331,8 @@ export function FrameViewer({
         <button type="submit" disabled={!canPlace || !coords.x.trim() || !coords.y.trim()}>Place mark</button>
       </form>}
     </section>
-  );
+    {automatic && players && <PlayerAnalytics players={players} presentation scope="recording" />}
+  </>;
 }
 
 function CourtOutline({ court, offset, width, height }: {

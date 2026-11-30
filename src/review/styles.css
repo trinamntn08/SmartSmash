@@ -547,6 +547,7 @@ summary { cursor: pointer; color: #ddeaf4; }
 }
 .frame-step { display: flex; gap: .35rem; }
 .frame-step button { min-width: 2.6rem; padding-inline: .55rem; }
+.frame-playback { flex: 0 0 5rem; padding-inline: .55rem; }
 .frame-slider { flex: 1; min-width: 2rem; }
 .frame-slider input { display: block; width: 100%; }
 .frame-lookup input { width: 5.3rem; }

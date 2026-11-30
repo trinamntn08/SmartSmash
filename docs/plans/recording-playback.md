@@ -8,6 +8,7 @@ Play a local recording at its original rate while SmartSmash automatically analy
 
 - A fixed rear-view recording opens through the normal file picker. Playback stays available during analysis and when court detection cannot produce a result.
 - Continuous playback presents the original file through the browser. The viewer requests individual frames for paused inspection. It keeps the previous picture visible while waiting for a new frame.
+- Automatic replay puts **Play** and **Pause** beside the scrubber. The scrubber and frame number remain available for precise navigation. During a seek the visible picture, time, court, and player results stay synchronized until a decoded frame replaces them.
 - A fragmented AVC recording with B-frames exercises playback from a seek, motion at the original rate, pause, stepping and playback to the end. Test the owner’s match and a separate recording with a confident court fit.
 
 ## Steps and dependencies
@@ -26,6 +27,10 @@ The production workspace advanced five seconds in five seconds both at the start
 On the separate 109.67-second reference clip, a five-second sample during tracking and a second sample after completion each reported zero drops, buffering events and decoding covers. Tracking returned both near-side tracks in about 121 seconds under concurrent test load. The earlier 92-second run and this run show why real-time latency needs its own device benchmark.
 
 `npm run typecheck`, `npm run build`, `npm run test:unit` (107 tests), `npx playwright test tests/e2e/automatic-court.spec.ts --workers=1` (3 Chrome tests) and `npx vitest run tests/reference` passed. The playback regression covers the source clock offset, the original rate, frame stepping and the last frame. A separate Chrome smoke at a phone-sized viewport exercised playback error recovery and source cleanup on session close.
+
+On the owner’s 5,445-frame recording, a 36-step timeline drag previously hid the court in 47 of 51 sampled paints and issued 36 decoder reads with 35 cancellations. The revised viewer holds the last presented picture and its matching overlays and analytics while the decoder works on one frame at a time. Only the newest waiting target is kept. In the production Chrome preview with the new recording picker, the same drag kept the court visible in all 57 samples, with four reads, zero cancellations, and unchanged viewer bounds. Dragging from active playback also kept the court visible and landed on the selected frame. Browser regressions hold decoder requests to verify that the picture, timestamp, court, player marker, and analytics stay in sync before the latest selection appears, and verify that a frame-number edit persists during playback.
+
+`npm run typecheck`, `npm run test:unit` (115 tests), `npx playwright test --workers=1` (19 tests), and `npm run build` passed for the replay controls and recording picker together.
 
 ## Handoff
 
