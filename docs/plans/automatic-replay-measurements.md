@@ -38,6 +38,10 @@ A player opens one recording and sees cumulative racket–shuttle contacts and a
 - One headless production run on the 110-second reference delivered the first frame in about 1 second and reached court lock in 4.4 seconds with analysis enabled. In five seconds of native playback, Chrome recorded 3 dropped frames of 157 with the background workers on and 7 of 151 with them blocked. Both observations exceed the 1% pilot target and require repeated runs. The 30-second singles analysis completed in about 78 seconds in a separate run.
 - The Chrome replay regression exercises qualified fixture results, partial and analyzing count states, and removal of a measured speed during a pending seek. The speed core uses verified capture mapping, bounded metric geometry and exposure timing, and a support window ending before the next strike or dead shuttle. The simulated qualified 8× timeline produces 216 km/h at the correct presentation frame. Local presentation-only uploads cannot establish those prerequisites.
 
+### Paired speed scoring
+
+The [paired speed benchmark](../../README.md#paired-smash-speed-benchmark) checks source and metric agreement, counts abstentions, and scores accuracy, uncertainty and invalid controls for one capture setup. The tests use generated estimates to exercise the gates. The project has no eligible same-shot physical pairs yet.
+
 ## Handoff
 
 Contact detection, evidence export and the replay states are implemented. Contact results from the current visual worker are marked as development evidence. The next detector comparison should use a temporal shuttle tracker with an independently reviewed sample of serve, return and dead-shuttle events. A qualified capture mode, automatic flight-plane and cork evidence, and independent same-shot speed measurements are still needed for the speed release. Keep recordings, labels and reports outside Git.

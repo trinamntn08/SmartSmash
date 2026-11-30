@@ -144,3 +144,34 @@ Use **Export rally intervals** in the recording workspace to save the worker’s
 ```sh
 npm run benchmark:strokes -- --video path/to/recording.mp4 --rally-labels path/to/labels.json --contact-export path/to/smartsmash-rally-intervals.json --tolerance-ms 67
 ```
+
+## Paired smash speed benchmark
+
+Score each recording setup separately. Pair each candidate with an independently measured cork-centre path speed for the same shot, from 15 to 45 ms after contact onset. Keep every eligible attempt in the file, including attempts the app withheld. Treat low-rate, unknown-retime and off-plane controls as deliberate invalid inputs. Use independent clock, camera calibration and contact alignment records to prepare the pairs. [Validation plan](docs/plans/automatic-replay-measurements.md)
+
+```sh
+node scripts/benchmark-speed.mjs --pairs path/to/paired-smash-measurements.json
+```
+
+```json
+{
+  "schemaVersion": 1,
+  "metricVersion": "plane-cork-15-45ms-v1",
+  "recordingSetup": "Example 240 fps side-on setup",
+  "attempts": [{
+    "sourceSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "impactPresentationUs": 2533333,
+    "session": "session-a",
+    "reference": { "kmh": 216, "uncertaintyKmh": 3 },
+    "estimate": {
+      "sourceSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "metricVersion": "plane-cork-15-45ms-v1",
+      "nominalKmh": 218,
+      "lowerKmh": 211,
+      "upperKmh": 226
+    }
+  }]
+}
+```
+
+Use `estimate: null` for an abstention. For a deliberately invalid control, use `reference: null` and record `controlReason`. The report includes coverage, speed error and bias, overlap with independent uncertainty, measured range widths and false measurements on invalid controls. Its thresholds score the supplied cohort and rely on verified reference provenance.
