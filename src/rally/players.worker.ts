@@ -6,10 +6,11 @@ import type { PlayerTrackingMessage, PlayerTrackingRequest } from './automatic-p
 import { createCourtFrameAligner } from './court-alignment';
 import { calibrateCourt, doublesCourt } from './court';
 import { detectVideoCuts, readPlayerAppearance } from './player-image-evidence';
-import { assemblePlayerTracks, type PlayerDetection, type PlayerDetectionFrame } from './player-tracker';
+import { createPlayerTracker, type PlayerDetection, type TrackedPlayers } from './player-tracker';
 
 const samplingPeriodUs = 166_667;
 const cutSamplingPeriodUs = 66_000;
+const previewIntervalMs = 750;
 self.fetch = sameOriginFetch(self.fetch.bind(self), self.location.href);
 
 function send(message: PlayerTrackingMessage): void {
@@ -31,7 +32,8 @@ function nearPlayerRegion(floor: readonly Point[], width: number, height: number
 async function analyze({ recording, corners, width, height, assets, startUs, endUs, alignment }: PlayerTrackingRequest) {
   const toCourt = calibrateCourt(corners);
   const toSource = toCourt && invertMatrix3(toCourt);
-  if (!toCourt || !toSource) return { status: 'unavailable', reason: 'insufficient-evidence' } as const;
+  const tracker = createPlayerTracker(corners, startUs);
+  if (!toCourt || !toSource || !tracker) return { status: 'unavailable', reason: 'insufficient-evidence' } as const;
   const netY = doublesCourt.lengthM / 2;
   const net = [projectPoint(toSource, { x: 0, y: netY })!, projectPoint(toSource, { x: doublesCourt.widthM, y: netY })!];
   const { x, y, width: cropWidth, height: cropHeight, canvas, context } = nearPlayerRegion([corners[0], corners[1], ...net], width, height);
@@ -41,21 +43,25 @@ async function analyze({ recording, corners, width, height, assets, startUs, end
     canvas: new OffscreenCanvas(1, 1), scoreThreshold: 0.28, maxResults: 5, categoryAllowlist: ['person'],
   });
   try {
-    const observations: PlayerDetectionFrame[] = [];
     const isCut = detectVideoCuts();
     const alignFrame = alignment && createCourtFrameAligner(alignment, width, height);
     let cutPending = false;
     let nextCutSampleUs = -Infinity;
+    let lastPreviewAttempt = -Infinity;
+    let lastPreviewEndUs = -Infinity;
     let progressPercent = -1;
     await scanAvc(recording, samplingPeriodUs, (frame, index, progress) => {
       const percent = Math.floor(progress * 100);
-      if (percent > progressPercent) {
-        send({ type: 'progress', fraction: progress });
-        progressPercent = percent;
+      function updateProgress(preview?: TrackedPlayers) {
+        if (preview || percent > progressPercent) {
+          send({ type: 'progress', fraction: progress, preview });
+          progressPercent = percent;
+        }
       }
       const offset = alignFrame?.(frame);
       if (offset === null) {
         cutPending = true;
+        updateProgress();
         return;
       }
       context.drawImage(frame, x, y, cropWidth, cropHeight, 0, 0, canvas.width, canvas.height);
@@ -73,14 +79,26 @@ async function analyze({ recording, corners, width, height, assets, startUs, end
         const appearance = readPlayerAppearance(box, context, cropHeight / canvas.height, depth);
         players.push({ groundPx, confidence: categories[0].score, ...appearance });
       }
-      observations.push({ frameId: index.id, timeUs: index.presentationUs, players, cutBefore: cutPending });
+      const timeUs = index.presentationUs;
+      tracker.addFrame({ frameId: index.id, timeUs, players, cutBefore: cutPending });
       cutPending = false;
+      const now = performance.now();
+      let preview: TrackedPlayers | undefined;
+      if (timeUs - startUs >= 750_000 && progress < 1 && now - lastPreviewAttempt >= previewIntervalMs) {
+        lastPreviewAttempt = now;
+        const result = tracker.snapshot(timeUs);
+        if (result.status === 'tracked' && result.endUs > lastPreviewEndUs) {
+          preview = result;
+          lastPreviewEndUs = result.endUs;
+        }
+      }
+      updateProgress(preview);
     }, new AbortController().signal, (frame, selected) => {
       if (!selected && frame.timestamp < nextCutSampleUs) return;
       if (isCut(frame)) cutPending = true;
       nextCutSampleUs = frame.timestamp + cutSamplingPeriodUs;
     });
-    return assemblePlayerTracks(corners, observations, startUs, endUs);
+    return tracker.snapshot(endUs, true);
   } finally {
     detector.close();
   }

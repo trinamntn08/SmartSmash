@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import type { Point, Quad } from '../../src/geometry/projective';
 import { playerMovementAt } from '../../src/rally/court';
 import { createPlayerIdentityMatcher, defaultPlayerIdentityTuning } from '../../src/rally/player-identity';
-import { assemblePlayerTracks, type PlayerDetection, type PlayerDetectionFrame } from '../../src/rally/player-tracker';
+import { assemblePlayerTracks, createPlayerTracker, type PlayerDetection, type PlayerDetectionFrame } from '../../src/rally/player-tracker';
 
 const corners: Quad<Point> = [{ x: 0, y: 0 }, { x: 6.1, y: 0 }, { x: 6.1, y: 13.4 }, { x: 0, y: 13.4 }];
 
@@ -199,4 +199,47 @@ it('uses separate IDs when another team enters the near side after an absence in
 it('reports insufficient evidence for intermittent detections with no measurable track', () => {
   const frame = { frameId: 'frame-0', timeUs: 0, players: [player(2, 3, null)] };
   expect(assemblePlayerTracks(corners, [frame], 0, 3_000_000)).toEqual({ status: 'unavailable', reason: 'insufficient-evidence' });
+});
+
+it('publishes a supported prefix without changing the final tracks or extending a preview past the analyzed frames', () => {
+  const frames: PlayerDetectionFrame[] = Array.from({ length: 17 }, (_, index) => ({
+    frameId: 'frame-' + index, timeUs: 125_000 * index,
+    players: [player(1 + index * 0.1, 3, [0.9, 0.9, 0.9])],
+  }));
+  const tracker = createPlayerTracker(corners, 0)!;
+  for (const frame of frames.slice(0, 5)) tracker.addFrame(frame);
+  expect(tracker.snapshot(500_000)).toEqual({ status: 'unavailable', reason: 'insufficient-evidence' });
+
+  tracker.addFrame(frames[5]);
+  const preview = tracker.snapshot(625_000);
+  expect(preview.status).toBe('tracked');
+  if (preview.status !== 'tracked') return;
+  expect(playerMovementAt(preview.tracks, preview.startUs, 625_000)[0].pointM?.x).toBeCloseTo(1.5);
+  expect(playerMovementAt(preview.tracks, preview.startUs, 750_000)[0].pointM).toBeNull();
+
+  for (const frame of frames.slice(6)) tracker.addFrame(frame);
+  expect(tracker.snapshot(2_000_000, true)).toEqual(assemblePlayerTracks(corners, frames, 0, 2_000_000));
+  expect(playerMovementAt(preview.tracks, preview.startUs, 750_000)[0].pointM).toBeNull();
+});
+
+it('waits for lineup evidence across a cut before publishing new player identities', () => {
+  const green = [0.55, 0.83, 0.72] as const;
+  const white = [0.84, 0.84, 0.85] as const;
+  const frames: PlayerDetectionFrame[] = Array.from({ length: 36 }, (_, index) => {
+    const shirt = index < 10 ? green : white;
+    return { frameId: 'frame-' + index, timeUs: 200_000 * index, cutBefore: index === 10,
+      players: [player(1, 3, shirt), player(4, 3, shirt)] };
+  });
+  const tracker = createPlayerTracker(corners, 0)!;
+  for (const frame of frames.slice(0, 19)) tracker.addFrame(frame);
+  expect(tracker.snapshot(frames[18].timeUs)).toMatchObject({ status: 'tracked', endUs: frames[9].timeUs });
+
+  for (const frame of frames.slice(19)) tracker.addFrame(frame);
+  const endUs = frames.at(-1)!.timeUs;
+  const preview = tracker.snapshot(endUs);
+  expect(preview).toMatchObject({ status: 'tracked', endUs });
+  if (preview.status !== 'tracked') return;
+  expect(playerMovementAt(preview.tracks, 0, frames[11].timeUs).filter(({ pointM }) => pointM).map(({ id }) => id))
+    .toEqual(['3', '4']);
+  expect(tracker.snapshot(endUs, true)).toEqual(assemblePlayerTracks(corners, frames, 0, endUs));
 });

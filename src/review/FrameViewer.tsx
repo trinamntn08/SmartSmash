@@ -5,8 +5,7 @@ import type { IndexedFrame, Point } from '../measurement/contracts';
 import type { RallyFrameView, RallyPlayerView } from '../rally/analysis';
 import type { AutomaticCourtResult } from '../rally/automatic-court';
 import type { createCourtFrameAligner } from '../rally/court-alignment';
-import { formatReferenceTime } from '../rally/reference';
-import { PlayerAnalytics, RallyFrameMetrics, RallyPlayerMarkers } from './RallyOverlays';
+import { AutomaticReplayMetrics, PlayerAnalytics, RallyFrameMetrics, RallyPlayerMarkers } from './RallyOverlays';
 import { RallyMetrics } from './RallyPreview';
 
 export interface OverlayMark {
@@ -33,6 +32,7 @@ interface FrameViewerProps {
   readonly automatic?: {
     readonly court: Extract<AutomaticCourtResult, { status: 'detected' }> | null;
     readonly playersAt: (timeUs: number) => readonly RallyPlayerView[] | undefined;
+    readonly showPlayerAnalytics: boolean;
     readonly alignCourt?: ReturnType<typeof createCourtFrameAligner>;
     readonly togglePlayback: () => void;
     readonly video: {
@@ -225,7 +225,6 @@ export function FrameViewer({
       <div className="frame-toolbar">
         {automatic ? <RallyMetrics metrics={[
           { label: 'Frame', value: `${(displayedPosition ?? position) + 1} / ${count}` },
-          { label: 'Video time', value: formatReferenceTime(Math.round((displayedFrame ?? frame).presentationUs / 1000)) },
         ]} /> : showNavigation && !rally ? <RallyMetrics metrics={[
           { label: 'Frame', value: `${position + 1} / ${count}` },
           captureMetric,
@@ -267,10 +266,11 @@ export function FrameViewer({
             </div>
             {showOverlays && automatic?.court && <CourtOutline court={automatic.court}
               offset={courtOffset ?? undefined} width={media.geometry.width} height={media.geometry.height} />}
-            {showOverlays && alignedMarkers && <RallyPlayerMarkers players={alignedMarkers}
+            {showOverlays && alignedMarkers && <RallyPlayerMarkers players={alignedMarkers} scope={automatic ? 'recording' : 'rally'}
               width={media.geometry.width} height={media.geometry.height} />}
           </div>
         </div>
+        {automatic && displayedFrame && <AutomaticReplayMetrics elapsedUs={displayedFrame.presentationUs} />}
         {!ready && (!hasNativePlayback || !hasImage) && <div className="frame-wait" role="status">
           {failure ? <>
             <p>This frame could not be decoded.</p>
@@ -331,7 +331,7 @@ export function FrameViewer({
         <button type="submit" disabled={!canPlace || !coords.x.trim() || !coords.y.trim()}>Place mark</button>
       </form>}
     </section>
-    {automatic && players && <PlayerAnalytics players={players} presentation scope="recording" />}
+    {automatic?.showPlayerAnalytics && players && <PlayerAnalytics players={players} presentation scope="recording" />}
   </>;
 }
 

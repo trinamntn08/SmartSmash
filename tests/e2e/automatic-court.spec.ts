@@ -92,8 +92,8 @@ test('can retry a failed frame in a very wide recording', async ({ page }, testI
   await expectFullFrame(paused, 1080 / 96);
 });
 
-test('opens a local MP4 and reports insufficient court evidence automatically', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+test('shows replay stats on a phone after opening a local MP4 without a detectable court', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
   await page.goto('/');
   await expect(page.getByLabel('Timing manifest', { exact: true })).toBeHidden();
   const local = page.getByRole('button', { name: 'Load local file', exact: true });
@@ -106,7 +106,28 @@ test('opens a local MP4 and reports insufficient court evidence automatically', 
   await expect(page.getByRole('region', { name: title }).getByRole('status')).toContainText('Court unavailable', { timeout: 20_000 });
   await expect(page.getByRole('img', { name: 'Detected badminton court' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /calibration|mark near left/i })).toHaveCount(0);
-  await expect(page.getByText('Video time', { exact: true })).toBeVisible();
+  const stats = page.getByRole('region', { name: 'Replay stats', exact: true });
+  await expect(stats.getByText('Elapsed time', { exact: true })).toBeVisible();
+  await expect(stats.getByText('00:00.0', { exact: true })).toBeVisible();
+  for (const label of ['Shots played', 'Shuttle speed']) {
+    const metric = stats.locator('div').filter({ has: page.getByText(label, { exact: true }) });
+    await expect(metric.getByText('Unavailable', { exact: true })).toBeVisible();
+  }
+  await expect(stats).toHaveAccessibleDescription(/Automatic shot counting.*cannot yet verify capture timing and flight geometry/);
+  await expect(page.getByText('Video time', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Automatic shot counting is still in development.', { exact: false })).toBeVisible();
+  for (const zoom of ['100', '200']) {
+    await page.getByLabel('Zoom', { exact: true }).selectOption(zoom);
+    await expect(stats).toHaveCSS('pointer-events', 'none');
+    const fitsOverVideo = await stats.evaluate((panel) => {
+      const viewport = panel.previousElementSibling!.getBoundingClientRect();
+      const bounds = panel.getBoundingClientRect();
+      const fitsCells = [...panel.querySelectorAll('dd')].every((value) => value.scrollWidth <= value.clientWidth);
+      return fitsCells && bounds.left >= viewport.left && bounds.right <= viewport.right
+        && bounds.top >= viewport.top && bounds.bottom < viewport.bottom;
+    });
+    expect(fitsOverVideo).toBe(true);
+  }
 
   const frame = page.getByTestId('review-frame');
   await expect(frame).toHaveAttribute('data-frame-id', /:\d+$/);
@@ -124,7 +145,7 @@ test('opens a local MP4 and reports insufficient court evidence automatically', 
   await play.click();
   await viewer.getByRole('button', { name: 'Pause', exact: true }).click();
   await expect(play).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
 test('opens a fragmented local recording and seeks to its final presentation frame', async ({ page }) => {
@@ -141,7 +162,8 @@ test('opens a fragmented local recording and seeks to its final presentation fra
   await number.press('Enter');
   await expect(frame).toHaveAttribute('data-frame-id', /:\d+$/);
   await expect(frame).not.toHaveAttribute('data-frame-id', firstFrameId!);
-  await expect(page.getByText('0:01.967', { exact: true })).toBeVisible();
+  const stats = page.getByRole('region', { name: 'Replay stats', exact: true });
+  await expect(stats.getByText('00:01.9', { exact: true })).toBeVisible();
 });
 
 test('keeps the displayed picture and analysis in place while the scrubber requests newer frames', async ({ page }) => {
@@ -166,7 +188,7 @@ test('keeps the displayed picture and analysis in place while the scrubber reque
         const from = { x: 1, y: 2 };
         const to = { x: 4, y: 3 };
         reply({ type: 'result', result: { status: 'tracked', startUs: 0, endUs: 2_000_000,
-          tracks: { toSource: [40, 0, 0, 0, 30, 0, 0, 0, 1], tracks: [{ id: 'p1', name: 'Player 1',
+          tracks: { toSource: [40, 0, 0, 0, 30, 0, 0, 0, 1], tracks: [{ id: '1', name: 'Player 1',
             marks: [{ time: 0, pointM: from, pointPx: { x: 40, y: 60 } }],
             edges: [{ fromTime: 0, toTime: 2_000_000, from, to, distanceM: Math.hypot(3, 1), earlierDistanceM: 0, earlierTimeUs: 0 }],
           }] },
@@ -213,7 +235,7 @@ test('keeps the displayed picture and analysis in place while the scrubber reque
   expect(await stage.boundingBox()).toEqual(start);
 
   await page.evaluate(() => window.dispatchEvent(new Event('release-viewer-reads')));
-  await expect(page.getByText('0:01.967', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Replay stats' }).getByText('00:01.9', { exact: true })).toBeVisible();
   await expect(frame).not.toHaveAttribute('data-frame-id', firstId);
   await expect(pin).not.toHaveAttribute('style', firstPin);
   await expect(outline).toBeVisible();
@@ -238,7 +260,8 @@ test('plays a fragmented recording continuously at its native rate and returns t
   const number = page.getByRole('spinbutton', { name: 'Frame number' });
   await number.fill('16');
   await number.press('Enter');
-  await expect(page.getByText('0:00.5', { exact: true })).toBeVisible();
+  const stats = page.getByRole('region', { name: 'Replay stats', exact: true });
+  await expect(stats.getByText('00:00.5', { exact: true })).toBeVisible();
   await expect(frame).toHaveAttribute('data-frame-id', /:\d+$/);
   await page.evaluate(() => { delete document.documentElement.dataset.frameRead; });
   await video.evaluate((element: HTMLVideoElement) => {
@@ -277,6 +300,7 @@ test('plays a fragmented recording continuously at its native rate and returns t
   expect(playback.speed).toBeLessThan(1.25);
   expect(playback.decodedBlanket).toBe(false);
   expect(playback.read).toBe(false);
+  await expect(stats.getByText(/^00:0(?:0\.[6-9]|1\.\d)$/)).toBeVisible();
 
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await expect(frame).toHaveAttribute('data-frame-id', /:\d+$/);
@@ -295,4 +319,66 @@ test('plays a fragmented recording continuously at its native rate and returns t
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(number).toHaveValue('60');
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+});
+
+test('shows near-side markers during tracking and keeps them on the analyzed frames', async ({ page }) => {
+  const corners = [{ x: 150, y: 450 }, { x: 650, y: 450 }, { x: 550, y: 170 }, { x: 250, y: 170 }];
+  const mark = { pointPx: { x: 350, y: 375 }, pointM: { x: 2, y: 3 } };
+  const player = { id: '2', name: 'Player 2', marks: [{ time: 0, ...mark }], edges: [] };
+  const preview = { status: 'tracked', startUs: 0, endUs: 1_000_000, tracks: { toSource: null, tracks: [player] } };
+  const firstPlayer = { ...player, id: '1', name: 'Player 1' };
+  const result = { ...preview, endUs: 1_966_667, tracks: { toSource: null, tracks: [firstPlayer, player] } };
+  const headers = { 'content-type': 'text/javascript' };
+
+  await page.route('**/src/rally/court.worker.ts*', (route) => route.fulfill({
+    headers,
+    body: "self.onmessage = () => self.postMessage(" + JSON.stringify({ status: 'detected', corners, lines: [] }) + ");",
+  }));
+  let finishTracking!: () => void;
+  const trackingGate = new Promise<void>((resolve) => { finishTracking = resolve; });
+  await page.route('**/finish-player-tracking', async (route) => {
+    await trackingGate;
+    await route.fulfill({ status: 200, body: 'ok' });
+  });
+  await page.route('**/src/rally/players.worker.ts*', (route) => route.fulfill({
+    headers,
+    body: [
+      'self.onmessage = async () => {',
+      '  self.postMessage(' + JSON.stringify({ type: 'progress', fraction: 0.5, preview }) + ');',
+      '  self.postMessage({ type: "progress", fraction: 0.6 });',
+      '  await fetch("/finish-player-tracking");',
+      '  self.postMessage(' + JSON.stringify({ type: 'result', result }) + ');',
+      '};',
+    ].join('\n'),
+  }));
+
+  try {
+    await page.goto('/');
+    await page.getByLabel('Local MP4', { exact: true }).setInputFiles(fragmentedRecording);
+
+    const progress = page.getByRole('progressbar', { name: 'Player tracking progress' });
+    const marker = page.locator('.rally-player-pin').filter({ hasText: 'Player 2' });
+    await expect(progress).toHaveAttribute('value', '0.6');
+    await expect(marker.locator('.player-tag')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Estimated player distances' })).toHaveCount(0);
+    const previewColor = await marker.evaluate((element) => element.style.getPropertyValue('--player-color'));
+
+    const frame = page.getByRole('spinbutton', { name: 'Frame number' });
+    await frame.fill('60');
+    await frame.press('Enter');
+    await expect(page.getByText('00:01.9', { exact: true })).toBeVisible();
+    await expect(marker).toHaveCount(0);
+    await expect(progress).toBeVisible();
+
+    await frame.fill('1');
+    await frame.press('Enter');
+    await expect(marker.locator('.player-tag')).toBeVisible();
+    finishTracking();
+    await expect(page.getByText('Player tracks ready', { exact: true })).toBeVisible();
+    await expect(progress).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Estimated player distances' })).toBeVisible();
+    expect(await marker.evaluate((element) => element.style.getPropertyValue('--player-color'))).toBe(previewColor);
+  } finally {
+    finishTracking();
+  }
 });

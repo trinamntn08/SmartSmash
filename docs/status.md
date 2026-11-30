@@ -13,6 +13,8 @@
 - The video viewer defaults to **Fit** and shows the full source frame without video-area scrollbars. Chrome verified landscape, square and portrait playback and frame inspection. The original 5,445-frame recording fit at frame 2,194 with the court overlay aligned. The **Retry frame** control stays usable on extreme aspect ratios. `npm run typecheck`, `npm run test:unit` (115 tests), `npx playwright test --workers=1` (18 tests), and `npm run build` passed. [Viewer regressions](../tests/e2e/automatic-court.spec.ts)
 - The recording picker offers **Load local file** and **Open link** on the web. Local selection starts analysis immediately, and synthetic fixtures use the collapsed measurement tools with both a file and its timing manifest. Chrome verified keyboard selection, retry after an invalid file, direct MP4 and YouTube links, and the local-only Android preview mode. `npm run typecheck`, `npm run test:unit` (115 tests), `npx playwright test --workers=1` (18 tests), `npm run build`, and `npx vitest run tests/reference` passed. [Import regressions](../tests/e2e/reviewer.spec.ts)
 - The Android preview APK built and its signature and assets verified. Native device testing of the local picker and decoding, and the Pixel 6 capture trial, remain open. [Android preview setup](../README.md#browser-and-android-previews)
+- Automatic replay shows an elapsed video clock over the recording, with explicit unavailable states for automatic shot counting and shuttle speed. Chrome verified the overlay during playback and seeking at desktop and phone widths. [Replay stats verification](plans/automatic-replay-stats.md#verification)
+- Automatic replay shows near-side player markers during the tracking pass. On a 110-second reference clip in the merged desktop build, the first marker appeared about six seconds after opening. Seeking ahead hid the markers, and seeking back restored them. [Progressive tracking verification](plans/progressive-player-tracking.md#verification)
 
 ## Milestone history
 
@@ -42,7 +44,7 @@
 
 Validate court selection and movement estimates for the half nearest the camera on raw centered and rear-corner views. Any analysis, including future speed, obtains its geometry and timing automatically from the recording. [Automatic analysis plan](plans/automatic-court-analysis.md) · [Product goals](../GOALS.md)
 
-Profile near-side tracking before exposing incremental results in replay or live camera analysis. Measure analysis latency, playback drops, and tracking quality. [Recording playback and real-time analysis](plans/recording-playback.md)
+Profile progressive near-side tracking across devices before extending it to live camera analysis. Measure analysis latency, playback drops, and tracking quality. [Recording playback and real-time analysis](plans/recording-playback.md)
 
 The stroke benchmark can use provisional overlay transitions or independently labeled contacts on the video timeline. The initial trajectory and audio baselines missed most provisional contacts. [Benchmark command](../README.md#stroke-detector-benchmark) · [Verification](plans/automatic-court-analysis.md#verification-and-handoff)
 

@@ -3,19 +3,20 @@ import type { PresentationReviewMedia } from '../media/contracts';
 import { detectCourt } from '../rally/automatic-court';
 import type { AutomaticCourtResult } from '../rally/automatic-court';
 import { trackPlayers } from '../rally/automatic-players';
-import type { AutomaticPlayersResult } from '../rally/automatic-players';
+import type { AutomaticPlayersResult, TrackedPlayers } from '../rally/automatic-players';
 import { playerMovementAt } from '../rally/court';
 import { createCourtFrameAligner } from '../rally/court-alignment';
 import { FrameViewer } from './FrameViewer';
 import { useRecordingPlayback } from './useRecordingPlayback';
 
 type CourtAnalysis = AutomaticCourtResult | { readonly status: 'failed' };
-type PlayerAnalysis = AutomaticPlayersResult | { readonly status: 'failed' };
+type PlayerAnalysis = AutomaticPlayersResult
+  | { readonly status: 'tracking'; readonly fraction: number; readonly preview?: TrackedPlayers }
+  | { readonly status: 'failed' };
 
 export function AutomaticCourtWorkspace({ media }: { readonly media: PresentationReviewMedia }) {
   const [analysis, setAnalysis] = useState<CourtAnalysis | null>(null);
-  const [playerAnalysis, setPlayerAnalysis] = useState<PlayerAnalysis | null>(null);
-  const [playerProgress, setPlayerProgress] = useState(0);
+  const [playerAnalysis, setPlayerAnalysis] = useState<PlayerAnalysis>({ status: 'tracking', fraction: 0 });
   const [position, setPosition] = useState(0);
   const court = analysis?.status === 'detected' ? analysis : null;
   const alignment = court?.alignment;
@@ -25,6 +26,8 @@ export function AutomaticCourtWorkspace({ media }: { readonly media: Presentatio
   const playback = useRecordingPlayback(media, setPosition, alignCourt);
   const frames = media.index.frames;
   const frame = frames[position];
+  const tracking = playerAnalysis.status === 'tracking' ? playerAnalysis : null;
+  const tracked = playerAnalysis.status === 'tracked' ? playerAnalysis : tracking?.preview;
   useEffect(() => {
     const request = new AbortController();
     void detectCourt(media, request.signal).then((result) => {
@@ -38,8 +41,11 @@ export function AutomaticCourtWorkspace({ media }: { readonly media: Presentatio
   useEffect(() => {
     if (!court) return;
     const request = new AbortController();
-    void trackPlayers(media, court.corners, (fraction) => {
-      if (!request.signal.aborted) setPlayerProgress(fraction);
+    void trackPlayers(media, court.corners, ({ fraction, preview }) => {
+      if (request.signal.aborted) return;
+      setPlayerAnalysis((current) => current.status === 'tracking'
+        ? { status: 'tracking', fraction, preview: preview ?? current.preview }
+        : current);
     }, request.signal, court.alignment).then((result) => {
       if (!request.signal.aborted) setPlayerAnalysis(result);
     }).catch(() => {
@@ -87,20 +93,23 @@ export function AutomaticCourtWorkspace({ media }: { readonly media: Presentatio
         <h2 id="automatic-tracking-title">Near-side player tracking</h2>
         <p>Tracks players on the half closest to the camera.</p>
         <div role="status">
-          {!playerAnalysis && <p>Tracking players…</p>}
-          {playerAnalysis?.status === 'tracked' && <p className="success">Player tracks ready</p>}
-          {playerAnalysis?.status === 'unavailable' && <div className="notice">
+          {tracking && <p>Tracking players…</p>}
+          {playerAnalysis.status === 'tracked' && <p className="success">Player tracks ready</p>}
+          {playerAnalysis.status === 'unavailable' && <div className="notice">
             <strong>Player tracking unavailable</strong>
             <p>{playerAnalysis.reason === 'model-unavailable'
               ? 'The player tracking model could not load.'
               : 'Too few positions on this half could be tracked reliably.'}</p>
           </div>}
-          {playerAnalysis?.status === 'failed' && <p className="alert">Player tracking could not finish.</p>}
+          {playerAnalysis.status === 'failed' && <p className="alert">Player tracking could not finish.</p>}
         </div>
-        {!playerAnalysis && <div className="player-tracking-progress">
-          <progress aria-label="Player tracking progress" value={playerProgress} max={1} />
-          <span aria-hidden="true">{Math.round(playerProgress * 100)}%</span>
-        </div>}
+        {tracking && <>
+          <div className="player-tracking-progress">
+            <progress aria-label="Player tracking progress" value={tracking.fraction} max={1} />
+            <span aria-hidden="true">{Math.round(tracking.fraction * 100)}%</span>
+          </div>
+          <p>Markers appear as tracking progresses through the recording.</p>
+        </>}
       </section>}
     </div>
     <div className="workspace-column">
@@ -108,8 +117,9 @@ export function AutomaticCourtWorkspace({ media }: { readonly media: Presentatio
       <FrameViewer media={media} position={position} frame={frame} onNavigate={navigate}
         placement={null} marks={[]} playback={playback.playing} onPlaybackChange={playback.pause}
         showNavigation reviewedCount={0} resultSpeedKmh={null} automatic={{ court, alignCourt, togglePlayback,
-          playersAt: (timeUs) => playerAnalysis?.status === 'tracked'
-            ? playerMovementAt(playerAnalysis.tracks, playerAnalysis.startUs, timeUs) : undefined,
+          playersAt: (timeUs) => tracked && timeUs >= tracked.startUs && timeUs <= tracked.endUs
+            ? playerMovementAt(tracked.tracks, tracked.startUs, timeUs) : undefined,
+          showPlayerAnalytics: playerAnalysis.status === 'tracked',
           video: { ref: playback.videoRef, position: playback.presentedFrame?.position ?? null, courtOffset: playback.presentedFrame?.courtOffset },
         }} />
     </div>
