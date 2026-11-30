@@ -6,6 +6,8 @@ If your client reports that project configuration is disabled, review the checke
 
 ## Custom agents
 
+These project roles are shared with [Gemini setup](gemini-setup.md#custom-agents).
+
 | Role | Work to assign |
 | --- | --- |
 | [`ui-builder`](../.codex/agents/ui-builder.toml) | Required for all UI work, including design, implementation, accessibility, and verification. |
@@ -23,7 +25,7 @@ Codex discovers project skills in `.agents/skills/`. Use the client skill picker
 
 ## Verify changes to this setup
 
-- Parse the TOML and skill frontmatter, check repository links, and run `git diff --cached --check` after staging.
+- Parse the TOML and skill frontmatter, confirm parity with [the Gemini plugin agents](../.agents/plugins/smartsmash/plugin.json) when changing shared role definitions, check repository links, and run `git diff --cached --check` after staging.
 - In a fresh Codex session, check that the project guidance and both project skills are available. Verify role selection when you next use a named role for authorized work.
 
 The [development plan](../PLANS.md), [goals](../GOALS.md), and [prompt examples](../PROMPTS.md) follow the lightweight workflow conventions in the [OpenAI Codex Cookbook](https://developers.openai.com/cookbook/examples/codex/iterating-development-workflows-with-codex).
