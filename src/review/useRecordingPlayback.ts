@@ -69,15 +69,18 @@ export function useRecordingPlayback(
     };
   }, [recording, pause, onPresent, frames.length]);
 
-  function play(position: number) {
+  function play(position: number, seek = false) {
     const video = videoRef.current;
     if (!video || typeof video.requestVideoFrameCallback !== 'function') {
       setFailure(true);
       return;
     }
     setFailure(false);
-    if (presentedFrame?.position !== position || video.ended) {
-      setPresentedFrame(null);
+    const previousRun = activeRun.current;
+    if (previousRun) video.cancelVideoFrameCallback(previousRun.callback);
+    let waitingForSeek = seek || presentedFrame?.position !== position || video.ended;
+    if (waitingForSeek) {
+      if (!previousRun) setPresentedFrame(null);
       // Seek just inside the displayed sample to account for timestamp rounding.
       video.currentTime = Math.max(0, (frames[position].presentationUs + playbackOffsetUs + 1) / 1_000_000);
     }
@@ -96,6 +99,9 @@ export function useRecordingPlayback(
       if (video.seeking) return;
       const next = presentationPositionAt(frames, mediaTime * 1_000_000 - playbackOffsetUs);
       if (next < position) return;
+      // A frame already queued for presentation can still describe the old playhead after a backward seek.
+      if (waitingForSeek && next > presentationPositionAt(frames, video.currentTime * 1_000_000 - playbackOffsetUs) + 1) return;
+      waitingForSeek = false;
       const courtOffset = activeAligner.current?.(video);
       setPresentedFrame((previous) => previous?.position === next && previous.courtOffset === courtOffset
         ? previous : { position: next, courtOffset });

@@ -9,6 +9,7 @@ const trailDurationUs = 2_000_000;
 export interface GroundMark {
   readonly frameId: string;
   readonly pointPx: Point | null;
+  readonly headPx?: Point;
   readonly breakBefore?: boolean;
 }
 
@@ -22,6 +23,7 @@ interface ProjectedMark {
   readonly time: number;
   readonly pointPx: Point | null;
   readonly pointM: Point | null;
+  readonly headPx?: Point;
   readonly breakBefore?: boolean;
 }
 
@@ -30,6 +32,7 @@ interface TrackEdge {
   readonly toTime: number;
   readonly from: Point;
   readonly to: Point;
+  readonly heads?: readonly [Point, Point];
   readonly distanceM: number;
   readonly earlierDistanceM: number;
   readonly earlierTimeUs: number;
@@ -51,6 +54,7 @@ export interface RallyPlayerView {
   readonly id: string;
   readonly name: string;
   readonly pointPx: Point | null;
+  readonly headPx?: Point | null;
   readonly pointM: Point | null;
   readonly trailM: readonly (readonly Point[])[];
   readonly distanceM: number | null;
@@ -72,11 +76,11 @@ function playerTrack(
   player: RallyPlayer, frames: ReadonlyMap<string, { readonly timeUs: number }>, toCourt: Matrix3 | null, side: number,
 ): PlayerTrack {
   const projected = new Map<string, ProjectedMark>();
-  for (const { frameId, pointPx, breakBefore } of player.marks) {
+  for (const { frameId, pointPx, headPx, breakBefore } of player.marks) {
     const frame = frames.get(frameId);
     if (!frame) continue;
     const pointM = pointPx && toCourt && courtSide(toCourt, pointPx) === side ? projectPoint(toCourt, pointPx) : null;
-    projected.set(frameId, { time: frame.timeUs, pointPx, pointM, breakBefore });
+    projected.set(frameId, { time: frame.timeUs, pointPx, pointM, breakBefore, ...(headPx && { headPx }) });
   }
   const marks = Array.from(projected.values()).sort((left, right) => left.time - right.time);
   const edges: TrackEdge[] = [];
@@ -92,6 +96,7 @@ function playerTrack(
     edges.push({
       fromTime: from.time, toTime: to.time, from: from.pointM, to: to.pointM, distanceM: length,
       earlierDistanceM: distanceM, earlierTimeUs: timeUs,
+      ...(from.headPx && to.headPx && { heads: [from.headPx, to.headPx] }),
     });
     distanceM += length;
     timeUs += gap;
@@ -111,11 +116,11 @@ export function buildCourtTracks(
   };
 }
 
-function interpolate(edge: TrackEdge, time: number): Point {
+function interpolate(edge: TrackEdge, time: number, [from, to]: readonly [Point, Point] = [edge.from, edge.to]): Point {
   const fraction = (time - edge.fromTime) / (edge.toTime - edge.fromTime);
   return {
-    x: edge.from.x + (edge.to.x - edge.from.x) * fraction,
-    y: edge.from.y + (edge.to.y - edge.from.y) * fraction,
+    x: from.x + (to.x - from.x) * fraction,
+    y: from.y + (to.y - from.y) * fraction,
   };
 }
 
@@ -147,11 +152,12 @@ function playerView(
   const hasPosition = edge && time <= edge.toTime;
   const pointM = atFrame ? atFrame.pointM : hasPosition ? interpolate(edge, time) : null;
   const pointPx = atFrame ? atFrame.pointPx : pointM && toSource ? projectPoint(toSource, pointM) : null;
+  const headPx = atFrame ? atFrame.headPx : hasPosition && edge.heads ? interpolate(edge, time, edge.heads) : undefined;
   const elapsedUs = time - rallyStartUs;
   const duration = edge ? Math.min(time, edge.toTime) - edge.fromTime : 0;
   const distanceM = edge ? edge.earlierDistanceM + edge.distanceM * duration / (edge.toTime - edge.fromTime) : null;
   const coverage = edge && elapsedUs > 0 ? (edge.earlierTimeUs + duration) / elapsedUs : null;
-  return { id, name, pointM, pointPx, distanceM, coverage, trailM: recentTrail(track.edges, time) };
+  return { id, name, pointM, pointPx, distanceM, coverage, trailM: recentTrail(track.edges, time), ...(headPx && { headPx }) };
 }
 
 export function playerMovementAt(court: CourtTracks, rallyStartUs: number | null, timeUs: number | null): readonly RallyPlayerView[] {

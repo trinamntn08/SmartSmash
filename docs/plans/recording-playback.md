@@ -8,7 +8,7 @@ Play a local recording at its original rate while SmartSmash automatically analy
 
 - A fixed rear-view recording opens through the normal file picker. Playback stays available during analysis and when court detection cannot produce a result.
 - Continuous playback presents the original file through the browser. The viewer requests individual frames for paused inspection. It keeps the previous picture visible while waiting for a new frame.
-- Automatic replay puts **Play** and **Pause** beside the scrubber. The scrubber and frame number remain available for precise navigation. During a seek the visible picture, time, court, and player results stay synchronized until a decoded frame replaces them.
+- Automatic replay puts **Play** and **Pause** beside the scrubber. Clicking or dragging the scrubber seeks and plays from the selected point. Entering a frame number pauses for precise inspection. During a seek the visible picture, time, court map and player results stay synchronized until a decoded frame replaces them.
 - Keep distances and the court map in the analysis column alongside the replay on wide screens. At narrow widths, place the results after the replay controls and before the analysis status. Keep the frame and results in document flow so scrolling cannot cover the analysis.
 - A fragmented AVC recording with B-frames exercises playback from a seek, motion at the original rate, pause, stepping and playback to the end. Test the owner’s match and a separate recording with a confident court fit.
 
@@ -34,6 +34,16 @@ On the separate 109.67-second reference clip, a five-second sample during tracki
 On the owner’s 5,445-frame recording, a 36-step timeline drag previously hid the court in 47 of 51 sampled paints and issued 36 decoder reads with 35 cancellations. The revised viewer holds the last presented picture and its matching overlays and analytics while the decoder works on one frame at a time. Only the newest waiting target is kept. In the production Chrome preview with the new recording picker, the same drag kept the court visible in all 57 samples, with four reads, zero cancellations, and unchanged viewer bounds. Dragging from active playback also kept the court visible and landed on the selected frame. Browser regressions hold decoder requests to verify that the picture, timestamp, court, player marker, and analytics stay in sync before the latest selection appears, and verify that a frame-number edit persists during playback.
 
 `npm run typecheck`, `npm run test:unit` (115 tests), `npx playwright test --workers=1` (19 tests), and `npm run build` passed for the replay controls and recording picker together.
+
+### Player labels and court presentation
+
+Automatic replay shows the original video markings. The Court map draws its court lines beneath player trails and markers. On the video, player labels use the top of the tracked person detection, and the floor rings use the tracked ground positions. The replay interpolates head positions within supported track segments and applies the same frame alignment used for floor positions. Labels are omitted during tracking gaps.
+
+Production Chrome verified both near-side labels above the players' heads on `aTuan.mp4` at frame 164. Playback started from that frame, and the Court map retained the tracked positions.
+
+### Play from the scrubber
+
+Production Chrome on `aTuan.mp4` clicked the timeline from a paused frame, observed the native playhead advance beyond the selected time, clicked backward during playback and observed it advance from the earlier selection. Entering frame 164 paused for exact inspection.
 
 ## Handoff
 

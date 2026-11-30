@@ -513,19 +513,6 @@ summary { cursor: pointer; color: #ddeaf4; }
   pointer-events: none;
 }
 .frame-native-video.is-presenting { opacity: 1; }
-.automatic-court-overlay {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  fill: none;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.court-line-shadow { stroke: #0b1822; stroke-width: 4; }
-.court-interior-lines { stroke: #b4eef3; stroke-width: 1.4; }
-.court-boundary { stroke: var(--accent); stroke-width: 2.4; }
 .automatic-court-workspace .frame-workspace { position: static; }
 .automatic-analysis-sidebar { display: grid; gap: .75rem; min-width: 0; }
 .automatic-analysis-sidebar .rally-analytics { grid-template-columns: minmax(0, 1fr); }
@@ -674,7 +661,7 @@ legend { font-weight: 650; padding: 0; color: #edf6fc; }
 .rally-workspace .frame-stage > .rally-metrics { inset-block-start: .42rem; }
 .rally-mark-metrics { padding: 0 .75rem .55rem; }
 .rally-mark-metrics .rally-metrics dd { font-size: .95rem; }
-.rally-player-pin { position: absolute; }
+.rally-player-pin { position: absolute; inset: 0; }
 .rally-player-pin .player-ring { width: clamp(.9rem, 4cqi, 2.6rem); }
 .rally-player-pin .player-tag {
   max-width: 12ch;

@@ -131,7 +131,6 @@ test('shows replay stats on a phone after opening a local MP4 without a detectab
 
   const frame = page.getByTestId('review-frame');
   await expect(frame).toHaveAttribute('data-frame-id', /:\d+$/);
-  const firstFrameId = await frame.getAttribute('data-frame-id');
   const viewer = page.getByRole('region', { name: 'Frame workspace' });
   const play = viewer.locator('.frame-navigation').getByRole('button', { name: 'Play', exact: true });
   const slider = viewer.getByRole('slider', { name: 'Scrub recording' });
@@ -139,10 +138,7 @@ test('shows replay stats on a phone after opening a local MP4 without a detectab
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toHaveCount(1);
   await expect(viewer.getByRole('button', { name: /previous frame|next frame/i })).toHaveCount(0);
   await slider.press('ArrowRight');
-  await expect(page.getByRole('spinbutton', { name: 'Frame number' })).toHaveValue('2');
-  await expect(frame).toHaveAttribute('data-frame-id', /:\d+$/);
-  await expect(frame).not.toHaveAttribute('data-frame-id', firstFrameId!);
-  await play.click();
+  await expect(page.getByTestId('recording-video')).toHaveAttribute('data-frame-id', /:\d+$/);
   await viewer.getByRole('button', { name: 'Pause', exact: true }).click();
   await expect(play).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
@@ -165,7 +161,7 @@ test('opens a fragmented local recording and seeks to its final presentation fra
   await expect(page.getByText('60 / 60', { exact: true })).toBeVisible();
 });
 
-test('keeps the displayed picture and analysis in place while the scrubber requests newer frames', async ({ page }) => {
+test('keeps the displayed picture and analysis in place during paused frame requests', async ({ page }) => {
   await page.addInitScript(() => {
     const postMessage = Worker.prototype.postMessage;
     const pending: (() => void)[] = [];
@@ -186,10 +182,12 @@ test('keeps the displayed picture and analysis in place while the scrubber reque
       if (request?.corners && request.startUs !== undefined) {
         const from = { x: 1, y: 2 };
         const to = { x: 4, y: 3 };
+        const firstHead = { x: 43, y: 24 };
         reply({ type: 'result', result: { status: 'tracked', startUs: 0, endUs: 2_000_000,
           tracks: { toSource: [40, 0, 0, 0, 30, 0, 0, 0, 1], tracks: [{ id: '1', name: 'Player 1',
-            marks: [{ time: 0, pointM: from, pointPx: { x: 40, y: 60 } }],
-            edges: [{ fromTime: 0, toTime: 2_000_000, from, to, distanceM: Math.hypot(3, 1), earlierDistanceM: 0, earlierTimeUs: 0 }],
+            marks: [{ time: 0, pointM: from, pointPx: { x: 40, y: 60 }, headPx: firstHead }],
+            edges: [{ fromTime: 0, toTime: 2_000_000, from, to, heads: [firstHead, { x: 171, y: 22 }],
+              distanceM: Math.hypot(3, 1), earlierDistanceM: 0, earlierTimeUs: 0 }],
           }] },
         } });
         return;
@@ -204,45 +202,49 @@ test('keeps the displayed picture and analysis in place while the scrubber reque
   await page.goto('/');
   await page.getByLabel('Local MP4', { exact: true }).setInputFiles(fragmentedRecording);
   const frame = page.getByTestId('review-frame');
-  const outline = page.getByRole('img', { name: 'Detected badminton court' });
+  const visibleCourt = page.getByRole('region', { name: 'Automatic court analysis' }).getByText('Court detected', { exact: true });
+  const outline = page.locator('.frame-image svg');
   const analytics = page.getByRole('heading', { name: 'Estimated player distances' });
-  const pin = page.locator('.rally-player-pin');
+  const tag = page.locator('.rally-player-pin').getByText('Player 1', { exact: true });
+  const map = page.getByRole('img', { name: /Top-down court.*Player 1/ });
   await expect(frame).toHaveAttribute('data-frame-id', /:\d+$/);
-  await expect(outline).toBeVisible();
+  await expect(visibleCourt).toBeVisible();
+  await expect(outline).toHaveCount(0);
+  await expect(map).toBeVisible();
   await expect(analytics).toBeVisible();
-  await expect(pin.getByText('Player 1', { exact: true })).toBeVisible();
+  await expect(tag).toBeVisible();
   const firstId = (await frame.getAttribute('data-frame-id'))!;
-  const firstPin = (await pin.getAttribute('style'))!;
+  const firstTag = (await tag.getAttribute('style'))!;
 
-  const slider = page.getByRole('slider', { name: 'Scrub recording' });
-  await slider.evaluate((element) => element.scrollIntoView({ block: 'center' }));
-  const track = (await slider.boundingBox())!;
+  const number = page.getByRole('spinbutton', { name: 'Frame number' });
+  await number.evaluate((element) => element.scrollIntoView({ block: 'center' }));
   const stage = page.locator('.frame-viewport');
   const start = await stage.boundingBox();
   await page.evaluate(() => window.dispatchEvent(new Event('hold-viewer-reads')));
-  await page.mouse.move(track.x + 10, track.y + track.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(track.x + track.width * 0.8, track.y + track.height / 2, { steps: 12 });
-  await page.mouse.up();
-  await slider.press('End');
-  await expect(slider).toHaveValue('60');
-  await expect(outline).toBeVisible();
+  for (const requested of ['25', '47', '60']) {
+    await number.fill(requested);
+    await number.press('Enter');
+  }
+  await expect(number).toHaveValue('60');
+  await expect(outline).toHaveCount(0);
   await expect(frame).toHaveAttribute('data-frame-id', firstId);
   await expect(page.getByText('1 / 60', { exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Replay stats' }).getByText('Seeking…', { exact: true })).toBeVisible();
-  await expect(pin).toHaveAttribute('style', firstPin);
+  await expect(tag).toHaveAttribute('style', firstTag);
+  await expect(map).toBeVisible();
   await expect(analytics).toBeVisible();
   expect(await stage.boundingBox()).toEqual(start);
 
   await page.evaluate(() => window.dispatchEvent(new Event('release-viewer-reads')));
   await expect(page.getByText('60 / 60', { exact: true })).toBeVisible();
   await expect(frame).not.toHaveAttribute('data-frame-id', firstId);
-  await expect(pin).not.toHaveAttribute('style', firstPin);
-  await expect(outline).toBeVisible();
+  await expect(tag).not.toHaveAttribute('style', firstTag);
+  await expect(outline).toHaveCount(0);
+  await expect(map).toBeVisible();
   await expect(analytics).toBeVisible();
 });
 
-test('plays a fragmented recording continuously at its native rate and returns to keyboard scrubbing', async ({ page }) => {
+test('plays a fragmented recording continuously at its native rate and allows precise paused selection', async ({ page }) => {
   await page.addInitScript(() => {
     const postMessage = Worker.prototype.postMessage;
     Worker.prototype.postMessage = function (message: unknown, ...options: []) {
@@ -304,8 +306,9 @@ test('plays a fragmented recording continuously at its native rate and returns t
   await expect(frame).toHaveAttribute('data-frame-id', /:\d+$/);
   const paused = Number(await number.inputValue());
   expect(paused).toBeGreaterThan(16);
-  await page.getByRole('slider', { name: 'Scrub recording' }).press('ArrowLeft');
-  await expect(number).toHaveValue(String(paused - 1));
+  await number.fill(String(paused - 1));
+  await number.press('Enter');
+  await expect(page.getByText(`${paused - 1} / 60`, { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(video).toHaveAttribute('data-frame-id', /:\d+$/);
   await number.fill('12');
@@ -319,13 +322,51 @@ test('plays a fragmented recording continuously at its native rate and returns t
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
 });
 
+test('starts playback on a timeline click and continues from the newest position during a drag', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Local MP4', { exact: true }).setInputFiles(fragmentedRecording);
+  await expect(page.getByTestId('review-frame')).toHaveAttribute('data-frame-id', /:\d+$/);
+  const slider = page.getByRole('slider', { name: 'Scrub recording' });
+  const video = page.getByTestId('recording-video');
+  await video.evaluate((element: HTMLVideoElement) => {
+    element.addEventListener('seeking', () => { element.dataset.seekTime = String(element.currentTime); });
+  });
+
+  const track = (await slider.boundingBox())!;
+  const y = track.y + track.height / 2;
+  await page.mouse.click(track.x + track.width * 0.24, y);
+  const pause = page.getByRole('button', { name: 'Pause', exact: true });
+  await expect(pause).toBeVisible();
+  await expect(video).toHaveAttribute('data-frame-id', /:\d+$/);
+  expect(Number(await video.getAttribute('data-seek-time'))).toBeCloseTo(0.53, 1);
+  const timeSinceSeek = () => video.evaluate((element: HTMLVideoElement) => element.currentTime - Number(element.dataset.seekTime));
+  await expect.poll(timeSinceSeek).toBeGreaterThan(0.1);
+
+  await page.mouse.move(track.x + track.width * 0.75, y);
+  await page.mouse.down();
+  await page.mouse.move(track.x + track.width * 0.1, y, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => Number(await video.getAttribute('data-seek-time'))).toBeLessThan(0.35);
+  await expect(pause).toBeVisible();
+  await expect.poll(timeSinceSeek).toBeGreaterThan(0.1);
+  await expect(page.locator('.frame-stage .frame-wait')).toHaveCount(0);
+
+  await slider.press('End');
+  await expect(page.getByText('60 / 60', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+});
+
 test('keeps live distances and the court map visible beside the replay', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 620 });
   const corners = [{ x: 150, y: 450 }, { x: 650, y: 450 }, { x: 550, y: 170 }, { x: 250, y: 170 }];
   const times = [0, 500_000, 1_000_000, 1_500_000, 1_966_667];
-  const marks = times.map((time, index) => ({ time, pointM: { x: 1.5 + index, y: 3 }, pointPx: { x: 300 + 50 * index, y: 375 } }));
-  const edges = marks.slice(1).map(({ time: toTime, pointM: to }, index) => ({
+  const marks = times.map((time, index) => ({
+    time, pointM: { x: 1.5 + index, y: 3 }, pointPx: { x: 300 + 50 * index, y: 375 },
+    headPx: index === 3 ? undefined : { x: 307 + 50 * index, y: 260 },
+  }));
+  const edges = marks.slice(1).map(({ time: toTime, pointM: to, headPx }, index) => ({
     fromTime: marks[index].time, toTime, from: marks[index].pointM, to,
+    heads: marks[index].headPx && headPx ? [marks[index].headPx, headPx] : undefined,
     distanceM: 1, earlierDistanceM: index, earlierTimeUs: marks[index].time,
   }));
   const player = { id: '2', name: 'Player 2', marks, edges };
@@ -366,6 +407,19 @@ test('keeps live distances and the court map visible beside the replay', async (
     const marker = page.locator('.rally-player-pin').filter({ hasText: 'Player 2' });
     await expect(progress).toHaveAttribute('value', '0.6');
     await expect(marker.locator('.player-tag')).toBeVisible();
+    const labelPosition = await marker.locator('.player-tag').evaluate((label) => {
+      const image = label.closest('.frame-image')!;
+      const frame = image.querySelector('canvas')!;
+      const bounds = image.getBoundingClientRect();
+      const { left, width, bottom } = label.getBoundingClientRect();
+      return {
+        horizontalError: left + width / 2 - (bounds.left + 307 / frame.width * bounds.width),
+        heightAboveHead: bounds.top + 260 / frame.height * bounds.height - bottom,
+      };
+    });
+    expect(Math.abs(labelPosition.horizontalError)).toBeLessThan(1);
+    expect(labelPosition.heightAboveHead).toBeGreaterThan(2);
+    expect(labelPosition.heightAboveHead).toBeLessThan(8);
     const distances = page.getByRole('region', { name: 'Estimated player distances' });
     const playerDistance = distances.getByRole('listitem').filter({ hasText: 'Player 2' });
     const courtMap = page.getByRole('region', { name: 'Court map' });
@@ -379,7 +433,14 @@ test('keeps live distances and the court map visible beside the replay', async (
     await frame.press('Enter');
     await expect(playerDistance.getByText('1.0 m', { exact: true })).toBeVisible();
     await expect(playerDistance.getByText('100% video-time coverage')).toBeVisible();
-    await expect(courtMap.getByRole('img', { name: /Positions shown for Player 2/ })).toBeVisible();
+    const mapGraphic = courtMap.getByRole('img', { name: /Positions shown for Player 2/ });
+    await expect(mapGraphic).toBeVisible();
+    await expect(mapGraphic.locator('.rally-court-lines')).toBeVisible();
+    expect(await mapGraphic.evaluate((map) => {
+      const lines = map.querySelector('.rally-court-lines')!;
+      const marker = map.querySelector('.rally-court-dot')!;
+      return Boolean(lines.compareDocumentPosition(marker) & Node.DOCUMENT_POSITION_FOLLOWING);
+    })).toBe(true);
 
     const replay = page.getByRole('region', { name: 'Frame workspace', exact: true });
     const sidebar = page.getByRole('complementary', { name: 'Replay analysis' });
@@ -428,6 +489,12 @@ test('keeps live distances and the court map visible beside the replay', async (
     await expect(playerDistance.getByText('4.0 m', { exact: true })).toBeVisible();
     await expect(distances.getByText('Tracking in progress.', { exact: false })).toHaveCount(0);
     expect(await marker.evaluate((element) => element.style.getPropertyValue('--player-color'))).toBe(previewColor);
+
+    await frame.fill('46');
+    await frame.press('Enter');
+    await expect(page.getByText('46 / 60', { exact: true })).toBeVisible();
+    await expect(marker).toHaveCount(0);
+    await expect(page.locator('.rally-player-overlay .player-ring')).toHaveCount(1);
 
     await page.setViewportSize({ width: 390, height: 700 });
     const [mobileReplay, mobileDistance, mobileMap, mobileStatus] = await Promise.all(

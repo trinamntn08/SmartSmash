@@ -113,13 +113,16 @@ export function RallyPlayerMarkers({ players, width, height, scope }: {
   readonly height: number;
   readonly scope: PlayerScope;
 }) {
+  const positionAt = ({ x, y }: Point) => ({ left: `${x / width * 100}%`, top: `${y / height * 100}%` });
   return <div className="player-overlay rally-player-overlay" aria-hidden="true">
-    {players.map(({ id, name, pointPx }, index) => pointPx && <div key={id} className="rally-player-pin" style={{
-      ...playerStyle(scope, id, index), left: `${pointPx.x / width * 100}%`, top: `${pointPx.y / height * 100}%`,
-    }}>
-      <span className="player-ring" />
-      <span className="player-tag">{name}</span>
-    </div>)}
+    {players.map(({ id, name, pointPx, headPx }, index) => {
+      if (!pointPx) return null;
+      const labelPoint = scope === 'recording' ? headPx : pointPx;
+      return <div key={id} className="rally-player-pin" style={playerStyle(scope, id, index)}>
+        <span className="player-ring" style={positionAt(pointPx)} />
+        {labelPoint && <span className="player-tag" style={positionAt(labelPoint)}>{name}</span>}
+      </div>;
+    })}
   </div>;
 }
 

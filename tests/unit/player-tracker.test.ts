@@ -12,7 +12,10 @@ function player(x: number, y: number, shirt: PlayerDetection['shirt']): PlayerDe
 
 it('keeps near-side movement gaps and excludes far-side and adjacent players', () => {
   const frames: PlayerDetectionFrame[] = Array.from({ length: 25 }, (_, index) => {
-    const near = (index < 8 || index >= 15) ? [player(0.75 + index * 0.1625, 3, [0.15, 0.2, 0.8])] : [];
+    const x = 0.75 + index * 0.1625;
+    const near = (index < 8 || index >= 15) ? [{
+      ...player(x, 3, [0.15, 0.2, 0.8]), headPx: { x, y: 1.8 - index * 0.1 },
+    }] : [];
     return {
       frameId: `frame-${index}`, timeUs: 125_000 * index,
       players: [
@@ -33,7 +36,12 @@ it('keeps near-side movement gaps and excludes far-side and adjacent players', (
   expect(moving.coverage).toBeCloseTo(2 / 3);
   expect(stationary.distanceM).toBeCloseTo(0);
   expect(stationary.coverage).toBeCloseTo(1);
-  expect(playerMovementAt(result.tracks, result.startUs, 1_375_000)[0].pointM).toBeNull();
+  const [between] = playerMovementAt(result.tracks, result.startUs, 62_500);
+  expect(between.headPx?.x).toBeCloseTo(0.83125);
+  expect(between.headPx?.y).toBeCloseTo(1.75);
+  const [occluded] = playerMovementAt(result.tracks, result.startUs, 1_375_000);
+  expect(occluded.pointM).toBeNull();
+  expect(occluded.headPx).toBeUndefined();
 });
 
 it('leaves tracking unavailable when only far-side players are visible', () => {

@@ -3,7 +3,6 @@ import type { CSSProperties, FormEvent, MouseEvent, ReactNode, RefObject } from 
 import type { ReviewMedia } from '../media/contracts';
 import type { IndexedFrame, Point } from '../measurement/contracts';
 import type { RallyFrameView, RallyPlayerView } from '../rally/analysis';
-import type { AutomaticCourtResult } from '../rally/automatic-court';
 import type { createCourtFrameAligner } from '../rally/court-alignment';
 import { AutomaticReplayMetrics, RallyFrameMetrics, RallyPlayerMarkers } from './RallyOverlays';
 import type { AutomaticReplayStats } from './RallyOverlays';
@@ -31,7 +30,6 @@ interface FrameViewerProps {
   readonly resultSpeedKmh: number | null;
   readonly rally?: RallyFrameView;
   readonly automatic?: {
-    readonly court: Extract<AutomaticCourtResult, { status: 'detected' }> | null;
     readonly replayStatsAt: (timeUs: number) => AutomaticReplayStats;
     readonly playersAt: (timeUs: number) => readonly RallyPlayerView[] | undefined;
     readonly renderWorkspace: (viewer: ReactNode, displayed: {
@@ -40,6 +38,7 @@ interface FrameViewerProps {
     }) => ReactNode;
     readonly alignCourt?: ReturnType<typeof createCourtFrameAligner>;
     readonly togglePlayback: () => void;
+    readonly seekAndPlay: (position: number) => void;
     readonly video: {
       readonly ref: RefObject<HTMLVideoElement | null>;
       readonly position: number | null;
@@ -102,16 +101,19 @@ export function FrameViewer({
   const showOverlays = (hasNativePlayback ? hasImage : ready) && (!alignCourt || courtOffset != null);
   const players = displayedFrame ? automatic?.playersAt(displayedFrame.presentationUs) : undefined;
   const playerMarkers = players ?? rally?.players;
-  const alignedMarkers = courtOffset && playerMarkers ? playerMarkers.map((player) => player.pointPx ? {
-    ...player, pointPx: { x: player.pointPx.x + courtOffset.x, y: player.pointPx.y + courtOffset.y },
-  } : player) : playerMarkers;
+  const alignedMarkers = courtOffset && playerMarkers ? playerMarkers.map((player) => {
+    const alignPoint = (point: Point | null | undefined) => point && ({
+      x: point.x + courtOffset.x, y: point.y + courtOffset.y,
+    });
+    return { ...player, pointPx: alignPoint(player.pointPx) ?? null, headPx: alignPoint(player.headPx) };
+  }) : playerMarkers;
   const videoTimeUs = media.timeline === 'presentation' ? frame.presentationUs : undefined;
   const canPlace = ready && placement !== null && !playback && Boolean(onPlace);
   const captureMetric = frame.captureUs === null
     ? { label: 'Capture time', value: 'Unverified' }
     : { label: 'Capture time', value: (frame.captureUs / 1000).toFixed(2), unit: 'ms' };
 
-  // Automatic scrubbing keeps one read in flight and replaces the pending target as the slider moves.
+  // Paused frame selection keeps one read in flight and replaces the pending target.
   const manualFrameId = hasNativePlayback ? null : frame.id;
   useLayoutEffect(() => {
     if (nativePlaying) return;
@@ -273,8 +275,6 @@ export function FrameViewer({
                 </span>
               ))}
             </div>
-            {showOverlays && automatic?.court && <CourtOutline court={automatic.court}
-              offset={courtOffset ?? undefined} width={media.geometry.width} height={media.geometry.height} />}
             {showOverlays && alignedMarkers && <RallyPlayerMarkers players={alignedMarkers} scope={automatic ? 'recording' : 'rally'}
               width={media.geometry.width} height={media.geometry.height} />}
           </div>
@@ -312,7 +312,7 @@ export function FrameViewer({
         <label className="frame-slider">
           <span className="sr-only">Scrub recording</span>
           <input type="range" min={1} max={count} value={position + 1}
-            onChange={(event) => onNavigate(Number(event.target.value) - 1)} />
+            onChange={(event) => (automatic?.seekAndPlay ?? onNavigate)(event.currentTarget.valueAsNumber - 1)} />
         </label>
         <label className="inline-field frame-lookup">
           <span>Frame number</span>
@@ -342,23 +342,4 @@ export function FrameViewer({
     </section>
   );
   return automatic ? automatic.renderWorkspace(viewer, { players, hasImage }) : viewer;
-}
-
-function CourtOutline({ court, offset, width, height }: {
-  readonly court: Extract<AutomaticCourtResult, { status: 'detected' }>;
-  readonly offset?: Point;
-  readonly width: number;
-  readonly height: number;
-}) {
-  const outline = court.corners.map(({ x, y }) => `${x},${y}`).join(' ');
-  const lines = court.lines.map(([start, end]) => `M ${start.x} ${start.y} L ${end.x} ${end.y}`).join(' ');
-  return <svg className="automatic-court-overlay" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none"
-    role="img" aria-label="Detected badminton court">
-    <g transform={offset && `translate(${offset.x} ${offset.y})`}>
-      <path className="court-line-shadow" d={lines} vectorEffect="non-scaling-stroke" />
-      <polygon className="court-line-shadow" points={outline} vectorEffect="non-scaling-stroke" />
-      <path className="court-interior-lines" d={lines} vectorEffect="non-scaling-stroke" />
-      <polygon className="court-boundary" points={outline} vectorEffect="non-scaling-stroke" />
-    </g>
-  </svg>;
 }

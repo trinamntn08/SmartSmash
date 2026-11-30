@@ -77,7 +77,8 @@ async function analyze({ recording, corners, width, height, assets, startUs, end
         if (!position || position.y >= netY) continue;
         const depth = Math.abs(toSource[6] * position.x + toSource[7] * position.y + toSource[8]);
         const appearance = readPlayerAppearance(box, context, cropHeight / canvas.height, depth);
-        players.push({ groundPx, confidence: categories[0].score, ...appearance });
+        const headPx = { x: groundPx.x, y: y + box.originY * cropHeight / canvas.height - (offset?.y ?? 0) };
+        players.push({ groundPx, headPx, confidence: categories[0].score, ...appearance });
       }
       const timeUs = index.presentationUs;
       tracker.addFrame({ frameId: index.id, timeUs, players, cutBefore: cutPending });

@@ -121,7 +121,6 @@ test('uses the displayed frame for progressive active play, shots and measured s
     const speed = metric('Average smash speed');
     const frame = page.getByRole('spinbutton', { name: 'Frame number', exact: true });
     const play = page.getByRole('button', { name: 'Play', exact: true });
-    const slider = page.getByRole('slider', { name: 'Scrub recording' });
     async function seek(position: number) {
       await frame.fill(String(position));
       await frame.press('Enter');
@@ -154,8 +153,7 @@ test('uses the displayed frame for progressive active play, shots and measured s
     await expect(elapsed).toHaveText('00:00.3');
     await expect(speed).toHaveText('164 km/h');
     await expect(stats).toHaveAccessibleDescription(/from 15 to 45 ms after contact/);
-    await slider.press('ArrowRight');
-    await expect(frame).toHaveValue('10');
+    await seek(10);
     await expect(elapsed).toHaveText('00:00.4');
     await expect(speed).toHaveText('164 km/h');
     await page.evaluate(() => window.dispatchEvent(new Event('hold-measurement-frame')));

@@ -4,6 +4,7 @@ import { createPlayerIdentityMatcher, type IdentityObservation, type PlayerAppea
 
 export interface PlayerDetection extends PlayerAppearance {
   readonly groundPx: Point;
+  readonly headPx?: Point;
   readonly confidence: number;
 }
 
@@ -27,6 +28,7 @@ export type AutomaticPlayersResult =
 
 interface Observation extends IdentityObservation {
   readonly frameId: string;
+  readonly headPx?: Point;
 }
 
 interface TrackMark extends Observation {
@@ -230,7 +232,9 @@ export function createPlayerTracker(
       const smoothed = filteredPoints(track.marks);
       return {
         id: track.id, name: `Player ${track.id}`,
-        marks: track.marks.map(({ frameId, breakBefore }, index) => ({ frameId, breakBefore, pointPx: projectPoint(toSource, smoothed[index]) })),
+        marks: track.marks.map(({ frameId, breakBefore, headPx }, index) => ({
+          frameId, breakBefore, pointPx: projectPoint(toSource, smoothed[index]), ...(headPx && { headPx }),
+        })),
       };
     });
     const tracks = buildCourtTracks(players, times, corners);
