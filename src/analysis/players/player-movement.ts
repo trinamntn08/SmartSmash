@@ -1,8 +1,7 @@
-import { fitHomography, invertMatrix3, projectPoint } from '../geometry/projective';
-import type { Matrix3, Point, Quad } from '../geometry/projective';
+import { invertMatrix3, projectPoint } from '../../geometry/projective';
+import type { Matrix3, Point, Quad } from '../../geometry/projective';
+import { calibrateCourt } from '../court/court-geometry';
 
-export const doublesCourt = { widthM: 6.1, lengthM: 13.4 } as const;
-export const courtCornerLabels = ['Near left', 'Near right', 'Far right', 'Far left'] as const;
 export const maxGroundGapUs = 500_000;
 const trailDurationUs = 2_000_000;
 
@@ -53,13 +52,6 @@ export interface RallyPlayerView {
   readonly trailM: readonly (readonly Point[])[];
   readonly distanceM: number | null;
   readonly coverage: number | null;
-}
-
-export function calibrateCourt(corners: Quad<Point>): Matrix3 | null {
-  return fitHomography(corners, [
-    { x: 0, y: 0 }, { x: doublesCourt.widthM, y: 0 },
-    { x: doublesCourt.widthM, y: doublesCourt.lengthM }, { x: 0, y: doublesCourt.lengthM },
-  ]);
 }
 
 function courtSide(matrix: Matrix3, point: Point): number {

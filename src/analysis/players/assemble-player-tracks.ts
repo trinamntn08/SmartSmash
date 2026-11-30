@@ -1,5 +1,6 @@
-import { distance, invertMatrix3, projectPoint, type Point, type Quad } from '../geometry/projective';
-import { buildCourtTracks, calibrateCourt, doublesCourt, playerMovementAt, type CourtTracks } from './court';
+import { distance, invertMatrix3, projectPoint, type Point, type Quad } from '../../geometry/projective';
+import { calibrateCourt, doublesCourt } from '../court/court-geometry';
+import { buildCourtTracks, playerMovementAt, type CourtTracks } from './player-movement';
 
 type Appearance = readonly [number, number, number];
 

@@ -1,10 +1,10 @@
 import { FilesetResolver, ObjectDetector, type BoundingBox } from '@mediapipe/tasks-vision';
-import { invertMatrix3, projectPoint, type Point } from '../geometry/projective';
-import { sameOriginFetch } from '../media/same-origin-fetch';
-import { scanAvc } from '../media/scan-avc';
-import type { PlayerTrackingMessage, PlayerTrackingRequest } from './automatic-players';
-import { calibrateCourt, doublesCourt } from './court';
-import { assemblePlayerTracks, type PlayerDetection, type PlayerDetectionFrame } from './player-tracker';
+import { invertMatrix3, projectPoint, type Matrix3, type Point } from '../../geometry/projective';
+import { sameOriginFetch } from '../../media/same-origin-fetch';
+import { scanAvc } from '../../media/scan-avc';
+import { calibrateCourt, doublesCourt } from '../court/court-geometry';
+import { assemblePlayerTracks, type PlayerDetection, type PlayerDetectionFrame } from './assemble-player-tracks';
+import type { PlayerTrackingMessage, PlayerTrackingRequest } from './track-players';
 
 const samplingPeriodUs = 166_667;
 self.fetch = sameOriginFetch(self.fetch.bind(self), self.location.href);
@@ -40,13 +40,33 @@ function nearPlayerRegion(floor: readonly Point[], width: number, height: number
   return { x, y, width: right - x, height: bottom - y, canvas, context };
 }
 
+function detectPlayers(
+  detector: ObjectDetector, region: ReturnType<typeof nearPlayerRegion>, toCourt: Matrix3, netY: number,
+): PlayerDetection[] {
+  const { x, y, width, height, canvas, context } = region;
+  const { detections } = detector.detect(canvas);
+  const players: PlayerDetection[] = [];
+  for (const { boundingBox: box, categories } of detections) {
+    if (!box || box.height < 15 || box.originY + box.height >= canvas.height - 2) continue;
+    const groundPx = {
+      x: x + (box.originX + box.width / 2) * width / canvas.width,
+      y: y + (box.originY + box.height) * height / canvas.height,
+    };
+    const position = projectPoint(toCourt, groundPx);
+    if (!position || position.y >= netY) continue;
+    players.push({ groundPx, confidence: categories[0].score, shirt: shirtColor(box, context) });
+  }
+  return players;
+}
+
 async function analyze({ recording, corners, width, height, assets, startUs, endUs }: PlayerTrackingRequest) {
   const toCourt = calibrateCourt(corners);
   const toSource = toCourt && invertMatrix3(toCourt);
   if (!toCourt || !toSource) return { status: 'unavailable', reason: 'insufficient-evidence' } as const;
   const netY = doublesCourt.lengthM / 2;
   const net = [projectPoint(toSource, { x: 0, y: netY })!, projectPoint(toSource, { x: doublesCourt.widthM, y: netY })!];
-  const { x, y, width: cropWidth, height: cropHeight, canvas, context } = nearPlayerRegion([corners[0], corners[1], ...net], width, height);
+  const region = nearPlayerRegion([corners[0], corners[1], ...net], width, height);
+  const { x, y, width: cropWidth, height: cropHeight, canvas, context } = region;
   const runtime = await FilesetResolver.forVisionTasks(assets, true);
   const detector = await ObjectDetector.createFromOptions(runtime, {
     runningMode: 'IMAGE', baseOptions: { modelAssetPath: new URL('efficientdet_lite0_int8.tflite', assets).href },
@@ -57,18 +77,7 @@ async function analyze({ recording, corners, width, height, assets, startUs, end
     let progressPercent = -1;
     await scanAvc(recording, samplingPeriodUs, (frame, index, progress) => {
       context.drawImage(frame, x, y, cropWidth, cropHeight, 0, 0, canvas.width, canvas.height);
-      const { detections } = detector.detect(canvas);
-      const players: PlayerDetection[] = [];
-      for (const { boundingBox: box, categories } of detections) {
-        if (!box || box.height < 15 || box.originY + box.height >= canvas.height - 2) continue;
-        const groundPx = {
-          x: x + (box.originX + box.width / 2) * cropWidth / canvas.width,
-          y: y + (box.originY + box.height) * cropHeight / canvas.height,
-        };
-        const position = projectPoint(toCourt, groundPx);
-        if (!position || position.y >= netY) continue;
-        players.push({ groundPx, confidence: categories[0].score, shirt: shirtColor(box, context) });
-      }
+      const players = detectPlayers(detector, region, toCourt, netY);
       observations.push({ frameId: index.id, timeUs: index.presentationUs, players });
       const percent = Math.floor(progress * 100);
       if (percent > progressPercent) {

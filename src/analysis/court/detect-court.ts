@@ -1,9 +1,9 @@
-import type { ReviewMedia } from '../media/contracts';
-import type { Point } from '../geometry/projective';
-import type { CourtEvidence } from './court-evidence';
-import type { AutomaticCourtResult } from './court-fit';
+import type { ReviewMedia } from '../../media/contracts';
+import type { Point } from '../../geometry/projective';
+import type { CourtEvidence } from './court-image-evidence';
+import type { AutomaticCourtResult } from './find-active-court';
 
-export type { AutomaticCourtResult } from './court-fit';
+export type { AutomaticCourtResult } from './find-active-court';
 
 export async function detectCourt(media: ReviewMedia, signal?: AbortSignal): Promise<AutomaticCourtResult> {
   const { width, height } = media.geometry;
@@ -35,7 +35,7 @@ export async function detectCourt(media: ReviewMedia, signal?: AbortSignal): Pro
 
   signal?.throwIfAborted();
   const evidence: CourtEvidence = { width: canvas.width, height: canvas.height, samples };
-  const worker = new Worker(new URL('./court.worker.ts', import.meta.url), { type: 'module' });
+  const worker = new Worker(new URL('./court-detection.worker.ts', import.meta.url), { type: 'module' });
   let abort: (() => void) | undefined;
   const result = await new Promise<AutomaticCourtResult>((resolve, reject) => {
     abort = () => reject(signal?.reason);

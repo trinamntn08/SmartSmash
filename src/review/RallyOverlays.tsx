@@ -1,7 +1,8 @@
 import type { CSSProperties } from 'react';
 import type { Point } from '../measurement/contracts';
-import { doublesCourt } from '../rally/analysis';
-import type { RallyFrameView, RallyPlayerView } from '../rally/analysis';
+import { doublesCourt } from '../analysis/court/court-geometry';
+import type { RallyPlayerView } from '../analysis/players/player-movement';
+import type { RallyFrameView } from '../analysis/rally/analyze-rally';
 import { RallyMetrics } from './RallyPreview';
 
 export const rallyPlayerColors = ['#ff786a', '#59d6f3', '#ffce68', '#c58af9'] as const;

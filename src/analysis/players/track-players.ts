@@ -1,8 +1,8 @@
-import type { Point, Quad } from '../geometry/projective';
-import type { ReviewMedia } from '../media/contracts';
-import type { AutomaticPlayersResult } from './player-tracker';
+import type { Point, Quad } from '../../geometry/projective';
+import type { ReviewMedia } from '../../media/contracts';
+import type { AutomaticPlayersResult } from './assemble-player-tracks';
 
-export type { AutomaticPlayersResult } from './player-tracker';
+export type { AutomaticPlayersResult } from './assemble-player-tracks';
 
 export interface PlayerTrackingRequest {
   readonly recording: File;
@@ -31,7 +31,7 @@ export async function trackPlayers(
   }
   const { width, height } = media.geometry;
   const assets = new URL(`${import.meta.env.BASE_URL}player-model/`, location.href).href;
-  const worker = new Worker(new URL('./players.worker.ts', import.meta.url), { type: 'module' });
+  const worker = new Worker(new URL('./player-tracking.worker.ts', import.meta.url), { type: 'module' });
   let abort: (() => void) | undefined;
   return new Promise<AutomaticPlayersResult>((resolve, reject) => {
     abort = () => reject(signal.reason);

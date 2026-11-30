@@ -1,6 +1,6 @@
-import { distance, fitHomography, mapQuad, projectPoint, sameFiniteSide, type Matrix3, type Point, type Quad } from '../geometry/projective';
-import { buildCourtEvidence, findLines, hasStableLines, intersect, type CourtEvidence } from './court-evidence';
-import { doublesCourt } from './court';
+import { distance, fitHomography, mapQuad, projectPoint, sameFiniteSide, type Matrix3, type Point, type Quad } from '../../geometry/projective';
+import { doublesCourt } from './court-geometry';
+import { buildCourtEvidence, findLines, hasStableLines, intersect, type CourtEvidence } from './court-image-evidence';
 
 export type AutomaticCourtResult =
   | { readonly status: 'detected'; readonly corners: Quad<Point>; readonly lines: readonly (readonly [Point, Point])[] }
@@ -177,7 +177,7 @@ function sameCourt(first: Quad<Point>, second: Quad<Point>): boolean {
   return first.reduce((sum, point, index) => sum + distance(point, second[index]), 0) / 4 < Math.max(width * 0.23, 12);
 }
 
-export function findCourt(input: CourtEvidence): AutomaticCourtResult {
+export function findActiveCourt(input: CourtEvidence): AutomaticCourtResult {
   if (input.samples.length < 2) return { status: 'unavailable', reason: 'insufficient-evidence' };
   const evidence = buildCourtEvidence(input);
   const { width, height, motion } = evidence;

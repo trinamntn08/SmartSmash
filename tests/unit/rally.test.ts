@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { IndexedFrame, Point, Quad } from '../../src/measurement/contracts';
-import { analyzeRally, rallyFrame } from '../../src/rally/analysis';
-import type { RallyDraft } from '../../src/rally/analysis';
-import { buildCourtTracks, calibrateCourt, doublesCourt, playerMovementAt } from '../../src/rally/court';
-import type { GroundMark } from '../../src/rally/court';
-import { analyzeStrokes, strokeMetricsAt } from '../../src/rally/strokes';
+import { calibrateCourt, doublesCourt } from '../../src/analysis/court/court-geometry';
+import { buildCourtTracks, playerMovementAt, type GroundMark } from '../../src/analysis/players/player-movement';
+import { analyzeRally, rallyFrame, type RallyDraft } from '../../src/analysis/rally/analyze-rally';
+import { analyzeStrokes, strokeMetricsAt } from '../../src/analysis/rally/stroke-metrics';
 
 // Independent pinhole projection for a camera behind and to the side of the court.
 function pixel(x: number, y: number): Point {

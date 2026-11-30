@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, MouseEvent, RefObject } from 'react';
 import type { ReviewMedia } from '../media/contracts';
 import type { IndexedFrame, Point } from '../measurement/contracts';
-import type { RallyFrameView, RallyPlayerView } from '../rally/analysis';
-import type { AutomaticCourtResult } from '../rally/automatic-court';
-import { formatReferenceTime } from '../rally/reference';
+import type { AutomaticCourtResult } from '../analysis/court/detect-court';
+import type { RallyPlayerView } from '../analysis/players/player-movement';
+import type { RallyFrameView } from '../analysis/rally/analyze-rally';
+import { formatReferenceTime } from '../analysis/rally/reference-rally';
 import { RallyFrameMetrics, RallyPlayerMarkers } from './RallyOverlays';
 import { RallyMetrics } from './RallyPreview';
 

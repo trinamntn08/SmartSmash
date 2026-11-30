@@ -1,5 +1,5 @@
-import type { FrameTimeline, IndexedFrame, ShotReview } from '../measurement/contracts';
-import { blocksCaptureRange, hasBlockingTimingIssue } from '../measurement/timing';
+import type { FrameTimeline, IndexedFrame, ShotReview } from '../../measurement/contracts';
+import { blocksCaptureRange, hasBlockingTimingIssue } from '../../measurement/timing';
 
 export interface RallyStrokeMarks {
   readonly startFrameId: string | null;

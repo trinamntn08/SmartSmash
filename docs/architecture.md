@@ -16,6 +16,8 @@ flowchart TD
     Workflows --> Ranking[Shot ranking]
     Workflows --> Rally[Rally analysis]
     Workflows --> Reference[Reference rally]
+    Workflows --> CourtDetection[Court detection]
+    Workflows --> PlayerTracking[Player tracking]
     Media --> Timing[Capture timing]
     Media --> Projective[Projective geometry]
     Shot --> Timing
@@ -25,12 +27,16 @@ flowchart TD
     Speed --> Timing
     Flight --> Projective
     Rally --> Strokes[Rally duration and strokes]
-    Rally --> Court[Court calibration and movement]
+    Rally --> Movement[Player movement]
     Strokes --> Timing
+    CourtDetection --> Court[Court geometry and floor calibration]
+    PlayerTracking --> Court
+    PlayerTracking --> Movement
+    Movement --> Court
     Court --> Projective
 ```
 
-The review layer coordinates user actions, recording lifecycle, and presentation. Media adapters use the shared frame and timing contracts and implement browser I/O. Algorithms consume typed data and return values or quality outcomes. Flight-plane and court-floor calibration share projective math and apply their own calibration rules. [Boundary decision](decisions/0006-separate-algorithms-from-review.md)
+The review layer coordinates user actions, recording lifecycle, and presentation. Media adapters use the shared frame and timing contracts and implement browser I/O. The `src/analysis/` modules group court detection and calibration, player tracking and movement, and rally metrics. Flight-plane and court-floor calibration share projective math and apply their own calibration rules. [Review boundary decision](decisions/0006-separate-algorithms-from-review.md) · [Recording analysis module decision](decisions/0009-organize-recording-analysis.md)
 
 ## From recording to result
 
@@ -38,7 +44,7 @@ The review layer coordinates user actions, recording lifecycle, and presentation
 2. A capture source supplies a verified `FrameIndex`. A presentation source supplies stable frame IDs and video time for rally review. The presentation adapter reads all fragment headers before indexing a fragmented MP4. `FrameViewer` requests an image by frame ID, closes the bitmap after use, and reports decoded-frame readiness. Mark coordinates use oriented source pixels. [Media contract](../src/media/contracts.ts) · [AVC source](../src/media/avc-source.ts) · [Frame viewer](../src/review/FrameViewer.tsx)
 3. `useSmashReview` owns calibration and candidate drafts, their revisions, and result export. It builds typed inputs through the review model, evaluates each shot, and ranks the reviews. `useSmashPlayback` owns frame position, readiness, and replay timers. Ranking supplies the replay frame IDs. [Smash workflow](../src/review/useSmashReview.ts) · [Review model](../src/review/model.ts) · [Playback](../src/review/useSmashPlayback.ts)
 4. App holds the rally session across view switches. `RallyWorkspace` edits the draft and calls the rally analysis facade for the current frame. The video link dialog holds YouTube marks and bookmarks by video ID. Its reference panel displays duration and stroke count from the entered video times. An attached MP4 opens frame review and retains the source link. [Rally workspace](../src/review/RallyWorkspace.tsx) · [Link dialog](../src/review/VideoLinkDialog.tsx) · [Reference panel](../src/review/ReferenceRallyPanel.tsx)
-5. Presentation-time recordings open `AutomaticCourtWorkspace`. It calls `detectCourt` to sample oriented frames. A worker fits the court from the sampled pixels. The workspace draws the returned lines and starts a separate player analysis worker that decodes sequentially and infers near-side positions from same-origin model assets. A native video element plays the source file and reports the presentation time of each displayed frame. The workspace uses that time to select overlays. The indexed reader handles paused frame inspection. Closing or replacing the recording cancels analysis and releases the video source. [Automatic workspace](../src/review/AutomaticCourtWorkspace.tsx) · [Playback decision](decisions/0008-use-native-video-for-recording-playback.md) · [Player analysis worker](../src/rally/players.worker.ts)
+5. Presentation-time recordings open `AutomaticCourtWorkspace`. It calls `detectCourt` to sample oriented frames. A worker fits the court from the sampled pixels. The workspace draws the returned lines and calls `trackPlayers` with the detected court corners. The tracking worker decodes frames sequentially, calls `detectPlayers` on selected frames using same-origin model assets, and assembles near-side tracks. A native video element plays the source file and reports the presentation time of each displayed frame. The workspace uses that time to select overlays. The indexed reader handles paused frame inspection. Closing or replacing the recording cancels analysis and releases the video source. [Automatic workspace](../src/review/AutomaticCourtWorkspace.tsx) · [Playback decision](decisions/0008-use-native-video-for-recording-playback.md) · [Player tracking worker](../src/analysis/players/player-tracking.worker.ts)
 
 ## Browser and Android preview
 
@@ -54,6 +60,6 @@ Both previews use the React entry point. Chrome's demo uses the local AVC adapte
 
 ### Add a rally metric
 
-1. A stroke rate needs cumulative strokes and elapsed time. Add its calculation and typed result to `strokeMetricsAt`. Convert microseconds explicitly and define the result for an unavailable or zero elapsed time. Add position-based metrics in the court module, where projected positions and coverage are available. [Stroke metrics](../src/rally/strokes.ts) · [Court movement](../src/rally/court.ts)
-2. Expose the result through `rallyFrame` and render it through `RallyOverlays`. For a metric offered on manual YouTube references, use the reference module's millisecond contract. [Rally composition](../src/rally/analysis.ts) · [Rally display](../src/review/RallyOverlays.tsx) · [Reference rallies](../src/rally/reference.ts)
+1. A stroke rate needs cumulative strokes and elapsed time. Add its calculation and typed result to `strokeMetricsAt`. Convert microseconds explicitly and define the result for an unavailable or zero elapsed time. Add position-based metrics in the player movement module, where projected positions and coverage are available. [Stroke metrics](../src/analysis/rally/stroke-metrics.ts) · [Player movement](../src/analysis/players/player-movement.ts)
+2. Expose the result through `rallyFrame` and render it through `RallyOverlays`. For a metric offered on manual YouTube references, use the reference module's millisecond contract. [Rally composition](../src/analysis/rally/analyze-rally.ts) · [Rally display](../src/review/RallyOverlays.tsx) · [Reference rallies](../src/analysis/rally/reference-rally.ts)
 3. Add an independently calculated expectation and an unavailable-data case. Verify any displayed result through the reviewer. [Rally unit tests](../tests/unit/rally.test.ts) · [Reviewer scenarios](../tests/e2e/reviewer.spec.ts)

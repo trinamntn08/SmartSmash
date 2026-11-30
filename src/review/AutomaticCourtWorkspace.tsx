@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import type { PresentationReviewMedia } from '../media/contracts';
-import { detectCourt } from '../rally/automatic-court';
-import type { AutomaticCourtResult } from '../rally/automatic-court';
-import { trackPlayers } from '../rally/automatic-players';
-import type { AutomaticPlayersResult } from '../rally/automatic-players';
-import { playerMovementAt } from '../rally/court';
+import { detectCourt } from '../analysis/court/detect-court';
+import type { AutomaticCourtResult } from '../analysis/court/detect-court';
+import { playerMovementAt } from '../analysis/players/player-movement';
+import { trackPlayers } from '../analysis/players/track-players';
+import type { AutomaticPlayersResult } from '../analysis/players/track-players';
 import { FrameViewer } from './FrameViewer';
 import { PlayerAnalytics } from './RallyOverlays';
 import { useRecordingPlayback } from './useRecordingPlayback';

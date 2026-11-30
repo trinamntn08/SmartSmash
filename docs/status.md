@@ -2,6 +2,7 @@
 
 ## Current baseline
 
+- Analysis code is grouped by court, players, and rally under `src/analysis/`. [Module structure and verification](plans/analysis-module-structure.md)
 - The desktop browser estimates the active court and near-side player movement from local AVC files, direct MP4 links and attached recordings. Playback shows court lines, tracked positions and estimated movement with coverage. Development tools retain the original annotation workflows. [Development and review guide](../README.md#development)
 - The refactor in `19f145a` separates capture timing, flight-plane calibration, speed, ranking, rally strokes, and court movement. The review workflow owns session state and calls the algorithms through typed interfaces. [Architecture](architecture.md) · [Algorithm contracts](algorithms.md)
 - Type checking, 107 unit tests, 13 Chrome tests and the production build passed for near-side tracking. The owner’s full sample finished in about 92 seconds in desktop Chrome and reported two near-side tracks with 87% and 84% coverage. The smoke test observed no requests outside the app origin. Distance accuracy and coverage across additional camera placements remain open. [Automatic analysis verification](plans/automatic-court-analysis.md#verification-and-handoff)

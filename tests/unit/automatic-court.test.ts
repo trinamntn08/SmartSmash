@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { distance, type Point } from '../../src/geometry/projective';
-import { findCourt } from '../../src/rally/court-fit';
+import { findActiveCourt } from '../../src/analysis/court/find-active-court';
 
 const width = 480;
 const height = 270;
@@ -54,7 +54,7 @@ function courtFixture(starts: readonly number[], cameraX: number, activeCourt?: 
   return { width, height, samples };
 }
 
-function expectCourt(result: ReturnType<typeof findCourt>, startsAt: number, cameraX: number) {
+function expectCourt(result: ReturnType<typeof findActiveCourt>, startsAt: number, cameraX: number) {
   expect(result.status).toBe('detected');
   if (result.status !== 'detected') return;
   const expected = [[0, 0], [widthM, 0], [widthM, lengthM], [0, lengthM]]
@@ -65,33 +65,33 @@ function expectCourt(result: ReturnType<typeof findCourt>, startsAt: number, cam
 
 describe('automatic court fitting', () => {
   it('fits the full doubles layout from the original pixels', () => {
-    expectCourt(findCourt(courtFixture([0], 3.05, 0)), 0, 3.05);
+    expectCourt(findActiveCourt(courtFixture([0], 3.05, 0)), 0, 3.05);
   }, 15_000);
 
   it('fits black markings on a light floor', () => {
     const fixture = courtFixture([0], 3.05, 0);
     const samples = fixture.samples.map((image) => image.map((pixel) => 255 - pixel));
-    expectCourt(findCourt({ ...fixture, samples }), 0, 3.05);
+    expectCourt(findActiveCourt({ ...fixture, samples }), 0, 3.05);
   }, 15_000);
 
   it('selects the court with activity and abstains when two courts are equally plausible', () => {
     const starts = [0, 7.5];
     const cameraX = 6.8;
-    expectCourt(findCourt(courtFixture(starts, cameraX, 0)), 0, cameraX);
-    expect(findCourt(courtFixture(starts, cameraX))).toEqual({ status: 'unavailable', reason: 'ambiguous-court' });
+    expectCourt(findActiveCourt(courtFixture(starts, cameraX, 0)), 0, cameraX);
+    expect(findActiveCourt(courtFixture(starts, cameraX))).toEqual({ status: 'unavailable', reason: 'ambiguous-court' });
   }, 15_000);
 
   it('leaves the outline unavailable after a camera cut', () => {
     const fixed = courtFixture([0], 3.05);
     const differentAngle = courtFixture([0], 0.35);
     fixed.samples[fixed.samples.length - 1] = differentAngle.samples[0];
-    expect(findCourt(fixed)).toEqual({ status: 'unavailable', reason: 'insufficient-evidence' });
+    expect(findActiveCourt(fixed)).toEqual({ status: 'unavailable', reason: 'insufficient-evidence' });
   }, 15_000);
 
   it('abstains when a recording has insufficient court markings', () => {
     const image = new Uint8Array(width * height).fill(72);
     drawLine(image, { x: 90, y: 271 }, { x: 500, y: 264 });
     drawLine(image, { x: 140, y: 170 }, { x: 502, y: 290 });
-    expect(findCourt({ width, height, samples: [image, image] })).toEqual({ status: 'unavailable', reason: 'insufficient-evidence' });
+    expect(findActiveCourt({ width, height, samples: [image, image] })).toEqual({ status: 'unavailable', reason: 'insufficient-evidence' });
   });
 });
