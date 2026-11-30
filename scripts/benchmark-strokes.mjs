@@ -6,10 +6,12 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { compareStrokeTimes, directionChangeCandidates } from './stroke-benchmark.ts';
 import { compareRallyContacts, readRallyLabels } from './rally-benchmark.ts';
+import { readYoloObservations, yoloContactVariants } from './yolo-contact-variants.ts';
 
 const { values: args } = parseArgs({ options: {
   video: { type: 'string' }, counter: { type: 'string' }, reference: { type: 'string' }, trajectory: { type: 'string' },
   'rally-labels': { type: 'string' }, 'frame-times': { type: 'boolean' }, 'contact-export': { type: 'string' },
+  'yolo-observations': { type: 'string' }, 'yolo-mode': { type: 'string' },
   candidates: { type: 'string' }, 'expected-count': { type: 'string' }, 'change-pixels': { type: 'string', default: '50' },
   'tolerance-ms': { type: 'string', default: '166.667' }, 'start-ms': { type: 'string', default: '0' }, 'end-ms': { type: 'string' },
 } });
@@ -79,13 +81,13 @@ function counterTimes(clip, timesUs, stream, counter, threshold) {
   return contacts;
 }
 
-async function trajectoryCandidates(path, timesUs, scale) {
+async function readTrajectory(path, timesUs) {
   const [header, ...rows] = (await readFile(path, 'utf8')).trim().split(/\r?\n/);
   const fields = header.replace(/^\uFEFF/, '').split(',').map((field) => field.trim().toLowerCase());
   const columns = ['frame', 'x', 'y', 'confidence'].map((field) => fields.indexOf(field));
   if (columns.includes(-1)) throw new Error('Trajectory CSV must contain frame, x, y and confidence columns.');
   let previousFrame = -1;
-  const observations = rows.map((row) => {
+  return rows.map((row) => {
     const values = row.split(',');
     const [frame, x, y, confidence] = columns.map((column) => Number(values[column] || NaN));
     if (!Number.isSafeInteger(frame) || frame <= previousFrame || frame >= timesUs.length
@@ -93,16 +95,44 @@ async function trajectoryCandidates(path, timesUs, scale) {
       throw new Error('Trajectory rows must contain valid coordinates, probabilities and increasing zero-based video frame indices.');
     }
     previousFrame = frame;
-    return { timeUs: timesUs[frame], x: x * scale, y: y * scale, confidence };
+    return { timeUs: timesUs[frame], x, y, confidence };
   });
+}
+
+function trajectoryCandidates(observations, timesUs, scale) {
   if (!observations.length) return [];
   const first = observations[0].timeUs;
   const last = observations.at(-1).timeUs;
-  return directionChangeCandidates(timesUs.filter((timeUs) => timeUs >= first && timeUs <= last), observations);
+  const scaled = observations.map(({ timeUs, x, y, confidence }) => ({ timeUs, x: x * scale, y: y * scale, confidence }));
+  return directionChangeCandidates(timesUs.filter((timeUs) => timeUs >= first && timeUs <= last), scaled);
+}
+
+async function yoloComparison(labels, hash, stream, timesUs, track, events, detector, startUs, endUs, toleranceUs) {
+  const observed = readYoloObservations(await readJson(args['yolo-observations']), hash, stream.width, stream.height, timesUs);
+  const { frames, ...settings } = observed;
+  const window = { startUs: Math.max(startUs, frames[0].timeUs), endUs: Math.min(endUs, frames.at(-1).timeUs) };
+  if (window.startUs > window.endUs) throw new Error('The YOLO observations do not reach the evaluation window.');
+  const variants = yoloContactVariants(observed, directionChangeCandidates, track);
+  const mode = args['yolo-mode'];
+  if (mode && !Object.hasOwn(variants, mode)) throw new Error('The selected YOLO mode needs evidence from its model or trajectory.');
+  const selected = Object.entries(variants).filter(([name]) => !mode || name === mode);
+  if (detector) selected.push([track ? 'trajectory-direction-change' : detector, events]);
+  const evaluatedFrames = frames.filter(({ timeUs }) => timeUs >= window.startUs && timeUs <= window.endUs);
+  return {
+    ...settings, observedFrames: frames.length, ...window,
+    evaluatedFrames: evaluatedFrames.length,
+    ...(observed.models.pose && { framesWithArmPose: evaluatedFrames.filter(({ players }) => players.length).length }),
+    ...(observed.models.shuttle && { framesWithShuttleBox: evaluatedFrames.filter(({ shuttles }) => shuttles.length).length }),
+    variants: Object.fromEntries(selected.map(([name, candidates]) =>
+      [name, compareRallyContacts(labels, candidates, window, toleranceUs)])),
+  };
 }
 
 const referenceInputs = [args.counter, args.reference, args['rally-labels']].filter(Boolean);
 const candidateInputs = [args.trajectory, args.candidates, args['contact-export']].filter(Boolean);
+if ((args['yolo-observations'] && !args['rally-labels']) || (args['yolo-mode'] && !args['yolo-observations'])) {
+  throw new Error('YOLO comparison needs --rally-labels and --yolo-observations together. Select a variant with --yolo-mode.');
+}
 const frameTimesOnly = args['frame-times'] && !referenceInputs.length;
 if (!args.video || referenceInputs.length > 1 || candidateInputs.length > 1
   || (!frameTimesOnly && !referenceInputs.length) || (frameTimesOnly && candidateInputs.length)) {
@@ -138,9 +168,12 @@ if (frameTimesOnly) {
   }
   const detector = args['contact-export'] ? 'SmartSmash automatic contact evidence'
     : args.trajectory ? 'direction-change prototype' : args.candidates ? 'provided event timeline' : null;
+  const track = args.trajectory ? await readTrajectory(args.trajectory, timesUs) : undefined;
   const events = args['contact-export'] ? await timesFromContactExport(args['contact-export'], sourceSha256, durationUs)
-    : args.trajectory ? await trajectoryCandidates(args.trajectory, timesUs, 1280 / probe.streams[0].width)
+    : track ? trajectoryCandidates(track, timesUs, 1280 / probe.streams[0].width)
       : args.candidates ? await timesFromJson(args.candidates, durationUs) : [];
+  const yolo = args['yolo-observations'] ? await yoloComparison(labels, sourceSha256, probe.streams[0], timesUs,
+    track, events, detector, startUs, endUs, toleranceUs) : undefined;
   const inRange = (timeUs) => timeUs >= startUs && timeUs <= endUs;
   const report = detector && (labels ? compareRallyContacts(labels, events, { startUs, endUs }, toleranceUs) : {
     detectedTimesUs: events.filter(inRange),
@@ -155,5 +188,6 @@ if (frameTimesOnly) {
     startUs, endUs, toleranceUs,
     ...timeline,
     ...report,
+    ...(yolo && { yolo }),
   }, null, 2));
 }

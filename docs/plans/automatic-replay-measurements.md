@@ -42,6 +42,26 @@ A player opens one recording and sees cumulative racket–shuttle contacts and a
 
 The [paired speed benchmark](../../README.md#paired-smash-speed-benchmark) checks source and metric agreement, counts abstentions, and scores accuracy, uncertainty and invalid controls for one capture setup. The tests use generated estimates to exercise the gates. The project has no eligible same-shot physical pairs yet.
 
+### YOLO contact comparison
+
+- **SmartSmash implementation.** Pose-only proposals use shoulder-relative wrist and elbow motion across three associated frames. Shuttle-only proposals use detected box centres to fit trajectory turns and detect departures. Fusion requires a flight proposal and nearby arm motion. The same fusion can use TrackNet observations. These are development proposal rules. Their frame times are estimates and their internal scores are uncalibrated. [Benchmark commands](../../README.md#yolo-contact-experiments)
+- **Published approaches.** YOLO11 Pose produces human keypoints, and the Good-Badminton release supplies badminton shuttle box weights. TrackNetV3 uses consecutive images and trajectory inpainting for shuttle localization. MonoTrack uses 2D shuttle tracks and player positions to estimate hit frames. These sources motivate the different inputs to the comparison. [YOLO11](https://docs.ultralytics.com/models/yolo11/) · [Good-Badminton](https://github.com/yo-WASSUP/Good-Badminton/releases/tag/v0.1.0) · [TrackNetV3](https://people.cs.nycu.edu.tw/~yushuen/data/TrackNetV3.pdf) · [MonoTrack](https://arxiv.org/html/2204.01899#S4.SS4)
+- **Hypotheses to test.** Court and player association may reject detections from adjacent courts. A temporal detector may recover motion-blurred shuttles and short occlusions. Audio may help distinguish nearby contact from a swing when its timing agrees with the target-court trajectory. Test each cue on separate sessions with reviewed no-contact intervals, simultaneous play and occlusions.
+
+With the full frame, 640-pixel model input and 67 ms matching tolerance, the Windows CPU pilot returned the following results. Each cell gives matched contacts over detections scored in the reviewed time ranges.
+
+| Source and contact labels | YOLO Pose | YOLO shuttle | YOLO fusion | TrackNet direction change | TrackNet + Pose | Replay worker |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Owner doubles excerpt, two visually labeled contacts including a serve | 1/5 | 0/0 | 0/0 | 1/1 | 0/0 | 0/0 |
+| Public singles excerpt, one reviewed serve window | 0/0 | 0/0 | 0/0 | — | — | — |
+| Muted broadcast doubles, six reviewed serve windows | 1/1 | 0/0 | 0/0 | — | — | — |
+| Rendered control, two scripted serves | 0/0 | 2/2 | 0/0 | — | — | 2/2 |
+
+- On the owner excerpt, Pose matched the return at the labeled frame and produced four false detections, including two in dead time. TrackNet matched the same return 33.3 ms early. Requiring YOLO Pose agreement removed that match. The YOLO shuttle model returned boxes in 3 of 104 evaluated frames. Extraction processed 120 frames in 38.7 seconds, with 13.2 seconds in Pose inference and 23.6 seconds in shuttle inference.
+- In a 28-frame comparison around those contacts, full-frame 640-pixel inference returned boxes in 2 frames. A development crop returned boxes in 1 frame. Whole-frame 960-pixel inference returned boxes in all 28 frames, centred at two near-stationary locations. None of the three configurations recovered a scored contact.
+- Across the seven public singles and broadcast serve windows, Pose matched one serve 33.3 ms from its label. These windows only score times immediately around each serve. They cannot establish precision or count accuracy for an entire rally. On the rendered control, YOLO shuttle matched both serves with 33.3 ms median absolute error. The replay worker matched both with zero error. The control uses a static background with no arm-motion evidence.
+- Carry TrackNet direction change forward as the reference for real-footage experiments. Keep YOLO Pose as a cue to test without requiring it for every contact. Keep the existing worker for replay and retain the release gates for both stats. The experiment only produces image-space observations, so it contributes no timing calibration or metric geometry for speed.
+
 ## Handoff
 
-Contact detection, evidence export and the replay states are implemented. Contact results from the current visual worker are marked as development evidence. The next detector comparison should use a temporal shuttle tracker with an independently reviewed sample of serve, return and dead-shuttle events. A qualified capture mode, automatic flight-plane and cork evidence, and independent same-shot speed measurements are still needed for the speed release. Keep recordings, labels and reports outside Git.
+Contact detection, evidence export and the replay states are implemented. Contact results from the current visual worker are marked as development evidence. Evaluate temporal shuttle tracking against both contact labels and independently marked shuttle positions and visibility near serves, returns and landings. A qualified capture mode, automatic flight-plane and cork evidence, and independent same-shot speed measurements are still needed for the speed release. Keep recordings, labels and reports outside Git.

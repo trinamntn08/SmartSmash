@@ -145,6 +145,22 @@ Use **Export rally intervals** in the recording workspace to save the worker’s
 npm run benchmark:strokes -- --video path/to/recording.mp4 --rally-labels path/to/labels.json --contact-export path/to/smartsmash-rally-intervals.json --tolerance-ms 67
 ```
 
+### YOLO contact experiments
+
+Install Python 3.10 and make FFmpeg and FFprobe available on PATH. Create a local environment and download trusted checkpoints into `.tmp/models`. The example uses the [Ultralytics YOLO11n Pose checkpoint](https://github.com/ultralytics/assets/releases/tag/v8.3.0) and the [Good-Badminton YOLO11s shuttle checkpoint](https://github.com/yo-WASSUP/Good-Badminton/releases/tag/v0.1.0).
+
+```powershell
+python -m venv .tmp/yolo-venv
+.tmp/yolo-venv/Scripts/python.exe -m pip install torch==2.8.0 torchvision==0.23.0 ultralytics==8.3.230
+.tmp/yolo-venv/Scripts/python.exe scripts/yolo-contact-observations.py --video path/to/recording.mp4 --pose-model .tmp/models/yolo11n-pose.pt --shuttle-model .tmp/models/yolo11s-ball.pt --output .tmp/yolo-observations.json
+npm run benchmark:strokes -- --video path/to/recording.mp4 --rally-labels path/to/labels.json --yolo-observations .tmp/yolo-observations.json --tolerance-ms 67
+```
+
+- Omit either model to extract its counterpart on its own. With both weights, the benchmark scores `yolo-pose`, `yolo-shuttle` and `yolo-pose-shuttle` on the same ranges. Use `--yolo-mode` to score one of those variants.
+- Add `--trajectory` with a TrackNet CSV from the same recording and positions in full-frame source pixels for the legacy direction-change and `trajectory-yolo-pose` fusion scores. In a separate run, use `--contact-export` for the existing SmartSmash worker score. Use identical labeled ranges, frame limits and tolerances for comparison.
+- Use `--start-frame` and `--end-frame` for an inclusive extraction range. Whole-frame decoding is the default. Use `--crop X:Y:WIDTH:HEIGHT` and `--image-size` to test preprocessing separately. The report records the model hashes, evaluated span, frames with model observations and running time. A detected box is model output and needs position labels before it can be credited as a correct shuttle observation.
+- Keep the checkpoints, recordings and experiment outputs local. The replay app has no Python or YOLO dependency.
+
 ## Paired smash speed benchmark
 
 Score each recording setup separately. Pair each candidate with an independently measured cork-centre path speed for the same shot, from 15 to 45 ms after contact onset. Keep every eligible attempt in the file, including attempts the app withheld. Treat low-rate, unknown-retime and off-plane controls as deliberate invalid inputs. Use independent clock, camera calibration and contact alignment records to prepare the pairs. [Validation plan](docs/plans/automatic-replay-measurements.md)
