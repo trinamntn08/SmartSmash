@@ -138,3 +138,40 @@ A label file uses this structure. Replace the example hash with the value from t
 - Give each contact a best timestamp and an inclusive plausible bracket, all within one reviewed range. Use `partial` when the serve, end or part of the rally is unknown. Rally bounds are inclusive for contact assignment, so a terminal strike counts. A complete rally requires its serve at the start. Timestamp matching uses the best timestamp and the supplied tolerance. The bracket records labeling uncertainty.
 - The report uses one-to-one matches, minimizing total timestamp error among assignments with the most matches. An early or late detection matched to a reference inherits that rally for count scoring. Unmatched detections fall in the rally or dead time at their own timestamp. Count error applies to reviewed footage in the selected window. Exact-rally statistics use complete rallies fully inside that window.
 - Run multiple tolerances to see how much the results depend on frame selection. Compare `--trajectory` and `--candidates` against the same label file before judging a detector. The [implementation plan](docs/plans/automatic-replay-measurements.md) defines the held-out evaluation.
+
+Use **Export rally intervals** in the recording workspace to save the worker’s experimental contact events and their evidence. Score the export against the exact source file and independent labels.
+
+```sh
+npm run benchmark:strokes -- --video path/to/recording.mp4 --rally-labels path/to/labels.json --contact-export path/to/smartsmash-rally-intervals.json --tolerance-ms 67
+```
+
+## Paired smash speed benchmark
+
+Score each recording setup separately. Pair each candidate with an independently measured cork-centre path speed for the same shot, from 15 to 45 ms after contact onset. Keep every eligible attempt in the file, including attempts the app withheld. Treat low-rate, unknown-retime and off-plane controls as deliberate invalid inputs. Use independent clock, camera calibration and contact alignment records to prepare the pairs. [Validation plan](docs/plans/automatic-replay-measurements.md)
+
+```sh
+node scripts/benchmark-speed.mjs --pairs path/to/paired-smash-measurements.json
+```
+
+```json
+{
+  "schemaVersion": 1,
+  "metricVersion": "plane-cork-15-45ms-v1",
+  "recordingSetup": "Example 240 fps side-on setup",
+  "attempts": [{
+    "sourceSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "impactPresentationUs": 2533333,
+    "session": "session-a",
+    "reference": { "kmh": 216, "uncertaintyKmh": 3 },
+    "estimate": {
+      "sourceSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "metricVersion": "plane-cork-15-45ms-v1",
+      "nominalKmh": 218,
+      "lowerKmh": 211,
+      "upperKmh": 226
+    }
+  }]
+}
+```
+
+Use `estimate: null` for an abstention. For a deliberately invalid control, use `reference: null` and record `controlReason`. The report includes coverage, speed error and bias, overlap with independent uncertainty, measured range widths and false measurements on invalid controls. Its thresholds score the supplied cohort and rely on verified reference provenance.

@@ -109,13 +109,13 @@ test('shows replay stats on a phone after opening a local MP4 without a detectab
   await expect(page.getByRole('img', { name: 'Detected badminton court' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /calibration|mark near left/i })).toHaveCount(0);
   const stats = page.getByRole('region', { name: 'Replay stats', exact: true });
-  for (const label of ['Elapsed time', 'Shots played', 'Shuttle speed']) {
+  for (const label of ['Elapsed time', 'Shots played', 'Average smash speed']) {
     const metric = stats.locator('div').filter({ has: page.getByText(label, { exact: true }) });
     await expect(metric.getByText('Unavailable', { exact: true })).toBeVisible();
   }
-  await expect(stats).toHaveAccessibleDescription(/requires a reliably identified court.*Automatic shot counting.*cannot yet verify capture timing and flight geometry/);
+  await expect(stats).toHaveAccessibleDescription(/Elapsed time requires a reliably identified court.*Counting shots requires a reliably identified court.*verified capture timing/);
   await expect(page.getByText('Video time', { exact: true })).toHaveCount(0);
-  await expect(page.getByText('Automatic shot counting is still in development.', { exact: false })).toBeVisible();
+  await expect(page.getByText('The recording does not provide verified capture timing for shuttle speed.', { exact: false })).toBeVisible();
   for (const zoom of ['100', '200']) {
     await page.getByLabel('Zoom', { exact: true }).selectOption(zoom);
     await expect(stats).toHaveCSS('pointer-events', 'none');

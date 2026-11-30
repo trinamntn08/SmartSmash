@@ -1,3 +1,5 @@
+import type { ContactAnalysis, ContactEvent } from './replay-measurements';
+
 export type ActivePlayClock =
   | { readonly status: 'analyzing' }
   | { readonly status: 'unavailable'; readonly reason: string }
@@ -33,6 +35,7 @@ export interface ActivePlayAnalysis {
   readonly complete: boolean;
   readonly timeBasis: 'presentation-assumed-real-time' | 'retiming-suspected';
   readonly unavailableReason?: string;
+  readonly contacts?: ContactAnalysis;
 }
 
 function supportedTime(endUs: number, startUs: number, gaps: readonly ActivePlayGap[]) {
@@ -76,6 +79,7 @@ export interface PlayObservation {
   readonly dead?: readonly string[];
   readonly audio?: true;
   readonly possiblePlay?: true;
+  readonly contact?: ContactEvent;
 }
 
 const maxShuttleGapUs = 400_000;

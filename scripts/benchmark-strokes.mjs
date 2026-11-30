@@ -9,7 +9,8 @@ import { compareRallyContacts, readRallyLabels } from './rally-benchmark.ts';
 
 const { values: args } = parseArgs({ options: {
   video: { type: 'string' }, counter: { type: 'string' }, reference: { type: 'string' }, trajectory: { type: 'string' },
-  'rally-labels': { type: 'string' }, 'frame-times': { type: 'boolean' }, candidates: { type: 'string' }, 'expected-count': { type: 'string' }, 'change-pixels': { type: 'string', default: '50' },
+  'rally-labels': { type: 'string' }, 'frame-times': { type: 'boolean' }, 'contact-export': { type: 'string' },
+  candidates: { type: 'string' }, 'expected-count': { type: 'string' }, 'change-pixels': { type: 'string', default: '50' },
   'tolerance-ms': { type: 'string', default: '166.667' }, 'start-ms': { type: 'string', default: '0' }, 'end-ms': { type: 'string' },
 } });
 
@@ -31,13 +32,25 @@ async function readJson(path) {
   return JSON.parse((await readFile(path, 'utf8')).replace(/^\uFEFF/, ''));
 }
 
-async function timesFromJson(path, endUs) {
-  const values = await readJson(path);
+function checkedEventTimes(values, endUs) {
   if (!Array.isArray(values) || values.some((value, index) => !Number.isSafeInteger(value) || value < 0 || value > endUs
     || (index > 0 && value <= values[index - 1]))) {
     throw new Error('Event JSON must be a strictly increasing array of video presentation times in microseconds.');
   }
   return values;
+}
+
+async function timesFromJson(path, endUs) {
+  return checkedEventTimes(await readJson(path), endUs);
+}
+
+async function timesFromContactExport(path, sourceSha256, endUs) {
+  const analysis = await readJson(path);
+  if (analysis?.kind !== 'smartsmash-rally-intervals' || analysis.source?.sourceSha256 !== sourceSha256) {
+    throw new Error('The contact export does not match the recording SHA-256.');
+  }
+  if (!Array.isArray(analysis.contacts?.events)) throw new Error('The analysis export does not contain contact evidence.');
+  return checkedEventTimes(analysis.contacts.events.map((event) => event?.timeUs), endUs);
 }
 
 function counterTimes(clip, timesUs, stream, counter, threshold) {
@@ -89,12 +102,12 @@ async function trajectoryCandidates(path, timesUs, scale) {
 }
 
 const referenceInputs = [args.counter, args.reference, args['rally-labels']].filter(Boolean);
-const candidateInputs = [args.trajectory, args.candidates].filter(Boolean);
+const candidateInputs = [args.trajectory, args.candidates, args['contact-export']].filter(Boolean);
 const frameTimesOnly = args['frame-times'] && !referenceInputs.length;
 if (!args.video || referenceInputs.length > 1 || candidateInputs.length > 1
   || (!frameTimesOnly && !referenceInputs.length) || (frameTimesOnly && candidateInputs.length)) {
   throw new Error('Use --video FILE with one of --counter WIDTH:HEIGHT:X:Y, --reference JSON or --rally-labels JSON. '
-    + 'Optionally score --trajectory CSV or --candidates JSON. Use --frame-times to emit the indexed timeline.');
+    + 'Optionally score --trajectory CSV, --candidates JSON or --contact-export JSON. Use --frame-times to emit the indexed timeline.');
 }
 const clip = resolve(args.video);
 const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0',
@@ -123,9 +136,11 @@ if (frameTimesOnly) {
   if (args['expected-count'] !== undefined && references.length !== integer(args['expected-count'], 'expected count')) {
     throw new Error(`Detected ${references.length} reference events. Check the reference or expected count.`);
   }
-  const detector = args.trajectory ? 'direction-change prototype' : args.candidates ? 'provided event timeline' : null;
-  const events = args.trajectory ? await trajectoryCandidates(args.trajectory, timesUs, 1280 / probe.streams[0].width)
-    : args.candidates ? await timesFromJson(args.candidates, durationUs) : [];
+  const detector = args['contact-export'] ? 'SmartSmash automatic contact evidence'
+    : args.trajectory ? 'direction-change prototype' : args.candidates ? 'provided event timeline' : null;
+  const events = args['contact-export'] ? await timesFromContactExport(args['contact-export'], sourceSha256, durationUs)
+    : args.trajectory ? await trajectoryCandidates(args.trajectory, timesUs, 1280 / probe.streams[0].width)
+      : args.candidates ? await timesFromJson(args.candidates, durationUs) : [];
   const inRange = (timeUs) => timeUs >= startUs && timeUs <= endUs;
   const report = detector && (labels ? compareRallyContacts(labels, events, { startUs, endUs }, toleranceUs) : {
     detectedTimesUs: events.filter(inRange),

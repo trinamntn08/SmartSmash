@@ -1,6 +1,8 @@
 import { projectPoint, type Matrix3, type Point } from '../geometry/projective';
 import type { PlayObservation } from './active-play';
+import { returnContact } from './contact-evidence';
 import { doublesCourt } from './court';
+import type { ContactEvent } from './replay-measurements';
 
 export interface ShuttlePlayer {
   readonly feet: Point;
@@ -18,8 +20,11 @@ interface ShuttleFrame {
   readonly players: readonly ShuttlePlayer[];
   readonly quietUs: number;
   readonly action: boolean;
+  readonly movingPlayers: readonly ShuttlePlayer[];
   flight?: true;
   serve?: readonly string[];
+  serverSide?: ContactEvent['side'];
+  contact?: ContactEvent;
   dead?: readonly string[];
 }
 
@@ -48,8 +53,7 @@ function overlapsPlayer(point: Point, player: ShuttlePlayer) {
 
 function playersInMotion(image: Uint8Array, previous: Uint8Array, width: number, players: readonly ShuttlePlayer[]) {
   const height = image.length / width;
-  let near = false;
-  let far = false;
+  const moving: ShuttlePlayer[] = [];
   for (const player of players) {
     const radius = Math.max(6, player.width * 0.8);
     const left = Math.max(0, Math.floor(player.feet.x - radius));
@@ -65,12 +69,9 @@ function playersInMotion(image: Uint8Array, previous: Uint8Array, width: number,
         count++;
       }
     }
-    if (count && changed / count > 0.19) {
-      if (player.nearSide) near = true;
-      else far = true;
-    }
+    if (count && changed / count > 0.19) moving.push(player);
   }
-  return near && far;
+  return moving;
 }
 
 function reach(point: Point, player: ShuttlePlayer, from: number, to: number) {
@@ -173,6 +174,7 @@ export function createShuttleEvidence(
   let landings: Landing[] = [];
   let serveCandidate: { point: FlightPoint; player: ShuttlePlayer } | undefined;
   let pendingEnd: FlightPoint | undefined;
+  let lastFlushedUs: number | null = null;
 
   function flush(throughUs: number) {
     let count = 0;
@@ -183,6 +185,15 @@ export function createShuttleEvidence(
         lastDeadUs = frame.timeUs;
         pendingEnd = undefined;
       }
+      const audio = (frame.serve || frame.dead) && audioNear(frame.timeUs);
+      let contact = frame.dead ? undefined : frame.contact;
+      if (frame.serve && lastFlushedUs !== null && frame.timeUs - lastFlushedUs <= maxLinkUs) {
+        contact = {
+          timeUs: frame.timeUs, earliestUs: lastFlushedUs, latestUs: frame.timeUs, frameId: frame.frameId,
+          kind: 'serve', side: frame.serverSide ?? null, confidence: audio ? 'high' : 'medium',
+          evidence: audio ? [...frame.serve, 'Nearby audio transient'] : frame.serve,
+        };
+      }
       receive({
         timeUs: frame.timeUs,
         frameId: frame.frameId,
@@ -191,8 +202,10 @@ export function createShuttleEvidence(
         possiblePlay: frame.action || undefined,
         serve: frame.serve,
         dead: frame.dead,
-        audio: (frame.serve || frame.dead) && audioNear(frame.timeUs) ? true : undefined,
+        audio: audio ? true : undefined,
+        contact,
       });
+      lastFlushedUs = frame.timeUs;
       count++;
     }
     if (count) pending = pending.slice(count);
@@ -209,6 +222,7 @@ export function createShuttleEvidence(
     landings = [];
     serveCandidate = undefined;
     pendingEnd = undefined;
+    lastFlushedUs = null;
   }
 
   function associate(point: Point, timeUs: number) {
@@ -288,10 +302,24 @@ export function createShuttleEvidence(
       if (best.frame.timeUs - point.frame.timeUs > 330_000) serveCandidate = undefined;
       else if (!reach(best, player, 1.25, 0.1) && distance(best, player.feet) > distance(point, player.feet) + 8) {
         point.frame.serve = ['Stable player in a service position', 'Shuttle flight starts and moves away from the upper body'];
+        point.frame.serverSide = player.nearSide ? 'near' : 'far';
         serveCandidate = undefined;
       }
     }
     if (lastFlight && best.frame.timeUs <= lastFlight.frame.timeUs) return;
+    const observed = path.map(({ x, y, frame }) => ({ x, y, timeUs: frame.timeUs, frameId: frame.frameId }));
+    for (let pivot = 2; pivot < path.length - 2; pivot++) {
+      const center = path[pivot];
+      if (center.frame.timeUs <= lastDeadUs || center.frame.serve || center.frame.dead || center.frame.contact?.confidence === 'high') continue;
+      const reachable = center.frame.players.filter((player) => reach(center, player, 1.25, 0.18));
+      if (!reachable.length || reachable.some((player) => player.nearSide !== reachable[0].nearSide)) continue;
+      const candidate = returnContact(observed, pivot, {
+        side: reachable[0].nearSide ? 'near' : 'far',
+        playerMotion: reachable.some((player) => center.frame.movingPlayers.includes(player)),
+        audio: audioNear(center.frame.timeUs),
+      });
+      if (candidate && (!center.frame.contact || candidate.confidence === 'high')) center.frame.contact = candidate;
+    }
     lastFlight = best;
     const floor = projectPoint(toCourt, best);
     const approach = path.at(-3);
@@ -325,9 +353,10 @@ export function createShuttleEvidence(
     const visible = players.length > 0;
     if (visible && lastVisibleUs === -Infinity) lastVisibleUs = timeUs;
     if (!visible) lastVisibleUs = -Infinity;
+    const movingPlayers = previousImage ? playersInMotion(current, previousImage, width, players) : [];
     const frame: ShuttleFrame = {
-      timeUs, frameId, visible, players,
-      action: previousImage !== null && playersInMotion(current, previousImage, width, players),
+      timeUs, frameId, visible, players, movingPlayers,
+      action: movingPlayers.some((player) => player.nearSide) && movingPlayers.some((player) => !player.nearSide),
       quietUs: timeUs - Math.max(lastFlight?.frame.timeUs ?? -Infinity, lastVisibleUs),
     };
     pending.push(frame);

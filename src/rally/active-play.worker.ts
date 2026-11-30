@@ -6,6 +6,8 @@ import { sameOriginFetch } from '../media/same-origin-fetch';
 import { scanAvc } from '../media/scan-avc';
 import { createActivePlayAccumulator } from './active-play';
 import type { ActivePlayMessage, ActivePlayRequest } from './automatic-active-play';
+import { buildContactAnalysis } from './contact-evidence';
+import type { ContactEvent } from './replay-measurements';
 import { createCourtFrameAligner, readCourtLuminance } from './court-alignment';
 import { calibrateCourt, doublesCourt } from './court';
 import { detectVideoCuts } from './player-image-evidence';
@@ -66,11 +68,15 @@ async function analyze({ recording, width, height, corners, alignment, assets }:
   const align = alignment && createCourtFrameAligner(alignment, width, height);
   const isCut = detectVideoCuts();
   const play = createActivePlayAccumulator();
+  const contactCandidates: ContactEvent[] = [];
   const scanner = new AbortController();
   const audio = readAudioTransients(recording, scanner.signal).catch(() => []);
   let audioEvents: readonly number[] = [];
   const evidence = createShuttleEvidence(canvas.width, canvas.height, scaledCorners, toCourt,
-    (timeUs) => hasAudioTransient(audioEvents, timeUs), play.observe);
+    (timeUs) => hasAudioTransient(audioEvents, timeUs), (observation) => {
+      play.observe(observation);
+      if (observation.contact) contactCandidates.push(observation.contact);
+    });
   const pixels = canvas.width * canvas.height;
   let current = new Uint8Array(pixels);
   let previous = new Uint8Array(pixels);
@@ -136,14 +142,15 @@ async function analyze({ recording, width, height, corners, alignment, assets }:
       if (progress < 1 && timeUs >= nextPublishUs && now - lastPublishMs >= 450) {
         const analysis = play.snapshot(false, retimed);
         if (analysis.reviewedThroughUs !== null) {
-          send({ type: 'snapshot', analysis });
+          send({ type: 'snapshot', analysis: { ...analysis, contacts: buildContactAnalysis(analysis, contactCandidates) } });
           nextPublishUs = timeUs + 500_000;
           lastPublishMs = now;
         }
       }
     }, scanner.signal);
     evidence.finish();
-    send({ type: 'snapshot', analysis: play.snapshot(true, retimed) });
+    const analysis = play.snapshot(true, retimed);
+    send({ type: 'snapshot', analysis: { ...analysis, contacts: buildContactAnalysis(analysis, contactCandidates) } });
   } finally {
     detector.close();
   }
