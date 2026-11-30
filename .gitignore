@@ -41,3 +41,7 @@ android/local.properties
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Local reference footage and design mockups
+/dataset/
+/docs/UI_mockup/
