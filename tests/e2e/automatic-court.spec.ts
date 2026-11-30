@@ -49,8 +49,7 @@ test('fits landscape, square, and portrait recordings without scrolling the vide
 
     await page.setViewportSize(viewport);
     await page.goto('/');
-    await page.getByLabel('Recording', { exact: true }).setInputFiles(recording);
-    await page.getByRole('button', { name: 'Open recording', exact: true }).click();
+    await page.getByLabel('Local MP4', { exact: true }).setInputFiles(recording);
     const paused = page.getByTestId('review-frame');
     await expect(paused).toHaveAttribute('data-frame-id', /:\d+$/);
     await expectFullFrame(paused, width / height);
@@ -83,8 +82,7 @@ test('can retry a failed frame in a very wide recording', async ({ page }, testI
 
   await page.setViewportSize({ width: 390, height: 640 });
   await page.goto('/');
-  await page.getByLabel('Recording', { exact: true }).setInputFiles(recording);
-  await page.getByRole('button', { name: 'Open recording', exact: true }).click();
+  await page.getByLabel('Local MP4', { exact: true }).setInputFiles(recording);
   const retry = page.getByRole('button', { name: 'Retry frame', exact: true });
   await expect(retry).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('resume-frame-reads')));
@@ -98,8 +96,10 @@ test('opens a local MP4 and reports insufficient court evidence automatically', 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await expect(page.getByLabel('Timing manifest', { exact: true })).toBeHidden();
-  await page.getByLabel('Recording', { exact: true }).setInputFiles(recordingWithoutCourt);
-  await page.getByRole('button', { name: 'Open recording', exact: true }).click();
+  const local = page.getByRole('button', { name: 'Load local file', exact: true });
+  const chooser = page.waitForEvent('filechooser');
+  await local.press('Enter');
+  await (await chooser).setFiles(recordingWithoutCourt);
 
   const title = 'Automatic court analysis';
   await expect(page.getByRole('heading', { name: title, exact: true })).toBeFocused();
@@ -124,8 +124,7 @@ test('opens a local MP4 and reports insufficient court evidence automatically', 
 
 test('opens a fragmented local recording and seeks to its final presentation frame', async ({ page }) => {
   await page.goto('/');
-  await page.getByLabel('Recording', { exact: true }).setInputFiles(fragmentedRecording);
-  await page.getByRole('button', { name: 'Open recording', exact: true }).click();
+  await page.getByLabel('Local MP4', { exact: true }).setInputFiles(fragmentedRecording);
   await expect(page.getByRole('heading', { name: 'Automatic court analysis', exact: true })).toBeVisible();
 
   const frame = page.getByTestId('review-frame');
@@ -149,8 +148,7 @@ test('plays a fragmented recording continuously at its native rate and returns t
     };
   });
   await page.goto('/');
-  await page.getByLabel('Recording', { exact: true }).setInputFiles(fragmentedRecording);
-  await page.getByRole('button', { name: 'Open recording', exact: true }).click();
+  await page.getByLabel('Local MP4', { exact: true }).setInputFiles(fragmentedRecording);
   // Let the court sampler finish before counting paused viewer reads.
   await expect(page.getByText('Court unavailable', { exact: true })).toBeVisible({ timeout: 30_000 });
 

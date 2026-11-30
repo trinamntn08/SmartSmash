@@ -26,6 +26,11 @@ function sourceFrameId(manifest: BrowserFixtureManifest, frameNumber: number): s
 
 async function importFixture(page: Page, withPrivateMetadata = false) {
   await page.goto('/');
+  return openFixture(page, withPrivateMetadata);
+}
+
+async function openFixture(page: Page, withPrivateMetadata = false) {
+  await page.getByText('Synthetic measurement tools', { exact: true }).click();
   await page.getByLabel('Recording', { exact: true }).setInputFiles(recording);
   const manifestField = page.getByLabel('Timing manifest', { exact: true });
   const parsed = await readManifest();
@@ -318,9 +323,12 @@ test('preserves the active recording on link failure and accepts its matching ma
   await expect(page.getByRole('heading', { name: 'Calibrate flight plane', exact: true })).toBeVisible();
 });
 
-test('shows the rally preview and opens the bundled demo at a phone-sized viewport', async ({ page }) => {
+test('shows both recording sources and the rally preview at a phone-sized viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Load local file', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open link', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /demo|camera/i })).toHaveCount(0);
   const preview = page.getByRole('region', { name: 'Rally preview' });
   const courtPhoto = preview.getByRole('img', { name: 'Four badminton players on an indoor doubles court' });
   await expect.poll(() => courtPhoto.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
@@ -333,15 +341,11 @@ test('shows the rally preview and opens the bundled demo at a phone-sized viewpo
     expect(await panel.evaluate((section) => section.getBoundingClientRect().top)).toBeGreaterThanOrEqual(imageBottom);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-  await page.getByRole('button', { name: 'Open demo recording', exact: true }).press('Enter');
-  const manifest = await readManifest();
+  const manifest = await openFixture(page);
   await expect(page.getByTestId('review-frame')).toHaveAttribute('data-frame-id', sourceFrameId(manifest, 1));
   await expect(preview).toHaveCount(0);
   await expect(page.getByText('163 km/h', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Shots reviewed', { exact: true })).toBeVisible();
-  await expect(page.getByLabel('Target width (m)', { exact: true })).toHaveValue('5.28');
-  await expect(page.getByLabel('Target height (m)', { exact: true })).toHaveValue('2.48');
-  await expect(page.getByLabel('Check length (m)', { exact: true })).toHaveValue('2');
   await page.getByRole('button', { name: 'Rally analysis', exact: true }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Rally analysis', exact: true })).toBeFocused();
   await page.getByRole('button', { name: 'Mark near left', exact: true }).click();
@@ -359,10 +363,10 @@ test('returns to the homepage from the SmartSmash header', async ({ page }) => {
   await homeLink.locator('.brand-mark').click();
   await expect(homeHeading).toBeVisible();
   await expect(page.getByTestId('review-frame')).toHaveCount(0);
-  await expect(page.getByLabel('Recording', { exact: true })).toHaveValue('');
+  await expect(page.getByLabel('Local MP4', { exact: true })).toHaveValue('');
 
   await page.goto('/index.html?preview=android');
-  await page.getByRole('button', { name: 'Open demo recording', exact: true }).click();
+  await page.getByLabel('Local MP4', { exact: true }).setInputFiles(retimed);
   await expect(page.getByTestId('review-frame')).toBeVisible();
   await page.getByRole('button', { name: 'Clear session', exact: true }).focus();
   await page.keyboard.press('Shift+Tab');
@@ -374,20 +378,15 @@ test('returns to the homepage from the SmartSmash header', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Open link', exact: true })).toHaveCount(0);
 });
 
-test('reviews the Android demo using source-linked bundled images', async ({ page }) => {
-  const requests: string[] = [];
-  page.on('request', (request) => requests.push(new URL(request.url()).pathname));
+test('reviews a local synthetic fixture in offline Android preview mode', async ({ page }) => {
   await page.goto('/?preview=android');
-  await page.getByRole('button', { name: 'Open demo recording', exact: true }).click();
-  const manifest = await readManifest();
+  const manifest = await openFixture(page);
   await expect(page.getByTestId('review-frame')).toHaveAttribute('data-frame-id', sourceFrameId(manifest, 1));
   await calibrateFixture(page, manifest);
   await markShot(page, manifest, fixture.shots[0], true);
   await finalize(page);
   await expect(page.getByText('252 km/h', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('Only one shot measurable', { exact: true })).toBeVisible();
-  expect(requests).toContain('/demo/frames/frame-0020.png');
-  expect(requests).not.toContain('/src/media/media.worker.ts');
 });
 
 test('rejects invalid capture fixtures and keeps the review on localhost', async ({ page }) => {
@@ -398,6 +397,16 @@ test('rejects invalid capture fixtures and keeps the review on localhost', async
     }
   });
   await page.goto('/');
+  const local = page.getByRole('button', { name: 'Load local file', exact: true });
+  const badMp4 = { name: 'unreadable.mp4', mimeType: 'video/mp4', buffer: Buffer.from('invalid MP4') };
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const chooser = page.waitForEvent('filechooser');
+    await local.click();
+    await (await chooser).setFiles(badMp4);
+    await expect(page.getByRole('alert')).toContainText('Recording could not be decoded');
+    await expect(local).toBeEnabled();
+  }
+  await page.getByText('Synthetic measurement tools', { exact: true }).click();
   const source = page.getByLabel('Recording', { exact: true });
   const manifest = page.getByLabel('Timing manifest', { exact: true });
   const open = page.getByRole('button', { name: 'Open recording', exact: true });
@@ -429,7 +438,7 @@ test('rejects invalid capture fixtures and keeps the review on localhost', async
   await open.click();
   await expect(page.getByText('Synthetic practice fixture', { exact: true }).first()).toBeVisible();
   await page.reload();
-  await expect(page.getByLabel('Recording', { exact: true })).toHaveValue('');
+  await expect(page.getByLabel('Local MP4', { exact: true })).toHaveValue('');
   await expect(page.getByTestId('review-frame')).toHaveCount(0);
   expect(remoteRequests).toEqual([]);
 });

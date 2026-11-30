@@ -5,12 +5,11 @@ import { loadRecording } from '../media/recording';
 import type { RecordingImport } from '../media/recording';
 import type { YouTubeLink } from '../media/video-link';
 
-export function useRecordingImport(offline: boolean) {
+export function useRecordingImport() {
   const activeMedia = useRef<ReviewMedia | null>(null);
   const importRequest = useRef<AbortController | null>(null);
   const [media, setMedia] = useState<ReviewMedia | null>(null);
   const [loading, setLoading] = useState<RecordingImport['kind'] | null>(null);
-  const [demo, setDemo] = useState(false);
   const [importIssue, setImportIssue] = useState<QualityIssue | null>(null);
   const [linkIssue, setLinkIssue] = useState<QualityIssue | null>(null);
   const [clipReference, setClipReference] = useState<YouTubeLink | null>(null);
@@ -29,7 +28,7 @@ export function useRecordingImport(offline: boolean) {
     setLoading(input.kind);
     reportIssue(null);
     try {
-      const result = await loadRecording(input, offline, request.signal);
+      const result = await loadRecording(input, request.signal);
       if (request.signal.aborted) {
         if (result.ok) result.value.dispose();
         return;
@@ -42,20 +41,15 @@ export function useRecordingImport(offline: boolean) {
       activeMedia.current = result.value;
       setMedia(result.value);
       setClipReference(input.kind === 'reference-file' ? input.source : null);
-      setDemo(input.kind === 'demo');
       setImportIssue(null);
       onOpen(result.value);
     } catch {
       if (!request.signal.aborted) {
-        const message = {
-          demo: 'Try opening the demo again, or choose a practice recording and its matching timing manifest.',
-          local: 'Try opening the local H.264 MP4 again.',
-          link: 'Try opening a direct HTTPS MP4 link again.',
-          'reference-file': 'Try opening the local H.264 MP4 again.',
-        }[input.kind];
         reportIssue({
-          stage: 'decoder', code: input.kind === 'demo' ? 'demo-unavailable' : 'review-import-failed', severity: 'blocking',
-          message,
+          stage: 'decoder', code: 'review-import-failed', severity: 'blocking',
+          message: input.kind === 'link'
+            ? 'Try opening a direct HTTPS MP4 link again.'
+            : 'Try opening the local H.264 MP4 again.',
         });
         request.abort();
       }
@@ -79,13 +73,12 @@ export function useRecordingImport(offline: boolean) {
     activeMedia.current = null;
     setMedia(null);
     setClipReference(null);
-    setDemo(false);
     setImportIssue(null);
     setLinkIssue(null);
   }
 
   return {
-    media, loading, demo, importIssue, linkIssue, clipReference, openRecording, cancelImport, clearRecording,
+    media, loading, importIssue, linkIssue, clipReference, openRecording, cancelImport, clearRecording,
     clearImportIssue: () => setImportIssue(null), clearLinkIssue: () => setLinkIssue(null),
   };
 }

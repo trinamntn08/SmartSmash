@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { FormEvent, MouseEvent } from 'react';
+import type { MouseEvent } from 'react';
 import type { RecordingImport } from '../media/recording';
 import { youtubeWatchUrl } from '../media/video-link';
 import { AutomaticCourtWorkspace } from './AutomaticCourtWorkspace';
@@ -10,6 +10,7 @@ import type { CalibrationSlot, Phase } from './model';
 import { CalibrationPanel, ResultPanel, ShotPanel } from './Panels';
 import { RallyPreview } from './RallyPreview';
 import { createRallySession, RallyWorkspace } from './RallyWorkspace';
+import { RecordingPicker } from './RecordingPicker';
 import { useRecordingImport } from './useRecordingImport';
 import { useSmashReview } from './useSmashReview';
 import { VideoLinkDialog } from './VideoLinkDialog';
@@ -21,8 +22,6 @@ const markLabels: Record<CalibrationSlot | typeof shotLandmarks[number], string>
 };
 
 export function App() {
-  const [recording, setRecording] = useState<File | null>(null);
-  const [manifest, setManifest] = useState<File | null>(null);
   const [formKey, setFormKey] = useState(0);
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkSessionKey, setLinkSessionKey] = useState(0);
@@ -31,9 +30,9 @@ export function App() {
   const [rallySession, setRallySession] = useState(createRallySession);
   const offline = new URLSearchParams(window.location.search).get('preview') === 'android';
   const {
-    media, loading, demo, importIssue, linkIssue, clipReference, openRecording: openMedia, cancelImport,
+    media, loading, importIssue, linkIssue, clipReference, openRecording: openMedia, cancelImport,
     clearRecording, clearImportIssue, clearLinkIssue,
-  } = useRecordingImport(offline);
+  } = useRecordingImport();
   const {
     phase, draft, calibration, calibrationIssue, placement, shots, selected, selectedId, selectedMark,
     selectedReview, reviewNotice, radius, reviews, rank, winningMeasurement, position, frame, playing,
@@ -57,14 +56,9 @@ export function App() {
 
   function openRecording(input: RecordingImport) {
     return openMedia(input, () => {
-      resetReview(input.kind === 'demo');
+      resetReview();
       if (input.kind === 'link' || input.kind === 'reference-file') setLinkOpen(false);
     });
-  }
-
-  function importRecording(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (recording) void openRecording({ kind: 'local', recording, manifest });
   }
 
   function closeLink() {
@@ -73,11 +67,9 @@ export function App() {
     clearLinkIssue();
   }
 
-  function resetReview(demo = false) {
-    setRecording(null);
-    setManifest(null);
+  function resetReview() {
     setFormKey((key) => key + 1);
-    resetSmashReview(demo);
+    resetSmashReview();
     setRallyOpen(false);
     setRallyPosition(null);
     setRallySession(createRallySession());
@@ -151,38 +143,9 @@ export function App() {
         <h2>Analyze your badminton video</h2>
         <p>Open a recording to detect the court and track players on the half nearest the camera.</p>
       </div>
-      <section className="panel open-panel" aria-labelledby="open-title" aria-busy={loading !== null}>
-        <h3 id="open-title">Your recording</h3>
-        <p>Choose an MP4 filmed from behind the baseline with the court lines visible.</p>
-        <form key={formKey} className="local-import" onSubmit={importRecording}>
-          <label className="file-field"><span>Recording</span>
-            <input type="file" accept="video/mp4,.mp4" disabled={loading !== null}
-              onChange={(event) => { setRecording(event.target.files?.[0] ?? null); clearImportIssue(); }} />
-          </label>
-          <button className="primary" type="submit" disabled={!recording || loading !== null}>
-            {loading === 'local' ? 'Checking recording…' : 'Open recording'}
-          </button>
-          <details className="synthetic-import" open={manifest ? true : undefined}>
-            <summary>Synthetic measurement tools</summary>
-            <label className="file-field"><span>Timing manifest</span>
-              <input type="file" accept="application/json,.json" disabled={loading !== null}
-                onChange={(event) => { setManifest(event.target.files?.[0] ?? null); clearImportIssue(); }} />
-            </label>
-          </details>
-        </form>
-        {importIssue && <div className="alert" role="alert">
-          <strong>{importIssue.code === 'demo-unavailable' ? 'Demo recording could not be opened' :
-            importIssue.stage === 'timing' ? 'Capture timing unverified' : 'Recording could not be decoded'}</strong>
-          <p>{importIssue.message}</p>
-        </div>}
-        <div className="actions open-panel-secondary">
-          {!offline && <button type="button" disabled={loading !== null} onClick={() => setLinkOpen(true)}>Open link</button>}
-          <button type="button" disabled={loading !== null} onClick={() => void openRecording({ kind: 'demo' })}>
-            {loading === 'demo' ? 'Opening demo…' : 'Open demo recording'}
-          </button>
-        </div>
-        <p className="privacy-note">Local recordings stay on this device.</p>
-      </section>
+      <RecordingPicker key={formKey} busy={loading !== null} openingLocal={loading === 'local'} issue={importIssue}
+        onImport={(recording, manifest) => void openRecording({ kind: 'local', recording, manifest })}
+        onClearIssue={clearImportIssue} onOpenLink={offline ? undefined : () => setLinkOpen(true)} />
       <RallyPreview />
     </main>}
     {media && frame && <main className="review-layout">
@@ -222,10 +185,6 @@ export function App() {
               <button className="primary" type="button" onClick={addShot}>Add shot</button>
             </div>
             {shots.length === 0 && <p>Find a frame near a strike and add a shot to start marking it.</p>}
-            {demo && <details className="demo-guide">
-              <summary>Try the first demo shot</summary>
-              <p>Add a shot at frame 17. Mark both orange landmarks there. Bracket impact with frames 17 and 18, then mark the white cork on frames 18 to 24.</p>
-            </details>}
             {shots.length > 0 && <ul className="candidate-list" aria-label="Candidate shots">
               {shots.map(({ candidate }) => {
                 const review = reviews.find((entry) => entry.candidate.id === candidate.id);
@@ -247,7 +206,7 @@ export function App() {
             </div>
           </section>}
         </div>
-        {phase === 'calibration' && <CalibrationPanel draft={draft} placement={placement} issue={calibrationIssue} demo={demo}
+        {phase === 'calibration' && <CalibrationPanel draft={draft} placement={placement} issue={calibrationIssue}
           onSelect={selectCalibrationSlot} onEdit={editCalibrationDraft}
           onResetTarget={resetTarget} onConfirm={confirmCalibration} />}
         {phase === 'shots' && selected && <ShotPanel key={selected.candidate.id} shot={selected} review={selectedReview}

@@ -9,7 +9,6 @@ interface CalibrationPanelProps {
   readonly draft: CalibrationDraft;
   readonly placement: Placement | null;
   readonly issue: string | null;
-  readonly demo: boolean;
   readonly onSelect: (slot: CalibrationSlot) => void;
   readonly onEdit: (patch: Partial<CalibrationDraft>) => void;
   readonly onResetTarget: () => void;
@@ -18,7 +17,7 @@ interface CalibrationPanelProps {
 
 type DimensionKey = 'width' | 'height' | 'checkLength' | 'widthTolerance' | 'heightTolerance' | 'checkTolerance' | 'cornerRadius';
 
-export function CalibrationPanel({ draft, placement, issue, demo, onSelect, onEdit, onResetTarget, onConfirm }: CalibrationPanelProps) {
+export function CalibrationPanel({ draft, placement, issue, onSelect, onEdit, onResetTarget, onConfirm }: CalibrationPanelProps) {
   function fields(inputs: readonly { key: DimensionKey; label: string; min?: number }[]) {
     return inputs.map(({ key, label, min = 0 }) => (
       <label key={key} className="stacked-field">
@@ -42,8 +41,7 @@ export function CalibrationPanel({ draft, placement, issue, demo, onSelect, onEd
 
   return <section className="panel action-panel" aria-labelledby="calibration-title">
     <h2 id="calibration-title" tabIndex={-1}>Calibrate flight plane</h2>
-    <p>{demo ? 'On frame 1, mark the green target corners, the ends of the blue line, and both orange landmarks. Recheck the orange landmarks on the final frame.' :
-      'Find a frame showing your measured target. Select a point below, then click the frame or enter its source coordinates.'}</p>
+    <p>Find a frame showing your measured target. Select a point below, then click the frame or enter its source coordinates.</p>
     <fieldset>
       <legend>Target corners</legend>
       {pointActions(corners)}

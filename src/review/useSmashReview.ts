@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import demoFixture from '../../tests/fixtures/browser-v1.json';
 import type { ReviewMedia } from '../media/contracts';
 import { SCHEMA_VERSION } from '../measurement/contracts';
 import type { Calibration, CorkMark, Point } from '../measurement/contracts';
@@ -51,17 +50,12 @@ export function useSmashReview(media: ReviewMedia | null) {
     if (exportUrl.current) URL.revokeObjectURL(exportUrl.current);
   }, []);
 
-  function resetSmashReview(demo: boolean) {
+  function resetSmashReview() {
     if (exportUrl.current) URL.revokeObjectURL(exportUrl.current);
     exportUrl.current = null;
     calibrationRevision.current = 0;
     nextShot.current = 1;
-    setDraft(demo ? {
-      ...emptyCalibration,
-      width: String(demoFixture.target.widthM),
-      height: String(demoFixture.target.heightM),
-      checkLength: String(demoFixture.target.checkLengthM),
-    } : emptyCalibration);
+    setDraft(emptyCalibration);
     setCalibration(null);
     setShots([]);
     setSelectedId(null);

@@ -1,5 +1,7 @@
 # 0003. Package the Android preview
 
+The preview now uses the system picker to open local recordings and decodes them through WebCodecs. The bundled demo decision below describes the original preview. [Current preview setup](../../README.md#browser-and-android-previews)
+
 ## Context
 
 The owner needs a browser preview and an installable test APK while the Pixel 6 capture route is being qualified. Both previews should open the same exercise without requiring the owner to copy fixture files.

@@ -31,15 +31,15 @@ npm run fixture:browser
 npm run dev -- --host 127.0.0.1
 ```
 
-Open the local URL printed by Vite, select an H.264 MP4 and choose **Open recording**. Analysis starts automatically and runs locally. The desktop preview supports regular and fragmented MP4 files with a fixed orientation, up to 1080p, 128 MiB and 30,000 frames. Use a fixed rear view that clearly shows the court lines. If the video gives insufficient or ambiguous evidence, SmartSmash explains which result is unavailable and lets you review the video.
+Open the local URL printed by Vite, choose **Load local file**, and select an H.264 MP4. Analysis starts automatically and runs locally. The desktop preview supports regular and fragmented MP4 files with a fixed orientation, up to 1080p, 128 MiB and 30,000 frames. Use a fixed rear view that clearly shows the court lines. If the video gives insufficient or ambiguous evidence, SmartSmash explains which result is unavailable and lets you review the video.
 
 Choose **Play recording** to watch at the original rate while analysis runs. Pause to inspect individual frames. Near-side player tracking runs once after court detection. When it finishes, the map and distances follow the playhead, with coverage for each estimated distance. The first development run downloads and verifies the player model. The build serves the model and its WebAssembly runtime with the app. [Object Detector model](https://huggingface.co/litert-community/MediaPipe-ObjectDetector-EfficientDet-Lite0)
 
-For development of the speed calculation, choose **Open demo recording**. The demo includes the recording and its timing manifest. You can also select `.tmp/browser-fixtures/synthetic-smashes.mp4` and its matching timing file under the optional synthetic measurement tools.
+For development of the speed calculation, expand **Synthetic measurement tools**. Select `.tmp/browser-fixtures/synthetic-smashes.mp4` and its matching `synthetic-smashes.timing.json`, then choose **Open recording**.
 
 For a fixture rehearsal, use frame 1 to mark the target's four corners and the two ends of the blue check length. Enter 5.28 m for width, 2.48 m for height, and 2.00 m for the check length. Mark both orange landmarks on the target at frame 1 and again at frame 100. At frame 17, add the first shot and recheck the orange landmarks near it. Use frames 17 and 18 as the pre-contact and departure bounds, then mark the white cork centre on frames 18–24. Evaluate the shot and finish the review to see about 252 km/h. The [fixture coordinates](tests/fixtures/browser-v1.json) also describe the other shots.
 
-The original manual rally reviewer is available in the development demo. The [rally review guide](docs/plans/rally-analysis-ui.md#review-sequence) covers those annotation tools. Automatic stroke and rally event detection are later milestones.
+The original manual rally reviewer is available after opening a synthetic fixture with its timing manifest. The [rally review guide](docs/plans/rally-analysis-ui.md#review-sequence) covers those annotation tools. Automatic stroke and rally event detection are later milestones.
 
 Choose **Open link** to analyze a direct HTTPS MP4 or add a YouTube reference. A reference can hold bookmarks and an authorized local MP4 for automatic analysis. **Development annotations** holds the reference labeling tools. Direct video links accept AVC MP4 files up to 16 MiB. The optional timing manifest is for synthetic fixtures. [Video link import](docs/plans/video-link-import.md)
 
@@ -69,7 +69,7 @@ Build the offline Android test package with a Java 17 or 21 JDK, Android SDK Pla
 npm run apk
 ```
 
-Install `.tmp/deliverables/SmartSmash-preview.apk` on the test phone, open **SmartSmash Preview**, and tap **Open demo recording**. The APK is debug-signed and bundles the same review UI and synthetic demo. The [Android preview decision](docs/decisions/0003-package-the-android-preview.md) describes the asset route and remaining device validation.
+Install `.tmp/deliverables/SmartSmash-preview.apk` on the test phone, open **SmartSmash Preview**, and tap **Load local file** to choose an MP4 from the phone. The APK is debug-signed and runs offline. Local decoding depends on the device’s WebView support for H.264 via WebCodecs. [Android preview decision](docs/decisions/0003-package-the-android-preview.md)
 
 ## Public reference checks
 

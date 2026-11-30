@@ -160,18 +160,17 @@ it('checks the public Collet data and keeps unqualified recordings out of speed 
       const page = await browser.newPage();
       for (const video of videos) {
         await page.goto(`http://127.0.0.1:${address.port}/`);
-        await page.getByLabel('Recording', { exact: true }).setInputFiles(file(video.name));
-        const open = page.getByRole('button', { name: 'Open recording', exact: true });
-        await open.click();
+        await page.getByLabel('Local MP4', { exact: true }).setInputFiles(file(video.name));
         await page.getByRole('heading', { name: 'Automatic court analysis', exact: true }).waitFor();
         await page.getByTestId('review-frame').waitFor();
         expect(await page.getByRole('button', { name: 'Review shots', exact: true }).count()).toBe(0);
 
         await page.goto(`http://127.0.0.1:${address.port}/`);
+        await page.getByText('Synthetic measurement tools', { exact: true }).click();
         await page.getByLabel('Recording', { exact: true }).setInputFiles(file(video.name));
         const incorrectManifest = fileURLToPath(new URL('../browser-fixtures/synthetic-smashes.timing.json', work));
         await page.getByLabel('Timing manifest', { exact: true }).setInputFiles(incorrectManifest);
-        await open.click();
+        await page.getByRole('button', { name: 'Open recording', exact: true }).click();
         await page.getByRole('alert').getByText(/select the original MP4 that belongs to this timing manifest/i).waitFor();
         expect(await page.getByTestId('review-frame').count()).toBe(0);
       }
