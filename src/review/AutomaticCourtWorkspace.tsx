@@ -41,7 +41,7 @@ export function AutomaticCourtWorkspace({ media, yoloPreview }: {
   const frame = frames[position];
   const tracking = playerAnalysis.status === 'tracking' ? playerAnalysis : null;
   const tracked = playerAnalysis.status === 'tracked' ? playerAnalysis : tracking?.preview;
-  useEffect(function startCourtDetection() {
+  function startCourtDetection() {
     const request = new AbortController();
 
     function handleResult(result: CourtAnalysis) {
@@ -57,7 +57,9 @@ export function AutomaticCourtWorkspace({ media, yoloPreview }: {
     return function cancelCourtDetection() {
       request.abort();
     };
-  }, [media]);
+  }
+
+  useEffect(startCourtDetection, [media]);
 
   useEffect(() => {
     if (!court) return;
