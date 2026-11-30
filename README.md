@@ -93,3 +93,36 @@ npm run benchmark:strokes -- --video path/to/recording.mp4 --reference path/to/l
 The optional `--trajectory` input runs the experimental direction-change baseline on CSV observations with zero-based `frame`, `x`, `y` and `confidence` columns. Use `--start-ms` and `--end-ms` to report results over the detector’s evaluated interval. Keep the video, annotations and generated reports local. [Automatic analysis verification](docs/plans/automatic-court-analysis.md#verification-and-handoff)
 
 The Git remote `origin` points to the [SmartSmash GitHub repository](https://github.com/trinamntn08/SmartSmash). After verification, push the completed topic branch, merge it directly into `main`, and push `main` to `origin`. See the [commit and push workflow](AGENTS.md#git-and-delegation) for the trailer and verification steps.
+
+### Independent contact and rally labels
+
+Export the frame timestamps and SHA-256 of the exact file to annotate. The first frame is index zero. All labels use normalized presentation microseconds.
+
+```sh
+npm run benchmark:strokes -- --video path/to/recording.mp4 --frame-times
+npm run benchmark:strokes -- --video path/to/recording.mp4 --rally-labels path/to/labels.json --candidates path/to/events.json --tolerance-ms 67
+```
+
+A label file uses this structure. Replace the example hash with the value from the frame-time export.
+
+```json
+{
+  "schemaVersion": 1,
+  "sourceSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "reviewedRanges": [{ "startUs": 0, "endUs": 3000000 }],
+  "rallies": [{
+    "startUs": 500000,
+    "endUs": 1800000,
+    "completeness": "complete",
+    "contacts": [
+      { "timeUs": 500000, "earliestUs": 466667, "latestUs": 500000, "kind": "serve" },
+      { "timeUs": 1100000, "earliestUs": 1066667, "latestUs": 1133333, "kind": "return" }
+    ]
+  }]
+}
+```
+
+- Review the original picture and audio with the model and any burned-in counter hidden. Use `reviewedRanges` only where the play state and contact labels can be evaluated. Leave occlusion or a camera cut outside those ranges when it could conceal a contact. A fully reviewed segment with no play can have an empty `rallies` array.
+- Give each contact a best timestamp and an inclusive plausible bracket, all within one reviewed range. Use `partial` when the serve, end or part of the rally is unknown. Rally bounds are inclusive for contact assignment, so a terminal strike counts. A complete rally requires its serve at the start. Timestamp matching uses the best timestamp and the supplied tolerance. The bracket records labeling uncertainty.
+- The report uses one-to-one matches, minimizing total timestamp error among assignments with the most matches. An early or late detection matched to a reference inherits that rally for count scoring. Unmatched detections fall in the rally or dead time at their own timestamp. Count error applies to reviewed footage in the selected window. Exact-rally statistics use complete rallies fully inside that window.
+- Run multiple tolerances to see how much the results depend on frame selection. Compare `--trajectory` and `--candidates` against the same label file before judging a detector. The [implementation plan](docs/plans/automatic-replay-measurements.md) defines the held-out evaluation.

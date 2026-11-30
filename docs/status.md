@@ -46,6 +46,6 @@ Validate court selection and movement estimates for the half nearest the camera 
 
 Profile progressive near-side tracking across devices before extending it to live camera analysis. Measure analysis latency, playback drops, and tracking quality. [Recording playback and real-time analysis](plans/recording-playback.md)
 
-The stroke benchmark can use provisional overlay transitions or independently labeled contacts on the video timeline. The initial trajectory and audio baselines missed most provisional contacts. [Benchmark command](../README.md#stroke-detector-benchmark) · [Verification](plans/automatic-court-analysis.md#verification-and-handoff)
+The stroke benchmark exports frame timestamps and evaluates source-linked rally labels, contact timing, count error and false detections during reviewed dead time. The first visually labeled sample matched the return and missed the serve. Double-reviewed labels and automatic interval evaluation are the next milestone. [Benchmark command](../README.md#stroke-detector-benchmark) · [Implementation plan](plans/automatic-replay-measurements.md)
 
 Speed validation remains open for automatically verifiable camera timing and paired same-shot reference footage. The manual measurement milestone documents the calculation fixtures and the historical Pixel 6 plan. [First measurement prototype](plans/first-measurement.md) · [Measurement contract](decisions/0001-first-smash-metric.md)
