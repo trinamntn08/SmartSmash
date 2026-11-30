@@ -321,13 +321,20 @@ test('plays a fragmented recording continuously at its native rate and returns t
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
 });
 
-test('shows near-side markers during tracking and keeps them on the analyzed frames', async ({ page }) => {
+test('shows near-side markers and distance estimates as frames are analyzed', async ({ page }) => {
   const corners = [{ x: 150, y: 450 }, { x: 650, y: 450 }, { x: 550, y: 170 }, { x: 250, y: 170 }];
-  const mark = { pointPx: { x: 350, y: 375 }, pointM: { x: 2, y: 3 } };
-  const player = { id: '2', name: 'Player 2', marks: [{ time: 0, ...mark }], edges: [] };
-  const preview = { status: 'tracked', startUs: 0, endUs: 1_000_000, tracks: { toSource: null, tracks: [player] } };
-  const firstPlayer = { ...player, id: '1', name: 'Player 1' };
-  const result = { ...preview, endUs: 1_966_667, tracks: { toSource: null, tracks: [firstPlayer, player] } };
+  const times = [0, 500_000, 1_000_000, 1_500_000, 1_966_667];
+  const marks = times.map((time, index) => ({ time, pointM: { x: 1.5 + index, y: 3 }, pointPx: { x: 300 + 50 * index, y: 375 } }));
+  const edges = marks.slice(1).map(({ time: toTime, pointM: to }, index) => ({
+    fromTime: marks[index].time, toTime, from: marks[index].pointM, to,
+    distanceM: 1, earlierDistanceM: index, earlierTimeUs: marks[index].time,
+  }));
+  const player = { id: '2', name: 'Player 2', marks, edges };
+  const previewPlayer = { ...player, marks: marks.slice(0, 3), edges: edges.slice(0, 2) };
+  const toSource = [50, 0, 225, 0, 50, 225, 0, 0, 1];
+  const preview = { status: 'tracked', startUs: 0, endUs: times[2], tracks: { toSource, tracks: [previewPlayer] } };
+  const firstPlayer = { id: '1', name: 'Player 1', marks: [], edges: [] };
+  const result = { ...preview, endUs: times[4], tracks: { toSource, tracks: [firstPlayer, player] } };
   const headers = { 'content-type': 'text/javascript' };
 
   await page.route('**/src/rally/court.worker.ts*', (route) => route.fulfill({
@@ -360,23 +367,43 @@ test('shows near-side markers during tracking and keeps them on the analyzed fra
     const marker = page.locator('.rally-player-pin').filter({ hasText: 'Player 2' });
     await expect(progress).toHaveAttribute('value', '0.6');
     await expect(marker.locator('.player-tag')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Estimated player distances' })).toHaveCount(0);
+    const distances = page.getByRole('region', { name: 'Estimated player distances' });
+    const playerDistance = distances.getByRole('listitem').filter({ hasText: 'Player 2' });
+    const courtMap = page.getByRole('region', { name: 'Court map' });
+    await expect(distances).toBeVisible();
+    await expect(distances.getByText('Tracking in progress.', { exact: false })).toBeVisible();
+    await expect(playerDistance.getByText('—', { exact: true })).toBeVisible();
     const previewColor = await marker.evaluate((element) => element.style.getPropertyValue('--player-color'));
 
     const frame = page.getByRole('spinbutton', { name: 'Frame number' });
+    await frame.fill('16');
+    await frame.press('Enter');
+    await expect(playerDistance.getByText('1.0 m', { exact: true })).toBeVisible();
+    await expect(playerDistance.getByText('100% video-time coverage')).toBeVisible();
+    await expect(courtMap.getByRole('img', { name: /Positions shown for Player 2/ })).toBeVisible();
+
     await frame.fill('60');
     await frame.press('Enter');
     await expect(page.getByText('00:01.9', { exact: true })).toBeVisible();
     await expect(marker).toHaveCount(0);
     await expect(progress).toBeVisible();
+    await expect(distances.getByText('Distance estimates will appear when tracking reaches this frame.')).toBeVisible();
+    await expect(playerDistance).toHaveCount(0);
+    await expect(courtMap).toHaveCount(0);
 
-    await frame.fill('1');
+    await frame.fill('16');
     await frame.press('Enter');
     await expect(marker.locator('.player-tag')).toBeVisible();
+    await expect(playerDistance.getByText('1.0 m', { exact: true })).toBeVisible();
+
+    await frame.fill('60');
+    await frame.press('Enter');
+    await expect(distances.getByText('Distance estimates will appear when tracking reaches this frame.')).toBeVisible();
     finishTracking();
     await expect(page.getByText('Player tracks ready', { exact: true })).toBeVisible();
     await expect(progress).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Estimated player distances' })).toBeVisible();
+    await expect(playerDistance.getByText('4.0 m', { exact: true })).toBeVisible();
+    await expect(distances.getByText('Tracking in progress.', { exact: false })).toHaveCount(0);
     expect(await marker.evaluate((element) => element.style.getPropertyValue('--player-color'))).toBe(previewColor);
   } finally {
     finishTracking();

@@ -32,7 +32,7 @@ interface FrameViewerProps {
   readonly automatic?: {
     readonly court: Extract<AutomaticCourtResult, { status: 'detected' }> | null;
     readonly playersAt: (timeUs: number) => readonly RallyPlayerView[] | undefined;
-    readonly showPlayerAnalytics: boolean;
+    readonly trackingInProgress: boolean;
     readonly alignCourt?: ReturnType<typeof createCourtFrameAligner>;
     readonly togglePlayback: () => void;
     readonly video: {
@@ -92,7 +92,7 @@ export function FrameViewer({
   const courtOffset = nativeVisible ? automatic?.video.courtOffset
     : pausedAlignment?.frame === loadedFrame ? pausedAlignment.offset : null;
   const showOverlays = (hasNativePlayback ? hasImage : ready) && (!alignCourt || courtOffset != null);
-  const players = displayedFrame && automatic?.playersAt(displayedFrame.presentationUs);
+  const players = displayedFrame ? automatic?.playersAt(displayedFrame.presentationUs) : undefined;
   const playerMarkers = players ?? rally?.players;
   const alignedMarkers = courtOffset && playerMarkers ? playerMarkers.map((player) => player.pointPx ? {
     ...player, pointPx: { x: player.pointPx.x + courtOffset.x, y: player.pointPx.y + courtOffset.y },
@@ -331,7 +331,8 @@ export function FrameViewer({
         <button type="submit" disabled={!canPlace || !coords.x.trim() || !coords.y.trim()}>Place mark</button>
       </form>}
     </section>
-    {automatic?.showPlayerAnalytics && players && <PlayerAnalytics players={players} presentation scope="recording" />}
+    {(players || (displayedFrame && automatic?.trackingInProgress)) && <PlayerAnalytics players={players}
+      presentation scope="recording" trackingInProgress={automatic?.trackingInProgress} />}
   </>;
 }
 

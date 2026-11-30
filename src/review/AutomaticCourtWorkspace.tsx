@@ -108,7 +108,7 @@ export function AutomaticCourtWorkspace({ media }: { readonly media: Presentatio
             <progress aria-label="Player tracking progress" value={tracking.fraction} max={1} />
             <span aria-hidden="true">{Math.round(tracking.fraction * 100)}%</span>
           </div>
-          <p>Markers appear as tracking progresses through the recording.</p>
+          <p>Markers and distance estimates appear as tracking progresses through the recording.</p>
         </>}
       </section>}
     </div>
@@ -119,7 +119,7 @@ export function AutomaticCourtWorkspace({ media }: { readonly media: Presentatio
         showNavigation reviewedCount={0} resultSpeedKmh={null} automatic={{ court, alignCourt, togglePlayback,
           playersAt: (timeUs) => tracked && timeUs >= tracked.startUs && timeUs <= tracked.endUs
             ? playerMovementAt(tracked.tracks, tracked.startUs, timeUs) : undefined,
-          showPlayerAnalytics: playerAnalysis.status === 'tracked',
+          trackingInProgress: court !== null && tracking !== null,
           video: { ref: playback.videoRef, position: playback.presentedFrame?.position ?? null, courtOffset: playback.presentedFrame?.courtOffset },
         }} />
     </div>

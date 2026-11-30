@@ -15,6 +15,7 @@
 - The Android preview APK built and its signature and assets verified. Native device testing of the local picker and decoding, and the Pixel 6 capture trial, remain open. [Android preview setup](../README.md#browser-and-android-previews)
 - Automatic replay shows an elapsed video clock over the recording, with explicit unavailable states for automatic shot counting and shuttle speed. Chrome verified the overlay during playback and seeking at desktop and phone widths. [Replay stats verification](plans/automatic-replay-stats.md#verification)
 - Automatic replay shows near-side player markers during the tracking pass. On a 110-second reference clip in the merged desktop build, the first marker appeared about six seconds after opening. Seeking ahead hid the markers, and seeking back restored them. [Progressive tracking verification](plans/progressive-player-tracking.md#verification)
+- Near-side replay shows estimated distances, coverage and the court map during tracking. Seeking past the latest supported frame shows a pending distance panel. The desktop production preview showed a distance estimate at 3% tracking. [Progressive tracking verification](plans/progressive-player-tracking.md#verification)
 
 ## Milestone history
 

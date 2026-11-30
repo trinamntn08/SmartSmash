@@ -107,30 +107,33 @@ export function RallyAnalytics({ view, presentation }: { readonly view: RallyFra
   return <PlayerAnalytics players={view.players} presentation={presentation} scope="rally" />;
 }
 
-export function PlayerAnalytics({ players, presentation, scope }: {
-  readonly players: readonly RallyPlayerView[];
+export function PlayerAnalytics({ players, presentation, scope, trackingInProgress = false }: {
+  readonly players: readonly RallyPlayerView[] | undefined;
   readonly presentation: boolean;
   readonly scope: PlayerScope;
+  readonly trackingInProgress?: boolean;
 }) {
-  const greatestDistance = Math.max(0, ...players.map(({ distanceM }) => distanceM ?? 0));
+  const greatestDistance = Math.max(0, ...(players ?? []).map(({ distanceM }) => distanceM ?? 0));
   return <div className="rally-analytics">
     <section className="rally-distances broadcast-panel" aria-labelledby="rally-distance-title">
       <h3 id="rally-distance-title">{scope === 'recording' ? 'Estimated player distances' : 'Player distances'}</h3>
-      <ul>
-        {players.map(({ id, name, distanceM, coverage }, index) => <li key={id} style={playerStyle(scope, id, index)}>
-          <span className="movement-name">{name}</span>
-          <span className="movement-track" aria-hidden="true">
-            <span style={{ width: greatestDistance > 0 ? `${(distanceM ?? 0) / greatestDistance * 100}%` : 0 }} />
-          </span>
-          <span className="movement-distance">{distanceM === null ? '—' : `${distanceM.toFixed(1)} m`}</span>
-          <small>{coverage === null ? (presentation ? 'No video-time coverage yet' : 'No coverage yet') :
-            `${Math.round(coverage * 100)}% ${presentation ? 'video-time coverage' : 'tracked'}`}</small>
-        </li>)}
-      </ul>
-      <p>{scope === 'recording'
-        ? 'Distances and coverage reflect near-side movement tracked up to the current frame.'
-        : 'Distances estimate movement during tracked portions of the rally.'}</p>
+      {players ? <>
+        <ul>
+          {players.map(({ id, name, distanceM, coverage }, index) => <li key={id} style={playerStyle(scope, id, index)}>
+            <span className="movement-name">{name}</span>
+            <span className="movement-track" aria-hidden="true">
+              <span style={{ width: greatestDistance > 0 ? `${(distanceM ?? 0) / greatestDistance * 100}%` : 0 }} />
+            </span>
+            <span className="movement-distance">{distanceM === null ? '—' : `${distanceM.toFixed(1)} m`}</span>
+            <small>{coverage === null ? (presentation ? 'No video-time coverage yet' : 'No coverage yet') :
+              `${Math.round(coverage * 100)}% ${presentation ? 'video-time coverage' : 'tracked'}`}</small>
+          </li>)}
+        </ul>
+        <p>{trackingInProgress && 'Tracking in progress. '}{scope === 'recording'
+          ? 'Distances and coverage reflect near-side movement tracked up to the current frame.'
+          : 'Distances estimate movement during tracked portions of the rally.'}</p>
+      </> : <p>Distance estimates will appear when tracking reaches this frame.</p>}
     </section>
-    <CourtMap players={players} scope={scope} />
+    {players && <CourtMap players={players} scope={scope} />}
   </div>;
 }
