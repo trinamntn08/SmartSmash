@@ -1,28 +1,15 @@
-import { FilesetResolver, ObjectDetector, type BoundingBox } from '@mediapipe/tasks-vision';
+import { FilesetResolver, ObjectDetector } from '@mediapipe/tasks-vision';
 import { invertMatrix3, projectPoint, type Point } from '../geometry/projective';
 import { sameOriginFetch } from '../media/same-origin-fetch';
 import { scanAvc } from '../media/scan-avc';
 import type { PlayerTrackingMessage, PlayerTrackingRequest } from './automatic-players';
 import { calibrateCourt, doublesCourt } from './court';
+import { detectVideoCuts, readPlayerAppearance } from './player-image-evidence';
 import { assemblePlayerTracks, type PlayerDetection, type PlayerDetectionFrame } from './player-tracker';
 
 const samplingPeriodUs = 166_667;
+const cutSamplingPeriodUs = 66_000;
 self.fetch = sameOriginFetch(self.fetch.bind(self), self.location.href);
-
-function shirtColor(box: BoundingBox, context: OffscreenCanvasRenderingContext2D) {
-  const { width, height } = context.canvas;
-  const x = Math.round(box.originX + box.width / 2);
-  const y = Math.round(box.originY + box.height * 0.34);
-  const radius = Math.max(1, Math.min(6, Math.floor(box.width * 0.13)));
-  if (x < radius || y < radius || x + radius >= width || y + radius >= height) return null;
-  const { data } = context.getImageData(x - radius, y - radius, radius * 2 + 1, radius * 2 + 1);
-  const channels = [0, 0, 0];
-  for (let i = 0; i < data.length; i += 4) {
-    for (let channel = 0; channel < 3; channel++) channels[channel] += data[i + channel];
-  }
-  const [red, green, blue] = channels.map((channel) => channel / (255 * data.length / 4));
-  return [red, green, blue] as const;
-}
 
 function send(message: PlayerTrackingMessage): void {
   self.postMessage(message);
@@ -54,6 +41,9 @@ async function analyze({ recording, corners, width, height, assets, startUs, end
   });
   try {
     const observations: PlayerDetectionFrame[] = [];
+    const isCut = detectVideoCuts();
+    let cutPending = false;
+    let nextCutSampleUs = -Infinity;
     let progressPercent = -1;
     await scanAvc(recording, samplingPeriodUs, (frame, index, progress) => {
       context.drawImage(frame, x, y, cropWidth, cropHeight, 0, 0, canvas.width, canvas.height);
@@ -67,15 +57,22 @@ async function analyze({ recording, corners, width, height, assets, startUs, end
         };
         const position = projectPoint(toCourt, groundPx);
         if (!position || position.y >= netY) continue;
-        players.push({ groundPx, confidence: categories[0].score, shirt: shirtColor(box, context) });
+        const depth = Math.abs(toSource[6] * position.x + toSource[7] * position.y + toSource[8]);
+        const appearance = readPlayerAppearance(box, context, cropHeight / canvas.height, depth);
+        players.push({ groundPx, confidence: categories[0].score, ...appearance });
       }
-      observations.push({ frameId: index.id, timeUs: index.presentationUs, players });
+      observations.push({ frameId: index.id, timeUs: index.presentationUs, players, cutBefore: cutPending });
+      cutPending = false;
       const percent = Math.floor(progress * 100);
       if (percent > progressPercent) {
         send({ type: 'progress', fraction: progress });
         progressPercent = percent;
       }
-    }, new AbortController().signal);
+    }, new AbortController().signal, (frame, selected) => {
+      if (!selected && frame.timestamp < nextCutSampleUs) return;
+      if (isCut(frame)) cutPending = true;
+      nextCutSampleUs = frame.timestamp + cutSamplingPeriodUs;
+    });
     return assemblePlayerTracks(corners, observations, startUs, endUs);
   } finally {
     detector.close();

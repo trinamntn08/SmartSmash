@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import type { ReviewMedia } from '../media/contracts';
+import { useEffect, useState } from 'react';
+import type { PresentationReviewMedia } from '../media/contracts';
 import { detectCourt } from '../rally/automatic-court';
 import type { AutomaticCourtResult } from '../rally/automatic-court';
 import { trackPlayers } from '../rally/automatic-players';
@@ -7,22 +7,24 @@ import type { AutomaticPlayersResult } from '../rally/automatic-players';
 import { playerMovementAt } from '../rally/court';
 import { FrameViewer } from './FrameViewer';
 import { PlayerAnalytics } from './RallyOverlays';
+import { useRecordingPlayback } from './useRecordingPlayback';
 
 type CourtAnalysis = AutomaticCourtResult | { readonly status: 'failed' };
 type PlayerAnalysis = AutomaticPlayersResult | { readonly status: 'failed' };
 
-export function AutomaticCourtWorkspace({ media }: { readonly media: ReviewMedia }) {
+export function AutomaticCourtWorkspace({ media }: { readonly media: PresentationReviewMedia }) {
   const [analysis, setAnalysis] = useState<CourtAnalysis | null>(null);
   const [playerAnalysis, setPlayerAnalysis] = useState<PlayerAnalysis | null>(null);
   const [playerProgress, setPlayerProgress] = useState(0);
   const [position, setPosition] = useState(0);
   const [readyFrame, setReadyFrame] = useState<string | null>(null);
-  const [playing, setPlaying] = useState(false);
-  const playbackClock = useRef({ startedAtMs: 0, videoTimeUs: 0 });
+  const playback = useRecordingPlayback(media, setPosition);
   const frames = media.index.frames;
   const frame = frames[position];
+  const nativeFrameId = playback.presentedPosition === null ? null : frames[playback.presentedPosition].id;
+  const ready = readyFrame === frame.id || nativeFrameId === frame.id;
   const court = analysis?.status === 'detected' ? analysis : null;
-  const players = playerAnalysis?.status === 'tracked'
+  const players = ready && playerAnalysis?.status === 'tracked'
     ? playerMovementAt(playerAnalysis.tracks, playerAnalysis.startUs, frame.presentationUs)
     : undefined;
 
@@ -49,39 +51,20 @@ export function AutomaticCourtWorkspace({ media }: { readonly media: ReviewMedia
     return () => request.abort();
   }, [court, media]);
 
-  useEffect(() => {
-    if (!playing || readyFrame !== frame.id) return;
-    const next = position + 1;
-    if (next === frames.length) {
-      setPlaying(false);
-      return;
-    }
-    const { startedAtMs, videoTimeUs } = playbackClock.current;
-    const deadline = startedAtMs + (frames[next].presentationUs - videoTimeUs) / 1000;
-    const timer = window.setTimeout(() => {
-      const targetUs = videoTimeUs + (performance.now() - startedAtMs) * 1000;
-      let target = next;
-      while (target + 1 < frames.length && frames[target + 1].presentationUs <= targetUs) target++;
-      setPosition(target);
-    }, Math.max(0, deadline - performance.now()));
-    return () => window.clearTimeout(timer);
-  }, [playing, readyFrame, frame.id, frames, position]);
-
   function navigate(next: number) {
     if (next < 0 || next >= frames.length) return;
-    setPlaying(false);
+    playback.pause();
     setPosition(next);
   }
 
   function togglePlayback() {
-    if (playing) {
-      setPlaying(false);
+    if (playback.playing) {
+      playback.pause();
       return;
     }
     const start = position === frames.length - 1 ? 0 : position;
-    playbackClock.current = { startedAtMs: performance.now(), videoTimeUs: frames[start].presentationUs };
     setPosition(start);
-    setPlaying(true);
+    playback.play(start);
   }
 
   return <div className="workspace-grid automatic-court-workspace">
@@ -126,13 +109,16 @@ export function AutomaticCourtWorkspace({ media }: { readonly media: ReviewMedia
     <div className="workspace-column">
       <div className="actions" role="group" aria-label="Recording playback">
         <button className="primary" type="button" onClick={togglePlayback}
-          disabled={frames.length < 2 || (!playing && readyFrame !== frame.id)}>
-          {playing ? 'Pause recording' : 'Play recording'}
+          disabled={frames.length < 2 || (!playback.playing && !ready)}>
+          {playback.playing ? 'Pause recording' : 'Play recording'}
         </button>
       </div>
+      {playback.failure && <p className="alert" role="alert">Playback is unavailable. You can still review individual frames.</p>}
       <FrameViewer media={media} position={position} frame={frame} onNavigate={navigate}
-        placement={null} marks={[]} onFrameReady={setReadyFrame} playback={playing} onPlaybackChange={setPlaying}
-        showNavigation reviewedCount={0} resultSpeedKmh={null} automatic={{ court, players }} />
+        placement={null} marks={[]} onFrameReady={setReadyFrame} playback={playback.playing} onPlaybackChange={playback.pause}
+        showNavigation reviewedCount={0} resultSpeedKmh={null} automatic={{ court, players,
+          video: { ref: playback.videoRef, frameId: nativeFrameId },
+        }} />
       {players && <PlayerAnalytics players={players} presentation scope="recording" />}
     </div>
   </div>;

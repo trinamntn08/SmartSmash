@@ -12,6 +12,8 @@ Keeping each end-to-end calculation in one module gives callers a short import p
 
 Keep `evaluateShot` and `analyzeRally` as composition points. Give capture timing, flight-plane calibration, speed, ranking, stroke timing, and court movement their own modules. Share projective math between geometry consumers. Use a domain frame timeline type so rally calculations operate on frame data independently of media I/O. Keep cancellation, decoding, playback timers, and export in media and review workflows.
 
+For automatic near-side tracking, keep pixel evidence in the worker and pass court-space observations to a clip-scoped identity matcher. Track assembly decides which accepted observations enter the matcher's appearance history. It passes identity breaks to the court movement calculation so an ambiguous association adds no distance or coverage across the gap. [Player tracking contract](../algorithms.md#automatic-player-tracking)
+
 ## Consequences
 
 New algorithms can take existing frame, position, or stroke contracts and add focused tests against independently calculated results. Changes to capture policy or coordinate conventions require verification at the affected module and through the review workflow. Algorithm formulas, stored export fields, and metric versions retain their existing meaning. [Architecture](../architecture.md) · [Algorithm contracts](../algorithms.md) · [Refactor plan](../plans/algorithm-modules.md)

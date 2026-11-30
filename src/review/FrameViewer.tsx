@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FormEvent, MouseEvent } from 'react';
+import type { FormEvent, MouseEvent, RefObject } from 'react';
 import type { ReviewMedia } from '../media/contracts';
 import type { IndexedFrame, Point } from '../measurement/contracts';
 import type { RallyFrameView, RallyPlayerView } from '../rally/analysis';
@@ -32,6 +32,10 @@ interface FrameViewerProps {
   readonly automatic?: {
     readonly court: Extract<AutomaticCourtResult, { status: 'detected' }> | null;
     readonly players?: readonly RallyPlayerView[];
+    readonly video: {
+      readonly ref: RefObject<HTMLVideoElement | null>;
+      readonly frameId: string | null;
+    };
   };
 }
 
@@ -40,7 +44,7 @@ export function FrameViewer({
   playback, onPlaybackChange, showNavigation, reviewedCount, resultSpeedKmh, rally, automatic,
 }: FrameViewerProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [loadedFrame, setLoadedFrame] = useState<string | null>(null);
+  const [loadedFrame, setLoadedFrame] = useState<{ id: string; afterNativeId: string | null } | null>(null);
   const [failure, setFailure] = useState(false);
   const [readAttempt, setReadAttempt] = useState(0);
   const [zoom, setZoom] = useState('100');
@@ -49,7 +53,15 @@ export function FrameViewer({
   const count = media.index.frames.length;
   const width = Math.ceil(media.geometry.width);
   const height = Math.ceil(media.geometry.height);
-  const ready = loadedFrame === frame.id && !failure;
+  const nativeFrameId = automatic?.video.frameId ?? null;
+  const canvasReady = loadedFrame?.id === frame.id && !failure;
+  const hasNativePlayback = Boolean(automatic);
+  const nativePlaying = hasNativePlayback && playback;
+  const afterNativeId = nativePlaying ? null : nativeFrameId;
+  // Keep the native image until a paused read replaces it, then hold those canvas pixels on later seeks.
+  const nativeVisible = nativeFrameId !== null && (nativePlaying || loadedFrame?.afterNativeId !== nativeFrameId);
+  const ready = nativeVisible ? nativeFrameId === frame.id : canvasReady;
+  const hasImage = nativeVisible || loadedFrame !== null;
   const playerMarkers = automatic?.players ?? rally?.players;
   const videoTimeUs = media.timeline === 'presentation' ? frame.presentationUs : undefined;
   const canPlace = ready && placement !== null && !playback && Boolean(onPlace);
@@ -58,16 +70,17 @@ export function FrameViewer({
     : { label: 'Capture time', value: (frame.captureUs / 1000).toFixed(2), unit: 'ms' };
 
   useEffect(() => {
+    if (nativePlaying) return;
     const request = new AbortController();
     const context = canvas.current?.getContext('2d');
     onFrameReady(null);
-    setLoadedFrame(null);
+    if (!hasNativePlayback) setLoadedFrame(null);
     setFailure(false);
     void media.readFrame(frame.id, request.signal).then((bitmap) => {
       if (!request.signal.aborted && context) {
         context.clearRect(0, 0, width, height);
         context.drawImage(bitmap, 0, 0, width, height);
-        setLoadedFrame(frame.id);
+        setLoadedFrame({ id: frame.id, afterNativeId });
         onFrameReady(frame.id);
       }
       bitmap.close();
@@ -78,7 +91,7 @@ export function FrameViewer({
       }
     });
     return () => request.abort();
-  }, [media, frame.id, width, height, onFrameReady, onPlaybackChange, readAttempt]);
+  }, [media, frame.id, width, height, onFrameReady, onPlaybackChange, readAttempt, nativePlaying, hasNativePlayback, afterNativeId]);
 
   function navigateDraft() {
     if (!positionDraft || positionDraft.from !== position) return;
@@ -139,10 +152,13 @@ export function FrameViewer({
           <div className="frame-image" style={{ width: `${zoom}%`, aspectRatio: `${width} / ${height}` }}>
             <canvas
               ref={canvas} width={width} height={height}
-              aria-label="Decoded source frame"
-              data-testid="review-frame" data-frame-id={ready ? frame.id : undefined}
+              aria-label="Decoded source frame" aria-hidden={nativeVisible || undefined}
+              data-testid="review-frame" data-frame-id={canvasReady && !nativeVisible ? frame.id : undefined}
               className={canPlace ? 'can-mark' : undefined} onClick={canPlace ? clickFrame : undefined}
             />
+            {automatic && <video ref={automatic.video.ref} playsInline muted preload="auto" aria-label="Recording playback"
+              aria-hidden={!nativeVisible} className={nativeVisible ? 'frame-native-video is-presenting' : 'frame-native-video'}
+              data-testid="recording-video" data-frame-id={nativeVisible && ready ? frame.id : undefined} />}
             <div className="marker-layer" aria-hidden="true">
               {ready && marks.map(({ point, label, kind }) => (
                 <span className={`marker marker-${kind}`} key={label}
@@ -155,7 +171,7 @@ export function FrameViewer({
               width={media.geometry.width} height={media.geometry.height} />}
             {ready && playerMarkers && <RallyPlayerMarkers players={playerMarkers}
               width={media.geometry.width} height={media.geometry.height} />}
-            {!ready && <div className="frame-wait" role="status">
+            {!ready && (!hasNativePlayback || !hasImage) && <div className="frame-wait" role="status">
               {failure ? <>
                 <p>This frame could not be decoded.</p>
                 <button type="button" onClick={() => setReadAttempt((previous) => previous + 1)}>Retry frame</button>
@@ -163,6 +179,10 @@ export function FrameViewer({
             </div>}
           </div>
         </div>
+        {hasNativePlayback && hasImage && failure && <div className="alert" role="status">
+          <p>This frame could not be decoded.</p>
+          <button type="button" onClick={() => setReadAttempt((previous) => previous + 1)}>Retry frame</button>
+        </div>}
         {rally && !placement && !failure && <RallyFrameMetrics view={rally} videoTimeUs={videoTimeUs} />}
         {!showNavigation && !failure && <RallyMetrics metrics={[
           captureMetric,

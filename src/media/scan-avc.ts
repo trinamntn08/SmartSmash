@@ -6,6 +6,7 @@ export async function scanAvc(
   samplePeriodUs: number,
   receive: (frame: VideoFrame, index: IndexedFrame, progress: number) => void,
   signal: AbortSignal,
+  inspectFrame?: (frame: VideoFrame, selected: boolean) => void,
 ): Promise<void> {
   const source = await openPresentationAvcSource(recording, signal);
   const { frames } = source.metadata.index;
@@ -24,8 +25,10 @@ export async function scanAvc(
   const decoder = new VideoDecoder({
     output(frame) {
       try {
+        if (signal.aborted || failure) return;
         const index = selected.get(frame.timestamp);
-        if (!index || signal.aborted || failure) return;
+        inspectFrame?.(frame, index !== undefined);
+        if (!index) return;
         if (index.presentationUs <= lastUs) throw new Error('Analysis frames decoded out of presentation order.');
         lastUs = index.presentationUs;
         receive(frame, index, ++completed / selected.size);

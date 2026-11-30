@@ -458,6 +458,15 @@ summary { cursor: pointer; color: #ddeaf4; }
 .frame-image { position: relative; }
 .frame-image canvas { display: block; width: 100%; height: 100%; }
 .frame-image canvas.can-mark { cursor: crosshair; }
+.frame-native-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+}
+.frame-native-video.is-presenting { opacity: 1; }
 .automatic-court-overlay {
   position: absolute;
   inset: 0;

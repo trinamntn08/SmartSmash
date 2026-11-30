@@ -1,0 +1,32 @@
+# Recording playback and real-time analysis
+
+## Outcome
+
+Play a local recording at its original rate while SmartSmash automatically analyzes the near half of the court. Draw the available results at the time of the presented frame. Pausing, stepping and seeking keep precise frame selection.
+
+## Scope and acceptance criteria
+
+- A fixed rear-view recording opens through the normal file picker. Playback stays available during analysis and when court detection cannot produce a result.
+- Continuous playback presents the original file through the browser. The viewer requests individual frames for paused inspection. It keeps the previous picture visible while waiting for a new frame.
+- A fragmented AVC recording with B-frames exercises playback from a seek, motion at the original rate, pause, stepping and playback to the end. Test the owner’s match and a separate recording with a confident court fit.
+
+## Steps and dependencies
+
+1. Keep the existing batch route. Court fitting starts on import and the near-side tracker makes one sequential pass when it has a confident fit. Keep the video and analysis on independent paths, with results aligned to the video’s presentation timestamps. [Playback decision](../decisions/0008-use-native-video-for-recording-playback.md)
+2. Profile the current worker on a representative desktop and phone. Measure court lock time, decode and inference time, playback drops, result lag and movement accuracy. Include centered and rear-corner views. The previous desktop run tracked a 109.67-second clip in about 92 seconds. This provides a throughput baseline. The current result arrives after the pass, so it gives no live-latency measurement.
+3. Prototype incremental near-side analysis for recorded video, then use the same analysis worker with a camera source. Establish court geometry from a short startup window and monitor its confidence. Sample the court crop at about six frames per second as a starting point, keep at most one pending sample, and use source timestamps for tracking. When inference falls behind, take the newest sample and retain gaps in the movement coverage. Reacquire the court automatically if the camera moves. Keep video presentation independent of worker progress.
+4. Compare incremental output with the batch baseline and independent labels. Proposed pilot targets on each tested device are fewer than 1% dropped playback frames and a 95th-percentile delay of 250 ms or less for near-side position updates after court lock. Record confidence gaps, identity switches and distance error before deciding whether to enable live estimates.
+
+## Verification
+
+On the owner’s long fragmented match, the old canvas player displayed its decoding layer 41 times over five seconds and covered the picture for 4.38 seconds. A standalone native Chrome playback of the same file presented 149 frames in five seconds with zero reported drops.
+
+The production workspace advanced five seconds in five seconds both at the start and after seeking to frame 20,000. Chrome reported zero buffering events and the decoding layer never appeared during either sample. Chrome reported zero dropped frames in the isolated runs. With other browser tests running, Chrome reported five dropped frames in the first sample and zero in the second.
+
+On the separate 109.67-second reference clip, a five-second sample during tracking and a second sample after completion each reported zero drops, buffering events and decoding covers. Tracking returned both near-side tracks in about 121 seconds under concurrent test load. The earlier 92-second run and this run show why real-time latency needs its own device benchmark.
+
+`npm run typecheck`, `npm run build`, `npm run test:unit` (107 tests), `npx playwright test tests/e2e/automatic-court.spec.ts --workers=1` (3 Chrome tests) and `npx vitest run tests/reference` passed. The playback regression covers the source clock offset, the original rate, frame stepping and the last frame. A separate Chrome smoke at a phone-sized viewport exercised playback error recovery and source cleanup on session close.
+
+## Handoff
+
+The batch workflow covers automatic court and near-side movement. Court fitting on the owner’s long fragmented match still reports insufficient evidence, so use a known supported court view for the tracking performance comparison. The real-time work starts with the profiling and incremental prototype above.

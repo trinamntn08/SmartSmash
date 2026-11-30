@@ -29,6 +29,8 @@ export type CaptureReviewMedia = ReviewMediaBase & { readonly timeline: 'capture
 export type PresentationReviewMedia = ReviewMediaBase & {
   readonly timeline: 'presentation';
   readonly index: Omit<FrameIndex, 'map'>;
+  /** Add this to an indexed presentation time to address the recording's native playback clock. */
+  readonly playbackOffsetUs: number;
   readonly recording: File;
 };
 
