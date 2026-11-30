@@ -82,7 +82,7 @@ npm run rd:viewer -- "D:\Videos\badminton.mp4"
 
 The first launch installs Python dependencies into `.tmp/rd-venv` and downloads the same verified person model used by the app. Follow-up launches use the local environment and model. The viewer opens a desktop window and reads the recording locally. Use **Open video** to choose another file. Playback is silent. The viewer supports the local video formats and codecs its decoders can open.
 
-Seek or step through the video to inspect person bounding boxes for the displayed frame and the fitted court lines. Toggle either overlay while reviewing. Person inference can slow playback. Court lines show the fitted geometry for fixed framing. After editing a court algorithm, use **Rerun analysis** to test it against the open video. Sampled pixels are cached in `.tmp/rd-court-cache` so a rerun can skip video decoding. [Local viewer plan and checks](docs/plans/local-rd-viewer.md)
+Seek or step through the video to inspect person bounding boxes and court lines on the displayed frame. Toggle either overlay while reviewing. Person inference can slow playback. When a fit includes alignment probes, the viewer adjusts the outline for small framing shifts and shows it on frames with sufficient line evidence. After editing a court algorithm, use **Rerun analysis** to test it against the open video. Sampled pixels are cached in `.tmp/rd-court-cache` so a rerun can skip video decoding. [Local viewer plan and checks](docs/plans/local-rd-viewer.md)
 
 ## Automatic active-play timing
 

@@ -14,7 +14,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageTk
 
-from rd_analysis import PersonDetector, analyze_court
+from rd_analysis import CourtFrameAligner, PersonDetector, analyze_court
 
 
 @dataclass(eq=False)
@@ -116,6 +116,9 @@ class Viewer:
         self.eof = False
 
         self.court_result = None
+        self.court_aligner = None
+        self.court_aligned_frame = None
+        self.court_offset = None
         self.court_message = "Open a video to fit the court."
         self.court_token = 0
         self.person_token = 0
@@ -240,6 +243,9 @@ class Viewer:
             return
         self.court_token += 1
         self.court_result = None
+        self.court_aligner = None
+        self.court_aligned_frame = None
+        self.court_offset = None
         self.court_message = "Fitting the court…"
         self.court_jobs.submit((self.court_token, self.path))
         self.cancel_person()
@@ -285,7 +291,11 @@ class Viewer:
                 if error is not None:
                     self.court_message = error
                 elif result["status"] == "detected":
-                    self.court_message = f"Fixed fit · {result['fitMs']:.0f} ms"
+                    alignment = result.get("alignment")
+                    if alignment is not None:
+                        self.court_aligner = CourtFrameAligner(alignment)
+                    fit_label = "Frame-aligned fit" if self.court_aligner is not None else "Fixed fit"
+                    self.court_message = f"{fit_label} · {result['fitMs']:.0f} ms"
                 else:
                     reason = result.get("reason", "insufficient evidence").replace("-", " ")
                     self.court_message = f"Unavailable · {reason}"
@@ -352,6 +362,14 @@ class Viewer:
         self.render_timer = None
         self.render()
 
+    def court_frame_offset(self):
+        if self.court_aligner is None:
+            return (0, 0)
+        if self.court_aligned_frame is not self.frame:
+            self.court_offset = self.court_aligner.offset(self.frame.bgr)
+            self.court_aligned_frame = self.frame
+        return self.court_offset
+
     def render(self):
         canvas = self.canvas
         canvas.delete("all")
@@ -375,14 +393,18 @@ class Viewer:
 
         court = self.court_result
         if self.show_court.get() and court and court["status"] == "detected":
-            if math.isclose(court["width"] / court["height"], width / height, rel_tol=0.02):
+            if not math.isclose(court["width"] / court["height"], width / height, rel_tol=0.02):
+                self.court_status.set("Court · Overlay unavailable for this frame geometry")
+            elif (offset := self.court_frame_offset()) is None:
+                self.court_status.set("Court · Insufficient line evidence in this frame")
+            else:
+                court_x = x0 + offset[0] * fit_width / width
+                court_y = y0 + offset[1] * fit_height / height
                 for (ax, ay), (bx, by) in court["lines"]:
-                    coordinates = (x0 + ax * fit_width / court["width"], y0 + ay * fit_height / court["height"],
-                                   x0 + bx * fit_width / court["width"], y0 + by * fit_height / court["height"])
+                    coordinates = (court_x + ax * fit_width / court["width"], court_y + ay * fit_height / court["height"],
+                                   court_x + bx * fit_width / court["width"], court_y + by * fit_height / court["height"])
                     canvas.create_line(*coordinates, fill="#103436", width=4)
                     canvas.create_line(*coordinates, fill="#62F1D9", width=2)
-            else:
-                self.court_status.set("Court · Overlay unavailable for this frame geometry")
         if self.show_people.get() and self.boxes:
             for left, top, right, bottom, score in self.boxes:
                 a = x0 + left * fit_width / width
