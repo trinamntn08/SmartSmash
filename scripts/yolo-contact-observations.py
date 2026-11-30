@@ -108,6 +108,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--video", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--cancel-file", type=Path, help="Stop after the current batch if this file appears")
     parser.add_argument("--pose-model", type=Path)
     parser.add_argument("--shuttle-model", type=Path)
     parser.add_argument("--shuttle-class", type=int, default=0)
@@ -130,6 +131,8 @@ def main():
         parser.error("The frame range must be ordered and non-negative.")
     if min(args.batch, args.image_size) < 1 or args.shuttle_class < 0:
         parser.error("Choose a positive batch and image size and a non-negative shuttle class.")
+    if args.cancel_file and args.cancel_file.exists():
+        return
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     os.environ["YOLO_AUTOINSTALL"] = "false"
@@ -171,6 +174,8 @@ def main():
         return result
 
     for batch in frame_batches(args.video, args.start_frame, args.end_frame, crop, args.batch):
+        if args.cancel_file and args.cancel_file.exists():
+            return
         pose = predict("pose", batch, 0.25, 12)
         shuttle = predict("shuttle", batch, 0.15, 5)
         for index in range(len(batch)):
@@ -181,6 +186,8 @@ def main():
                 frame["shuttles"] = shuttles(shuttle[index], crop)
             observations.append(frame)
 
+    if args.cancel_file and args.cancel_file.exists():
+        return
     if not observations or (args.end_frame is not None and observations[-1]["frame"] != args.end_frame):
         parser.error("The requested decoded frame range extends past the video.")
     report = {

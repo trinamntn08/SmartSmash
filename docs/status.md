@@ -20,6 +20,7 @@
 
 - The automatic analysis export includes experimental contact events with source frames, time bounds and evidence. Replay has synced qualified count and speed states. The tentative contact detector matched both rendered serves and missed both contacts on the first labeled match excerpt. The paired speed benchmark scores coverage, error and invalid controls. Release still needs independent contact accuracy and physical speed validation. [Replay measurements](plans/automatic-replay-measurements.md#automatic-contacts-and-replay)
 - Independent benchmark modes compare YOLO Pose, YOLO shuttle and two combinations of pose and flight without changing the app's replay detector. Pose matched 2 of 9 pilot contacts from real footage. YOLO shuttle and its fusion with pose matched zero. The TrackNet direction-change baseline matched 1 of 2 on the shared owner excerpt, and TrackNet with pose matched zero there. Replay qualification remains open. [YOLO pilot](plans/automatic-replay-measurements.md#yolo-contact-comparison)
+- The opt-in local YOLO preview runs the configured models when a recording opens and shows candidate totals and frame coverage in Replay analysis. The default scan is 120 frames. The qualified replay metrics still use their existing checks. [Local YOLO launch](../README.md#launch-the-local-yolo-preview)
 
 ## Milestone history
 

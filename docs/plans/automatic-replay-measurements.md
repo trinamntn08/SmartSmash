@@ -62,6 +62,12 @@ With the full frame, 640-pixel model input and 67 ms matching tolerance, the Win
 - Across the seven public singles and broadcast serve windows, Pose matched one serve 33.3 ms from its label. These windows only score times immediately around each serve. They cannot establish precision or count accuracy for an entire rally. On the rendered control, YOLO shuttle matched both serves with 33.3 ms median absolute error. The replay worker matched both with zero error. The control uses a static background with no arm-motion evidence.
 - Carry TrackNet direction change forward as the reference for real-footage experiments. Keep YOLO Pose as a cue to test without requiring it for every contact. Keep the existing worker for replay and retain the release gates for both stats. The experiment only produces image-space observations, so it contributes no timing calibration or metric geometry for speed.
 
+### Local YOLO preview
+
+The opt-in Vite preview runs one or both models when a local presentation recording opens. The server is bound to loopback and accepts recording data from its own origin. It probes and analyzes a bounded prefix and sends its observed frame counts and presentation-time proposals to the replay workspace. Replacing a recording or clearing it cancels its run. This allows inspection of the experimental output while the normal replay worker retains its own qualification state. [Launch commands](../../README.md#launch-the-local-yolo-preview)
+
+Chrome exercised the recording picker with the rendered two-serve control. Playback started during the scan. The real model runs reported 120 frames, with zero Pose candidates, two shuttle candidates and zero fused candidates. A separate run cleared the session during analysis and verified removal of the temporary recording. The standard production build completed with the preview disabled.
+
 ## Handoff
 
 Contact detection, evidence export and the replay states are implemented. Contact results from the current visual worker are marked as development evidence. Evaluate temporal shuttle tracking against both contact labels and independently marked shuttle positions and visibility near serves, returns and landings. A qualified capture mode, automatic flight-plane and cork evidence, and independent same-shot speed measurements are still needed for the speed release. Keep recordings, labels and reports outside Git.

@@ -159,7 +159,20 @@ npm run benchmark:strokes -- --video path/to/recording.mp4 --rally-labels path/t
 - Omit either model to extract its counterpart on its own. With both weights, the benchmark scores `yolo-pose`, `yolo-shuttle` and `yolo-pose-shuttle` on the same ranges. Use `--yolo-mode` to score one of those variants.
 - Add `--trajectory` with a TrackNet CSV from the same recording and positions in full-frame source pixels for the legacy direction-change and `trajectory-yolo-pose` fusion scores. In a separate run, use `--contact-export` for the existing SmartSmash worker score. Use identical labeled ranges, frame limits and tolerances for comparison.
 - Use `--start-frame` and `--end-frame` for an inclusive extraction range. Whole-frame decoding is the default. Use `--crop X:Y:WIDTH:HEIGHT` and `--image-size` to test preprocessing separately. The report records the model hashes, evaluated span, frames with model observations and running time. A detected box is model output and needs position labels before it can be credited as a correct shuttle observation.
-- Keep the checkpoints, recordings and experiment outputs local. The replay app has no Python or YOLO dependency.
+- Keep the checkpoints, recordings and experiment outputs local. The standard web and Android builds have no Python or YOLO dependency.
+
+### Launch the local YOLO preview
+
+Use the Python environment and checkpoints from the YOLO contact experiments. Set either checkpoint to run just its model or set both to compare pose, shuttle and fusion in the same recording.
+
+```powershell
+$env:SMARTSMASH_YOLO_PYTHON = (Resolve-Path .tmp/yolo-venv/Scripts/python.exe).Path
+$env:SMARTSMASH_YOLO_POSE_MODEL = (Resolve-Path .tmp/models/yolo11n-pose.pt).Path
+$env:SMARTSMASH_YOLO_SHUTTLE_MODEL = (Resolve-Path .tmp/models/yolo11s-ball.pt).Path
+npm run dev:yolo
+```
+
+Open `http://127.0.0.1:4191/` and choose **Load local file**. YOLO analyzes up to the first 120 frames by default. Set `SMARTSMASH_YOLO_FRAMES` to an integer from 1 to 900 before launch to change the limit. The preview handles recordings up to 1 GB and keeps its processing on the computer that runs the browser and server. The experiment reports candidate contacts and leaves the replay's accuracy and speed requirements in place.
 
 ## Paired smash speed benchmark
 

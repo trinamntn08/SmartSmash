@@ -28,7 +28,9 @@ export function App() {
   const [rallyOpen, setRallyOpen] = useState(false);
   const [rallyPosition, setRallyPosition] = useState<number | null>(null);
   const [rallySession, setRallySession] = useState(createRallySession);
+  const [yoloRecording, setYoloRecording] = useState(false);
   const offline = new URLSearchParams(window.location.search).get('preview') === 'android';
+  const yoloPreview = import.meta.env.DEV && import.meta.env.VITE_SMARTSMASH_YOLO === '1' && !offline;
   const {
     media, loading, importIssue, linkIssue, clipReference, openRecording: openMedia, cancelImport,
     clearRecording, clearImportIssue, clearLinkIssue,
@@ -55,8 +57,9 @@ export function App() {
   }, [media, phase, rallyOpen, automaticOpen]);
 
   function openRecording(input: RecordingImport) {
-    return openMedia(input, () => {
+    return openMedia(input, (loaded) => {
       resetReview();
+      setYoloRecording(yoloPreview && loaded.timeline === 'presentation' && input.kind !== 'link');
       if (input.kind === 'link' || input.kind === 'reference-file') setLinkOpen(false);
     });
   }
@@ -78,6 +81,7 @@ export function App() {
   function clearSession() {
     clearRecording();
     resetReview();
+    setYoloRecording(false);
     setLinkOpen(false);
     setLinkSessionKey((key) => key + 1);
   }
@@ -142,6 +146,7 @@ export function App() {
       <div className="start-intro">
         <h2>Analyze your badminton video</h2>
         <p>Open a recording to detect the court and track players on the half nearest the camera.</p>
+        {yoloPreview && <p className="notice">Experimental YOLO preview scans the start of each local recording for contact candidates.</p>}
       </div>
       <RecordingPicker key={formKey} busy={loading !== null} openingLocal={loading === 'local'} issue={importIssue}
         onImport={(recording, manifest) => void openRecording({ kind: 'local', recording, manifest })}
@@ -170,7 +175,7 @@ export function App() {
             disabled={rallyOpen}>Rally analysis</button>
         </nav>}
       </div>
-      {media.timeline === 'presentation' ? <AutomaticCourtWorkspace key={formKey} media={media} />
+      {media.timeline === 'presentation' ? <AutomaticCourtWorkspace key={formKey} media={media} yoloPreview={yoloRecording} />
         : rallyOpen ? <RallyWorkspace key={formKey} media={media} reviews={reviews} session={rallySession} onChange={setRallySession}
         position={rallyPosition ?? position} onNavigate={setRallyPosition} /> : <div className="workspace-grid">
         <div className="workspace-column">

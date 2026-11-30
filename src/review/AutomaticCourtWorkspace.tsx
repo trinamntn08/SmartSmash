@@ -14,13 +14,17 @@ import { FrameViewer } from './FrameViewer';
 import { PlayerAnalytics } from './RallyOverlays';
 import type { AutomaticReplayStats } from './RallyOverlays';
 import { useRecordingPlayback } from './useRecordingPlayback';
+import { YoloPreview } from './YoloPreview';
 
 type CourtAnalysis = AutomaticCourtResult | { readonly status: 'failed' };
 type PlayerAnalysis = AutomaticPlayersResult
   | { readonly status: 'tracking'; readonly fraction: number; readonly preview?: TrackedPlayers }
   | { readonly status: 'failed' };
 
-export function AutomaticCourtWorkspace({ media }: { readonly media: PresentationReviewMedia }) {
+export function AutomaticCourtWorkspace({ media, yoloPreview }: {
+  readonly media: PresentationReviewMedia;
+  readonly yoloPreview: boolean;
+}) {
   const [analysis, setAnalysis] = useState<CourtAnalysis | null>(null);
   const [playerAnalysis, setPlayerAnalysis] = useState<PlayerAnalysis>({ status: 'tracking', fraction: 0 });
   const [activePlay, setActivePlay] = useState<ActivePlayAnalysis | null>(null);
@@ -175,6 +179,7 @@ export function AutomaticCourtWorkspace({ media }: { readonly media: Presentatio
         <p>Markers and distance estimates appear as tracking progresses through the recording.</p>
       </>}
     </section>}
+    {yoloPreview && <YoloPreview recording={media.recording} />}
     {activePlay && (activePlay.reviewedThroughUs !== null || activePlay.complete) && <div className="actions">
       <button type="button" onClick={exportRallies}>
         {activePlay.complete ? 'Export rally intervals' : 'Export analyzed rally intervals'}

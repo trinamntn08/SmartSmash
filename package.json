@@ -17,6 +17,8 @@
     "test:e2e": "npm run fixture:browser && playwright test",
     "predev": "npm run model:player",
     "dev": "vite",
+    "predev:yolo": "npm run model:player",
+    "dev:yolo": "node scripts/launch-yolo-preview.mjs",
     "build": "npm run fixture:browser && npm run model:player && vite build",
     "preview": "vite preview",
     "apk": "npm run build && node scripts/build-android-preview.mjs"
