@@ -11,6 +11,7 @@ import { playerMovementAt } from '../rally/court';
 import { createCourtFrameAligner } from '../rally/court-alignment';
 import { recordingSpeedIndex, shotCountAt, speedAt } from '../rally/replay-measurements';
 import { FrameViewer } from './FrameViewer';
+import { PlayerAnalytics } from './RallyOverlays';
 import type { AutomaticReplayStats } from './RallyOverlays';
 import { useRecordingPlayback } from './useRecordingPlayback';
 
@@ -133,63 +134,71 @@ export function AutomaticCourtWorkspace({ media }: { readonly media: Presentatio
     playback.play(start);
   }
 
-  return <div className="workspace-grid automatic-court-workspace">
-    <div className="automatic-analysis-sidebar">
-      <section className="panel action-panel automatic-court-panel" aria-labelledby="automatic-court-title">
-        <h2 id="automatic-court-title" tabIndex={-1}>Automatic court analysis</h2>
-        <div role="status">
-          {!analysis && <p className="notice">Finding the court…</p>}
-          {court && <p className="success">Court detected</p>}
-          {analysis?.status === 'unavailable' && <div className="notice">
-            <strong>Court unavailable</strong>
-            <p>{analysis.reason === 'ambiguous-court'
-              ? 'Several court outlines fit the visible lines.'
-              : 'There weren’t enough stable court lines to identify the court confidently.'}</p>
-          </div>}
-          {analysis?.status === 'failed' && <div className="alert">
-            <strong>Court analysis could not finish</strong>
-            <p>Try opening the recording again.</p>
-          </div>}
+  const trackingInProgress = court !== null && tracking !== null;
+  const analysisStatus = <div className="panel automatic-analysis-status">
+    <section aria-labelledby="automatic-court-title">
+      <h3 id="automatic-court-title">Automatic court analysis</h3>
+      <div role="status">
+        {!analysis && <p className="notice">Finding the court…</p>}
+        {court && <p className="success">Court detected</p>}
+        {analysis?.status === 'unavailable' && <div className="notice">
+          <strong>Court unavailable</strong>
+          <p>{analysis.reason === 'ambiguous-court'
+            ? 'Several court outlines fit the visible lines.'
+            : 'There weren’t enough stable court lines to identify the court confidently.'}</p>
+        </div>}
+        {analysis?.status === 'failed' && <div className="alert">
+          <strong>Court analysis could not finish</strong>
+          <p>Try opening the recording again.</p>
+        </div>}
+      </div>
+    </section>
+    {court && <section aria-labelledby="automatic-tracking-title">
+      <h3 id="automatic-tracking-title">Near-side player tracking</h3>
+      <p>Tracks players on the half closest to the camera.</p>
+      <div role="status">
+        {tracking && <p>Tracking players…</p>}
+        {playerAnalysis.status === 'tracked' && <p className="success">Player tracks ready</p>}
+        {playerAnalysis.status === 'unavailable' && <div className="notice">
+          <strong>Player tracking unavailable</strong>
+          <p>{playerAnalysis.reason === 'model-unavailable'
+            ? 'The player tracking model could not load.'
+            : 'Too few positions on this half could be tracked reliably.'}</p>
+        </div>}
+        {playerAnalysis.status === 'failed' && <p className="alert">Player tracking could not finish.</p>}
+      </div>
+      {tracking && <>
+        <div className="player-tracking-progress">
+          <progress aria-label="Player tracking progress" value={tracking.fraction} max={1} />
+          <span aria-hidden="true">{Math.round(tracking.fraction * 100)}%</span>
         </div>
-      </section>
-      {court && <section className="panel action-panel automatic-tracking-panel" aria-labelledby="automatic-tracking-title">
-        <h2 id="automatic-tracking-title">Near-side player tracking</h2>
-        <p>Tracks players on the half closest to the camera.</p>
-        <div role="status">
-          {tracking && <p>Tracking players…</p>}
-          {playerAnalysis.status === 'tracked' && <p className="success">Player tracks ready</p>}
-          {playerAnalysis.status === 'unavailable' && <div className="notice">
-            <strong>Player tracking unavailable</strong>
-            <p>{playerAnalysis.reason === 'model-unavailable'
-              ? 'The player tracking model could not load.'
-              : 'Too few positions on this half could be tracked reliably.'}</p>
-          </div>}
-          {playerAnalysis.status === 'failed' && <p className="alert">Player tracking could not finish.</p>}
-        </div>
-        {tracking && <>
-          <div className="player-tracking-progress">
-            <progress aria-label="Player tracking progress" value={tracking.fraction} max={1} />
-            <span aria-hidden="true">{Math.round(tracking.fraction * 100)}%</span>
-          </div>
-          <p>Markers and distance estimates appear as tracking progresses through the recording.</p>
-        </>}
-      </section>}
-    </div>
-    <div className="workspace-column">
-      {playback.failure && <p className="alert" role="alert">Playback is unavailable. You can still review individual frames.</p>}
-      <FrameViewer media={media} position={position} frame={frame} onNavigate={navigate}
-        placement={null} marks={[]} playback={playback.playing} onPlaybackChange={playback.pause}
-        showNavigation reviewedCount={0} resultSpeedKmh={null} automatic={{ court, alignCourt, togglePlayback, replayStatsAt,
-          playersAt: (timeUs) => tracked && timeUs >= tracked.startUs && timeUs <= tracked.endUs
-            ? playerMovementAt(tracked.tracks, tracked.startUs, timeUs) : undefined,
-          trackingInProgress: court !== null && tracking !== null,
-          video: { ref: playback.videoRef, position: playback.presentedFrame?.position ?? null, courtOffset: playback.presentedFrame?.courtOffset },
-        }} />
-      {activePlay && (activePlay.reviewedThroughUs !== null || activePlay.complete) && <div className="actions">
-        <button type="button" onClick={exportRallies}>
-          {activePlay.complete ? 'Export rally intervals' : 'Export analyzed rally intervals'}
-        </button>
-      </div>}
-    </div>
+        <p>Markers and distance estimates appear as tracking progresses through the recording.</p>
+      </>}
+    </section>}
+    {activePlay && (activePlay.reviewedThroughUs !== null || activePlay.complete) && <div className="actions">
+      <button type="button" onClick={exportRallies}>
+        {activePlay.complete ? 'Export rally intervals' : 'Export analyzed rally intervals'}
+      </button>
+    </div>}
   </div>;
+
+  return <FrameViewer media={media} position={position} frame={frame} onNavigate={navigate}
+    placement={null} marks={[]} playback={playback.playing} onPlaybackChange={playback.pause}
+    showNavigation reviewedCount={0} resultSpeedKmh={null} automatic={{ court, alignCourt, togglePlayback, replayStatsAt,
+      playersAt: (timeUs) => tracked && timeUs >= tracked.startUs && timeUs <= tracked.endUs
+        ? playerMovementAt(tracked.tracks, tracked.startUs, timeUs) : undefined,
+      renderWorkspace: (viewer, { players, hasImage }) => <div className="workspace-grid automatic-court-workspace">
+        <div className="workspace-column">
+          {playback.failure && <p className="alert" role="alert">Playback is unavailable. You can still review individual frames.</p>}
+          {viewer}
+        </div>
+        <aside className="automatic-analysis-sidebar" aria-labelledby="automatic-analysis-title">
+          <h2 id="automatic-analysis-title" className="sr-only">Replay analysis</h2>
+          {(players || (hasImage && trackingInProgress)) && <PlayerAnalytics players={players}
+            presentation scope="recording" trackingInProgress={trackingInProgress} />}
+          {analysisStatus}
+        </aside>
+      </div>,
+      video: { ref: playback.videoRef, position: playback.presentedFrame?.position ?? null, courtOffset: playback.presentedFrame?.courtOffset },
+    }} />;
 }

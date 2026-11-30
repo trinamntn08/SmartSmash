@@ -11,7 +11,6 @@ const recording = fileURLToPath(new URL('synthetic-smashes.mp4', fixtureDirector
 const timing = fileURLToPath(new URL('synthetic-smashes.timing.json', fixtureDirectory));
 const retimed = fileURLToPath(new URL('unverified-retimed.mp4', fixtureDirectory));
 const linkedOrigin = 'https://clips.example';
-const appOrigin = 'http://127.0.0.1:4173';
 
 type SourcePoint = readonly number[];
 
@@ -151,7 +150,8 @@ async function openLinkDialog(page: Page) {
   return page.getByRole('dialog', { name: 'Open link', exact: true });
 }
 
-test('offers YouTube playback on paste and keeps reference bookmarks separate', async ({ page }) => {
+test('offers YouTube playback on paste and keeps reference bookmarks separate', async ({ page, baseURL }) => {
+  const appOrigin = new URL('/', baseURL).origin;
   const requests: string[] = [];
   page.on('request', (request) => {
     if (new URL(request.url()).origin !== appOrigin) requests.push(request.url());
@@ -235,7 +235,8 @@ test('keeps development annotations separate and automatically analyzes an attac
   await expect(rally).toContainText(/Strokes\s*1/);
 });
 
-test('automatically reviews a linked retimed MP4 using video time', async ({ page }) => {
+test('automatically reviews a linked retimed MP4 using video time', async ({ page, baseURL }) => {
+  const appOrigin = new URL('/', baseURL).origin;
   const url = `${linkedOrigin}/recording?signature=example`;
   const bytes = await readFile(retimed);
   const hash = createHash('sha256').update(bytes).digest('hex');
@@ -248,7 +249,7 @@ test('automatically reviews a linked retimed MP4 using video time', async ({ pag
   await expect(dialog.getByLabel('Timing manifest (optional)', { exact: true })).toBeHidden();
   await dialog.getByRole('button', { name: 'Open video link', exact: true }).click();
   const automatic = page.getByRole('region', { name: 'Automatic court analysis', exact: true });
-  await expect(automatic.getByRole('heading')).toBeFocused();
+  await expect(page.getByRole('region', { name: 'Frame workspace', exact: true })).toBeFocused();
   await expect(automatic.getByRole('status')).toContainText('Court unavailable');
   await expect(page.getByRole('button', { name: /Review shots|Set rally start|Mark near left|Confirm court/ })).toHaveCount(0);
   const canvas = page.getByTestId('review-frame');
@@ -266,7 +267,8 @@ test('automatically reviews a linked retimed MP4 using video time', async ({ pag
   await expect(page.getByText('signature=example')).toHaveCount(0);
 });
 
-test('preserves the active recording on link failure and accepts its matching manifest for a verified link', async ({ page }) => {
+test('preserves the active recording on link failure and accepts its matching manifest for a verified link', async ({ page, baseURL }) => {
+  const appOrigin = new URL('/', baseURL).origin;
   const manifest = await importFixture(page);
   await goToFrame(page, manifest, 10);
   const canvas = page.getByTestId('review-frame');

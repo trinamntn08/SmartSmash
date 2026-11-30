@@ -526,12 +526,19 @@ summary { cursor: pointer; color: #ddeaf4; }
 .court-line-shadow { stroke: #0b1822; stroke-width: 4; }
 .court-interior-lines { stroke: #b4eef3; stroke-width: 1.4; }
 .court-boundary { stroke: var(--accent); stroke-width: 2.4; }
-.automatic-analysis-sidebar { grid-column: 2; grid-row: 1; display: grid; align-self: start; gap: 1rem; min-width: 0; }
-.automatic-court-workspace > .workspace-column { grid-column: 1; grid-row: 1; }
+.automatic-court-workspace .frame-workspace { position: static; }
+.automatic-analysis-sidebar { display: grid; gap: .75rem; min-width: 0; }
+.automatic-analysis-sidebar .rally-analytics { grid-template-columns: minmax(0, 1fr); }
+.automatic-analysis-status { display: grid; gap: .7rem; padding: .78rem; }
+.automatic-analysis-status section { display: grid; gap: .38rem; min-width: 0; }
+.automatic-analysis-status section + section { border-top: 1px solid var(--line); padding-top: .7rem; }
+.automatic-analysis-status h3 { font-size: .94rem; }
+.automatic-analysis-status p { font-size: .82rem; }
+.automatic-analysis-status :is(.alert, .notice, .success) { padding: .46rem .55rem; }
 .automatic-court-workspace .frame-stage > .rally-metrics dd { font-size: clamp(.8rem, 3.2cqi, 1.25rem); }
 .replay-stats-note { padding: .45rem .75rem 0; font-size: .78rem; }
-.automatic-analysis-sidebar [role="status"] p { color: inherit; }
-.automatic-analysis-sidebar [role="status"] strong + p { margin-top: .25rem; }
+.automatic-analysis-status [role="status"] p { color: inherit; }
+.automatic-analysis-status [role="status"] strong + p { margin-top: .25rem; }
 .player-tracking-progress { display: flex; align-items: center; gap: .6rem; font-size: .8rem; font-variant-numeric: tabular-nums; }
 .player-tracking-progress progress { flex: 1; min-width: 0; height: .7rem; accent-color: var(--accent); }
 .frame-wait {
@@ -732,7 +739,6 @@ legend { font-weight: 650; padding: 0; color: #edf6fc; }
 @media (max-width: 900px) {
   .workspace-grid { grid-template-columns: minmax(0, 1fr); }
   .frame-workspace { position: static; }
-  .automatic-analysis-sidebar, .automatic-court-workspace > .workspace-column { grid-column: 1; grid-row: auto; }
 }
 @media (max-width: 680px) {
   .preview-image > .rally-metrics { width: min(calc(100% - 1rem), 24rem); }
