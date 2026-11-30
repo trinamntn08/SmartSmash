@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { PresentationReviewMedia } from '../media/contracts';
 import { activePlayAt } from '../rally/active-play';
-import type { ActivePlayAnalysis, ActivePlayClock } from '../rally/active-play';
+import type { ActivePlayAnalysis } from '../rally/active-play';
 import { analyzeActivePlay } from '../rally/automatic-active-play';
 import { detectCourt } from '../rally/automatic-court';
 import type { AutomaticCourtResult } from '../rally/automatic-court';
@@ -9,7 +9,9 @@ import { trackPlayers } from '../rally/automatic-players';
 import type { AutomaticPlayersResult, TrackedPlayers } from '../rally/automatic-players';
 import { playerMovementAt } from '../rally/court';
 import { createCourtFrameAligner } from '../rally/court-alignment';
+import { recordingSpeedIndex, shotCountAt, speedAt } from '../rally/replay-measurements';
 import { FrameViewer } from './FrameViewer';
+import type { AutomaticReplayStats } from './RallyOverlays';
 import { useRecordingPlayback } from './useRecordingPlayback';
 
 type CourtAnalysis = AutomaticCourtResult | { readonly status: 'failed' };
@@ -30,6 +32,7 @@ export function AutomaticCourtWorkspace({ media }: { readonly media: Presentatio
     [alignment, width, height]);
   const playback = useRecordingPlayback(media, setPosition, alignCourt);
   const frames = media.index.frames;
+  const replaySpeed = useMemo(() => recordingSpeedIndex(frames), [frames]);
   const frame = frames[position];
   const tracking = playerAnalysis.status === 'tracking' ? playerAnalysis : null;
   const tracked = playerAnalysis.status === 'tracked' ? playerAnalysis : tracking?.preview;
@@ -70,14 +73,28 @@ export function AutomaticCourtWorkspace({ media }: { readonly media: Presentatio
     return () => request.abort();
   }, [court, media]);
 
-  function activePlayClockAt(timeUs: number): ActivePlayClock {
+  function replayStatsAt(timeUs: number): AutomaticReplayStats {
+    const speed = speedAt(replaySpeed, timeUs);
     if (analysis && !court) {
-      return { status: 'unavailable', reason: 'Elapsed time requires a reliably identified court.' };
+      return {
+        clock: { status: 'unavailable', reason: 'Elapsed time requires a reliably identified court.' },
+        shots: { status: 'unavailable', reason: 'Counting shots requires a reliably identified court.' },
+        speed,
+      };
     }
     const clock = activePlayAt(activePlay, timeUs);
-    return clock.status === 'analyzing' && activePlayFailed
-      ? { status: 'unavailable', reason: 'Rally analysis stopped before reaching this frame.' }
-      : clock;
+    const shots = activePlay?.complete && !activePlay.contacts
+      ? { status: 'unavailable' as const, reason: 'This recording did not yield a contact analysis.' }
+      : shotCountAt(activePlay?.contacts, timeUs);
+    return {
+      clock: clock.status === 'analyzing' && activePlayFailed
+        ? { status: 'unavailable', reason: 'Rally analysis stopped before reaching this frame.' }
+        : clock,
+      shots: shots.status === 'analyzing' && activePlayFailed
+        ? { status: 'unavailable', reason: 'Shot analysis stopped before reaching this frame.' }
+        : shots,
+      speed,
+    };
   }
 
   function exportRallies() {
@@ -162,7 +179,7 @@ export function AutomaticCourtWorkspace({ media }: { readonly media: Presentatio
       {playback.failure && <p className="alert" role="alert">Playback is unavailable. You can still review individual frames.</p>}
       <FrameViewer media={media} position={position} frame={frame} onNavigate={navigate}
         placement={null} marks={[]} playback={playback.playing} onPlaybackChange={playback.pause}
-        showNavigation reviewedCount={0} resultSpeedKmh={null} automatic={{ court, alignCourt, togglePlayback, activePlayClockAt,
+        showNavigation reviewedCount={0} resultSpeedKmh={null} automatic={{ court, alignCourt, togglePlayback, replayStatsAt,
           playersAt: (timeUs) => tracked && timeUs >= tracked.startUs && timeUs <= tracked.endUs
             ? playerMovementAt(tracked.tracks, tracked.startUs, timeUs) : undefined,
           trackingInProgress: court !== null && tracking !== null,

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { SCHEMA_VERSION } from '../../src/measurement/contracts';
 import type { CalibrationInput, CaptureMap, Point, ShotCandidate, SourceSample } from '../../src/measurement/contracts';
+import { evaluateAutomaticSmash } from '../../src/measurement/automatic-speed';
+import { recordingSpeedIndex } from '../../src/rally/replay-measurements';
 import { calibrate } from '../../src/measurement/geometry';
 import { rankShots } from '../../src/measurement/ranking';
 import { evaluateShot } from '../../src/measurement/shot';
@@ -80,7 +82,7 @@ function measure(slowdown: number, uncoveredOrdinal?: number) {
     trackStatus: 'consistent',
   };
   const review = evaluateShot(candidate, index.value, calibration.value);
-  return { review, ranking: rankShots([review]) };
+  return { review, ranking: rankShots([review]), candidate, index: index.value, calibration: calibration.value };
 }
 
 describe('source samples to a published measurement', () => {
@@ -101,5 +103,29 @@ describe('source samples to a published measurement', () => {
     expect(review.measurement).toBeNull();
     expect(review.issues.some((issue) => issue.stage === 'timing' && issue.severity === 'blocking')).toBe(true);
     expect(ranking).toMatchObject({ state: 'none', reviewedCount: 1, measurableCount: 0, replay: null });
+  });
+});
+
+it('maps only a qualified and bounded physical measurement to the presentation replay', () => {
+  const { candidate: fixture, index, calibration } = measure(8);
+  const candidate = { ...fixture, marks: fixture.marks.map((mark) => ({ ...mark, radiusPx: 1 })) };
+  const evidence = { readoutOffsetsUs: [{}], alternatePlanes: [calibration.homography] };
+  expect(evaluateAutomaticSmash(candidate, index, calibration, evidence, 650_000)).toMatchObject({
+    ok: false, issue: { code: 'automatic-capture-unverified' },
+  });
+  const qualified = { ...index, map: { ...index.map, route: 'qualified' as const } };
+  expect(evaluateAutomaticSmash(candidate, qualified, calibration, {}, 650_000)).toMatchObject({
+    ok: false, issue: { code: 'automatic-flight-unbounded' },
+  });
+  const result = evaluateAutomaticSmash(candidate, qualified, calibration, evidence, 650_000);
+  if (!result.ok) throw new Error(result.issue.message);
+  expect(result.value.window).toMatchObject({ startUs: 489_000, endUs: 650_000 });
+  expect(result.value.window.kmh).toBeCloseTo(216, 6);
+  expect(evaluateAutomaticSmash(candidate, qualified, calibration, evidence, 489_000)).toMatchObject({
+    ok: false, issue: { code: 'automatic-replay-window-missing' },
+  });
+  const presentationOnly = index.frames.map((frame) => ({ ...frame, captureUs: null, segmentId: null, exposure: 'uncertain' as const }));
+  expect(recordingSpeedIndex(presentationOnly)).toMatchObject({
+    status: 'unavailable', reason: expect.stringContaining('verified capture timing'),
   });
 });

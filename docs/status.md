@@ -17,6 +17,8 @@
 - Automatic replay shows near-side player markers during the tracking pass. On a 110-second reference clip in the merged desktop build, the first marker appeared about six seconds after opening. Seeking ahead hid the markers, and seeking back restored them. [Progressive tracking verification](plans/progressive-player-tracking.md#verification)
 - Near-side replay shows estimated distances, coverage and the court map during tracking. Seeking past the latest supported frame shows a pending distance panel. The desktop production preview showed a distance estimate at 3% tracking. [Progressive tracking verification](plans/progressive-player-tracking.md#verification)
 
+- The automatic analysis export includes experimental contact events with source frames, time bounds and evidence. Replay has synced qualified count and speed states. The tentative contact detector matched both rendered serves and missed both contacts on the first labeled match excerpt. Release still depends on independent contact accuracy and paired physical speed validation. [Replay measurements](plans/automatic-replay-measurements.md#automatic-contacts-and-replay)
+
 ## Milestone history
 
 - The repository has Git, editor conventions, project-scoped Codex configuration, and planning and review workflows.

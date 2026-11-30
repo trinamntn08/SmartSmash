@@ -138,3 +138,9 @@ A label file uses this structure. Replace the example hash with the value from t
 - Give each contact a best timestamp and an inclusive plausible bracket, all within one reviewed range. Use `partial` when the serve, end or part of the rally is unknown. Rally bounds are inclusive for contact assignment, so a terminal strike counts. A complete rally requires its serve at the start. Timestamp matching uses the best timestamp and the supplied tolerance. The bracket records labeling uncertainty.
 - The report uses one-to-one matches, minimizing total timestamp error among assignments with the most matches. An early or late detection matched to a reference inherits that rally for count scoring. Unmatched detections fall in the rally or dead time at their own timestamp. Count error applies to reviewed footage in the selected window. Exact-rally statistics use complete rallies fully inside that window.
 - Run multiple tolerances to see how much the results depend on frame selection. Compare `--trajectory` and `--candidates` against the same label file before judging a detector. The [implementation plan](docs/plans/automatic-replay-measurements.md) defines the held-out evaluation.
+
+Use **Export rally intervals** in the recording workspace to save the worker’s experimental contact events and their evidence. Score the export against the exact source file and independent labels.
+
+```sh
+npm run benchmark:strokes -- --video path/to/recording.mp4 --rally-labels path/to/labels.json --contact-export path/to/smartsmash-rally-intervals.json --tolerance-ms 67
+```

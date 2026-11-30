@@ -2,6 +2,7 @@ import { useId } from 'react';
 import type { CSSProperties } from 'react';
 import type { Point } from '../measurement/contracts';
 import type { ActivePlayClock } from '../rally/active-play';
+import type { ReplaySpeedView, ShotCountView } from '../rally/replay-measurements';
 import { doublesCourt } from '../rally/analysis';
 import type { RallyFrameView, RallyPlayerView } from '../rally/analysis';
 import { RallyMetrics } from './RallyPreview';
@@ -25,35 +26,69 @@ function elapsedTime(microseconds: number): string {
   return `${minutes}:${seconds}.${tenths % 10}`;
 }
 
-export function AutomaticReplayMetrics({ clock, frameFailed }: {
-  readonly clock: ActivePlayClock | null;
+export interface AutomaticReplayStats {
+  readonly clock: ActivePlayClock;
+  readonly shots: ShotCountView;
+  readonly speed: ReplaySpeedView;
+}
+
+function activePlayMetric(clock: ActivePlayClock) {
+  if (clock.status === 'analyzing') return { value: 'Analyzing…', note: 'Rally analysis has yet to reach this frame.' };
+  if (clock.status === 'unavailable') return { value: 'Unavailable', note: clock.reason };
+  const elapsed = elapsedTime(Math.round(clock.seconds * 1_000_000));
+  return clock.status === 'uncertain'
+    ? { value: `~${elapsed}`, note: 'This estimate counts supported play. Gaps may contain additional play.' }
+    : { value: elapsed, note: 'Elapsed time counts detected active play.' };
+}
+
+function shotCountMetric(shots: ShotCountView) {
+  switch (shots.status) {
+    case 'analyzing':
+      return { value: 'Analyzing…', note: 'Shot analysis has yet to reach this frame.' };
+    case 'unavailable':
+      return { value: 'Unavailable', note: shots.reason };
+    case 'partial':
+      return { value: shots.count, unit: 'partial', note: 'This shot count covers supported contacts. Gaps may contain more.' };
+    case 'confirmed':
+      return { value: shots.count };
+  }
+}
+
+function smashSpeedMetric(speed: ReplaySpeedView) {
+  switch (speed.status) {
+    case 'analyzing':
+      return { value: 'Analyzing…', note: 'Checking the evidence for smash speed.' };
+    case 'unavailable':
+      return { value: 'Unavailable', note: speed.reason };
+    case 'measured':
+      return { value: Math.round(speed.kmh), unit: 'km/h', note: 'Average speed from 15 to 45 ms after contact.' };
+    case 'idle':
+      return { value: '—' };
+  }
+}
+
+export function AutomaticReplayMetrics({ view, frameFailed }: {
+  readonly view: AutomaticReplayStats | null;
   readonly frameFailed: boolean;
 }) {
   const descriptionId = useId();
-  let elapsed = 'Seeking…';
-  let timingNote = 'Elapsed time counts detected active play.';
-  if (clock?.status === 'estimated' || clock?.status === 'uncertain') {
-    elapsed = elapsedTime(Math.round(clock.seconds * 1_000_000));
-    if (clock.status === 'uncertain') {
-      elapsed = `~${elapsed}`;
-      timingNote = 'This estimate counts supported play. Gaps may contain additional play.';
-    }
-  } else if (clock?.status === 'analyzing') {
-    elapsed = 'Analyzing…';
-    timingNote = 'Rally analysis has yet to reach this frame.';
-  } else if (clock?.status === 'unavailable' || frameFailed) {
-    elapsed = 'Unavailable';
-    timingNote = clock?.status === 'unavailable' ? clock.reason : 'The requested frame could not be decoded.';
-  }
+  const missing = { value: frameFailed ? 'Unavailable' : '—' };
+  const clock = view ? activePlayMetric(view.clock) : {
+    ...missing,
+    value: frameFailed ? 'Unavailable' : 'Seeking…',
+    note: frameFailed ? 'The requested frame could not be decoded.' : 'Replay stats update when the requested frame is ready.',
+  };
+  const shots = view ? shotCountMetric(view.shots) : { ...missing, note: undefined };
+  const speed = view ? smashSpeedMetric(view.speed) : { ...missing, note: undefined };
+  const description = [clock.note, shots.note, speed.note].filter(Boolean).join(' ');
+
   return <>
     <RallyMetrics label="Replay stats" descriptionId={descriptionId} metrics={[
-      { label: 'Elapsed time', value: elapsed },
-      { label: 'Shots played', value: 'Unavailable' },
-      { label: 'Shuttle speed', value: 'Unavailable' },
+      { label: 'Elapsed time', ...clock },
+      { label: 'Shots played', ...shots },
+      { label: 'Average smash speed', ...speed },
     ]} />
-    <p className="replay-stats-note" id={descriptionId}>
-      {timingNote} Automatic shot counting is still in development. SmartSmash cannot yet verify capture timing and flight geometry for shuttle speed.
-    </p>
+    <p className="replay-stats-note" id={descriptionId}>{description}</p>
   </>;
 }
 
