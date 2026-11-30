@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import type { CSSProperties } from 'react';
 import type { Point } from '../measurement/contracts';
 import { doublesCourt } from '../rally/analysis';
@@ -15,6 +16,20 @@ function elapsedTime(microseconds: number): string {
   const minutes = Math.floor(tenths / 600).toString().padStart(2, '0');
   const seconds = Math.floor(tenths / 10 % 60).toString().padStart(2, '0');
   return `${minutes}:${seconds}.${tenths % 10}`;
+}
+
+export function AutomaticReplayMetrics({ elapsedUs }: { readonly elapsedUs: number }) {
+  const descriptionId = useId();
+  return <>
+    <RallyMetrics label="Replay stats" descriptionId={descriptionId} metrics={[
+      { label: 'Elapsed time', value: elapsedTime(elapsedUs) },
+      { label: 'Shots played', value: 'Unavailable' },
+      { label: 'Shuttle speed', value: 'Unavailable' },
+    ]} />
+    <p className="replay-stats-note" id={descriptionId}>
+      Automatic shot counting is still in development. SmartSmash cannot yet verify capture timing and flight geometry for shuttle speed.
+    </p>
+  </>;
 }
 
 export function RallyFrameMetrics({ view, videoTimeUs }: {

@@ -4,8 +4,7 @@ import type { ReviewMedia } from '../media/contracts';
 import type { IndexedFrame, Point } from '../measurement/contracts';
 import type { RallyFrameView, RallyPlayerView } from '../rally/analysis';
 import type { AutomaticCourtResult } from '../rally/automatic-court';
-import { formatReferenceTime } from '../rally/reference';
-import { RallyFrameMetrics, RallyPlayerMarkers } from './RallyOverlays';
+import { AutomaticReplayMetrics, RallyFrameMetrics, RallyPlayerMarkers } from './RallyOverlays';
 import { RallyMetrics } from './RallyPreview';
 
 export interface OverlayMark {
@@ -34,7 +33,7 @@ interface FrameViewerProps {
     readonly players?: readonly RallyPlayerView[];
     readonly video: {
       readonly ref: RefObject<HTMLVideoElement | null>;
-      readonly frameId: string | null;
+      readonly frame: IndexedFrame | null;
     };
   };
 }
@@ -44,7 +43,7 @@ export function FrameViewer({
   playback, onPlaybackChange, showNavigation, reviewedCount, resultSpeedKmh, rally, automatic,
 }: FrameViewerProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [loadedFrame, setLoadedFrame] = useState<{ id: string; afterNativeId: string | null } | null>(null);
+  const [loadedFrame, setLoadedFrame] = useState<{ frame: IndexedFrame; afterNativeId: string | null } | null>(null);
   const [failure, setFailure] = useState(false);
   const [readAttempt, setReadAttempt] = useState(0);
   const [zoom, setZoom] = useState('100');
@@ -53,8 +52,9 @@ export function FrameViewer({
   const count = media.index.frames.length;
   const width = Math.ceil(media.geometry.width);
   const height = Math.ceil(media.geometry.height);
-  const nativeFrameId = automatic?.video.frameId ?? null;
-  const canvasReady = loadedFrame?.id === frame.id && !failure;
+  const nativeFrame = automatic?.video.frame;
+  const nativeFrameId = nativeFrame?.id ?? null;
+  const canvasReady = loadedFrame?.frame.id === frame.id && !failure;
   const hasNativePlayback = Boolean(automatic);
   const nativePlaying = hasNativePlayback && playback;
   const afterNativeId = nativePlaying ? null : nativeFrameId;
@@ -62,6 +62,7 @@ export function FrameViewer({
   const nativeVisible = nativeFrameId !== null && (nativePlaying || loadedFrame?.afterNativeId !== nativeFrameId);
   const ready = nativeVisible ? nativeFrameId === frame.id : canvasReady;
   const hasImage = nativeVisible || loadedFrame !== null;
+  const displayedFrame = nativeVisible ? nativeFrame : loadedFrame?.frame;
   const playerMarkers = automatic?.players ?? rally?.players;
   const videoTimeUs = media.timeline === 'presentation' ? frame.presentationUs : undefined;
   const canPlace = ready && placement !== null && !playback && Boolean(onPlace);
@@ -80,7 +81,7 @@ export function FrameViewer({
       if (!request.signal.aborted && context) {
         context.clearRect(0, 0, width, height);
         context.drawImage(bitmap, 0, 0, width, height);
-        setLoadedFrame({ id: frame.id, afterNativeId });
+        setLoadedFrame({ frame, afterNativeId });
         onFrameReady(frame.id);
       }
       bitmap.close();
@@ -91,7 +92,7 @@ export function FrameViewer({
       }
     });
     return () => request.abort();
-  }, [media, frame.id, width, height, onFrameReady, onPlaybackChange, readAttempt, nativePlaying, hasNativePlayback, afterNativeId]);
+  }, [media, frame, width, height, onFrameReady, onPlaybackChange, readAttempt, nativePlaying, hasNativePlayback, afterNativeId]);
 
   function navigateDraft() {
     if (!positionDraft || positionDraft.from !== position) return;
@@ -128,10 +129,7 @@ export function FrameViewer({
   return (
     <section aria-label="Frame workspace" className="frame-workspace">
       <div className="frame-toolbar">
-        {automatic ? <RallyMetrics metrics={[
-          { label: 'Frame', value: `${position + 1} / ${count}` },
-          { label: 'Video time', value: formatReferenceTime(Math.round(frame.presentationUs / 1000)) },
-        ]} /> : showNavigation && !rally ? <RallyMetrics metrics={[
+        {!automatic && showNavigation && !rally ? <RallyMetrics metrics={[
           { label: 'Frame', value: `${position + 1} / ${count}` },
           captureMetric,
           { label: 'Shots reviewed', value: reviewedCount },
@@ -179,6 +177,7 @@ export function FrameViewer({
             </div>}
           </div>
         </div>
+        {automatic && displayedFrame && <AutomaticReplayMetrics elapsedUs={displayedFrame.presentationUs} />}
         {hasNativePlayback && hasImage && failure && <div className="alert" role="status">
           <p>This frame could not be decoded.</p>
           <button type="button" onClick={() => setReadAttempt((previous) => previous + 1)}>Retry frame</button>

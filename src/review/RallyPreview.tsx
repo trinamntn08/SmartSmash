@@ -7,8 +7,13 @@ interface RallyMetric {
   readonly unit?: string;
 }
 
-export function RallyMetrics({ metrics, label }: { readonly metrics: readonly RallyMetric[]; readonly label?: string }) {
-  return <dl className="rally-metrics broadcast-panel" aria-label={label} role={label ? 'region' : undefined}>
+export function RallyMetrics({ metrics, label, descriptionId }: {
+  readonly metrics: readonly RallyMetric[];
+  readonly label?: string;
+  readonly descriptionId?: string;
+}) {
+  return <dl className="rally-metrics broadcast-panel" aria-label={label} aria-describedby={descriptionId}
+    role={label ? 'region' : undefined}>
     {metrics.map(({ label, value, unit }) => <div key={label}>
       <dt>{label}</dt>
       <dd>{value}{unit && <> <span>{unit}</span></>}</dd>

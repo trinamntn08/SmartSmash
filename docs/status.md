@@ -8,6 +8,7 @@
 - Presentation-time import supports fragmented H.264 MP4 files. The new Chrome regression opens a generated multi-fragment recording and decodes its last frame. The owner’s 16-minute match file opened in the production app, and Chrome decoded frames at the start, middle and end across all 29,687 indexed frames. Court detection reported insufficient evidence on that clip. Type checking, the production build, all 107 unit tests, the automatic-court and media Chrome specs, and the Collet reference check passed. [Fragmented MP4 regression](../tests/e2e/automatic-court.spec.ts)
 - Automatic review plays the original recording at its native rate while batch analysis runs. Chrome replayed the owner’s fragmented file at the start and after a seek without showing a decoding cover. The separate court reference clip replayed during tracking and after it returned both near-side tracks. Exact frame inspection is available when paused. [Playback verification](plans/recording-playback.md#verification)
 - The prior Android preview signature and assets verified. Native device testing and the Pixel 6 capture trial remain open. [Refactor verification](plans/algorithm-modules.md#verification)
+- Automatic replay shows an elapsed video clock over the recording, with explicit unavailable states for automatic shot counting and shuttle speed. Chrome verified the overlay during playback and seeking at desktop and phone widths. [Replay stats verification](plans/automatic-replay-stats.md#verification)
 
 ## Milestone history
 

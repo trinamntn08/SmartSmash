@@ -224,7 +224,7 @@ test('keeps development annotations separate and automatically analyzes an attac
   await expect(page.getByRole('heading', { name: 'Automatic court analysis', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'YouTube reference', exact: true })).toHaveAttribute('href', youtubeUrl);
   await expect(page.locator('canvas[data-frame-id]')).toBeVisible();
-  await expect(page.getByText('Video time', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Replay stats', exact: true }).getByText('Elapsed time', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Mark near left', exact: true })).toHaveCount(0);
   await openLinkDialog(page);
   await expect(rally).toContainText(/Strokes\s*1/);
@@ -256,7 +256,7 @@ test('automatically reviews a linked retimed MP4 using video time', async ({ pag
     const id = await canvas.getAttribute('data-frame-id');
     return id?.startsWith(hash) && id !== firstSample;
   }).toBe(true);
-  await expect(page.getByText('Video time', { exact: true }).locator('..').getByText('0:00.3', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Replay stats', exact: true }).getByText('00:00.3', { exact: true })).toBeVisible();
   await expect(page.getByText('signature=example')).toHaveCount(0);
 });
 

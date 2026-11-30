@@ -21,8 +21,8 @@ export function AutomaticCourtWorkspace({ media }: { readonly media: Presentatio
   const playback = useRecordingPlayback(media, setPosition);
   const frames = media.index.frames;
   const frame = frames[position];
-  const nativeFrameId = playback.presentedPosition === null ? null : frames[playback.presentedPosition].id;
-  const ready = readyFrame === frame.id || nativeFrameId === frame.id;
+  const nativeFrame = playback.presentedPosition === null ? null : frames[playback.presentedPosition];
+  const ready = readyFrame === frame.id || nativeFrame?.id === frame.id;
   const court = analysis?.status === 'detected' ? analysis : null;
   const players = ready && playerAnalysis?.status === 'tracked'
     ? playerMovementAt(playerAnalysis.tracks, playerAnalysis.startUs, frame.presentationUs)
@@ -117,7 +117,7 @@ export function AutomaticCourtWorkspace({ media }: { readonly media: Presentatio
       <FrameViewer media={media} position={position} frame={frame} onNavigate={navigate}
         placement={null} marks={[]} onFrameReady={setReadyFrame} playback={playback.playing} onPlaybackChange={playback.pause}
         showNavigation reviewedCount={0} resultSpeedKmh={null} automatic={{ court, players,
-          video: { ref: playback.videoRef, frameId: nativeFrameId },
+          video: { ref: playback.videoRef, frame: nativeFrame },
         }} />
       {players && <PlayerAnalytics players={players} presentation scope="recording" />}
     </div>

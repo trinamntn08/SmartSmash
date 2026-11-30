@@ -4,8 +4,8 @@ import { expect, test } from '@playwright/test';
 const recordingWithoutCourt = fileURLToPath(new URL('../../.tmp/browser-fixtures/unverified-retimed.mp4', import.meta.url));
 const fragmentedRecording = fileURLToPath(new URL('../../.tmp/browser-fixtures/fragmented-avc.mp4', import.meta.url));
 
-test('opens a local MP4 and reports insufficient court evidence automatically', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+test('shows replay stats on a phone after opening a local MP4 without a detectable court', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
   await page.goto('/');
   await expect(page.getByLabel('Timing manifest', { exact: true })).toBeHidden();
   await page.getByLabel('Recording', { exact: true }).setInputFiles(recordingWithoutCourt);
@@ -16,7 +16,28 @@ test('opens a local MP4 and reports insufficient court evidence automatically', 
   await expect(page.getByRole('region', { name: title }).getByRole('status')).toContainText('Court unavailable', { timeout: 20_000 });
   await expect(page.getByRole('img', { name: 'Detected badminton court' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /calibration|mark near left/i })).toHaveCount(0);
-  await expect(page.getByText('Video time', { exact: true })).toBeVisible();
+  const stats = page.getByRole('region', { name: 'Replay stats', exact: true });
+  await expect(stats.getByText('Elapsed time', { exact: true })).toBeVisible();
+  await expect(stats.getByText('00:00.0', { exact: true })).toBeVisible();
+  for (const label of ['Shots played', 'Shuttle speed']) {
+    const metric = stats.locator('div').filter({ has: page.getByText(label, { exact: true }) });
+    await expect(metric.getByText('Unavailable', { exact: true })).toBeVisible();
+  }
+  await expect(stats).toHaveAccessibleDescription(/Automatic shot counting.*cannot yet verify capture timing and flight geometry/);
+  await expect(page.getByText('Video time', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Automatic shot counting is still in development.', { exact: false })).toBeVisible();
+  for (const zoom of ['100', '200']) {
+    await page.getByLabel('Zoom', { exact: true }).selectOption(zoom);
+    await expect(stats).toHaveCSS('pointer-events', 'none');
+    const fitsOverVideo = await stats.evaluate((panel) => {
+      const viewport = panel.previousElementSibling!.getBoundingClientRect();
+      const bounds = panel.getBoundingClientRect();
+      const fitsCells = [...panel.querySelectorAll('dd')].every((value) => value.scrollWidth <= value.clientWidth);
+      return fitsCells && bounds.left >= viewport.left && bounds.right <= viewport.right
+        && bounds.top >= viewport.top && bounds.bottom < viewport.bottom;
+    });
+    expect(fitsOverVideo).toBe(true);
+  }
 
   const frame = page.getByTestId('review-frame');
   await expect(frame).toHaveAttribute('data-frame-id', /:\d+$/);
@@ -29,7 +50,7 @@ test('opens a local MP4 and reports insufficient court evidence automatically', 
   await expect(page.getByRole('button', { name: 'Pause recording', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Pause recording', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Play recording', exact: true })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
 test('opens a fragmented local recording and seeks to its final presentation frame', async ({ page }) => {
@@ -47,7 +68,8 @@ test('opens a fragmented local recording and seeks to its final presentation fra
   await number.press('Enter');
   await expect(frame).toHaveAttribute('data-frame-id', /:\d+$/);
   await expect(frame).not.toHaveAttribute('data-frame-id', firstFrameId!);
-  await expect(page.getByText('0:01.967', { exact: true })).toBeVisible();
+  const stats = page.getByRole('region', { name: 'Replay stats', exact: true });
+  await expect(stats.getByText('00:01.9', { exact: true })).toBeVisible();
 });
 
 test('plays a fragmented recording continuously at its native rate and returns to frame stepping', async ({ page }) => {
@@ -69,7 +91,8 @@ test('plays a fragmented recording continuously at its native rate and returns t
   const number = page.getByRole('spinbutton', { name: 'Frame number' });
   await number.fill('16');
   await number.press('Enter');
-  await expect(page.getByText('0:00.5', { exact: true })).toBeVisible();
+  const stats = page.getByRole('region', { name: 'Replay stats', exact: true });
+  await expect(stats.getByText('00:00.5', { exact: true })).toBeVisible();
   await expect(frame).toHaveAttribute('data-frame-id', /:\d+$/);
   await page.evaluate(() => { delete document.documentElement.dataset.frameRead; });
   await video.evaluate((element: HTMLVideoElement) => {
@@ -108,6 +131,7 @@ test('plays a fragmented recording continuously at its native rate and returns t
   expect(playback.speed).toBeLessThan(1.25);
   expect(playback.decodedBlanket).toBe(false);
   expect(playback.read).toBe(false);
+  await expect(stats.getByText(/^00:0(?:0\.[6-9]|1\.\d)$/)).toBeVisible();
 
   await page.getByRole('button', { name: 'Pause recording', exact: true }).click();
   await expect(frame).toHaveAttribute('data-frame-id', /:\d+$/);
