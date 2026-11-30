@@ -9,6 +9,7 @@ Play a local recording at its original rate while SmartSmash automatically analy
 - A fixed rear-view recording opens through the normal file picker. Playback stays available during analysis and when court detection cannot produce a result.
 - Continuous playback presents the original file through the browser. The viewer requests individual frames for paused inspection. It keeps the previous picture visible while waiting for a new frame.
 - Automatic replay puts **Play** and **Pause** beside the scrubber. The scrubber and frame number remain available for precise navigation. During a seek the visible picture, time, court, and player results stay synchronized until a decoded frame replaces them.
+- Keep distances and the court map in the analysis column alongside the replay on wide screens. At narrow widths, place the results after the replay controls and before the analysis status. Keep the frame and results in document flow so scrolling cannot cover the analysis.
 - A fragmented AVC recording with B-frames exercises playback from a seek, motion at the original rate, pause, stepping and playback to the end. Test the owner’s match and a separate recording with a confident court fit.
 
 ## Steps and dependencies
@@ -19,6 +20,8 @@ Play a local recording at its original rate while SmartSmash automatically analy
 4. Compare incremental output with the batch baseline and independent labels. Proposed pilot targets on each tested device are fewer than 1% dropped playback frames and a 95th-percentile delay of 250 ms or less for near-side position updates after court lock. Record confidence gaps, identity switches and distance error before deciding whether to enable live estimates.
 
 ## Verification
+
+The prior automatic replay could cover up to 179 px of the analysis section while scrolling a 1440 × 660 Chrome viewport. A production upload verified that the distance panel and court map sit alongside the video at that size and remain visible when scrolling or zooming. At 390 px they follow the playback controls, with status details below and no horizontal overflow. The Chrome tests also cover keyboard focus after local and linked import, progressive tracking results, and the active-play clock. The production build, type checking, all 126 unit tests and 21 Chrome tests passed.
 
 On the owner’s long fragmented match, the old canvas player displayed its decoding layer 41 times over five seconds and covered the picture for 4.38 seconds. A standalone native Chrome playback of the same file presented 149 frames in five seconds with zero reported drops.
 

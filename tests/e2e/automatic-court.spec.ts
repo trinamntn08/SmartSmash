@@ -102,7 +102,9 @@ test('shows replay stats on a phone after opening a local MP4 without a detectab
   await (await chooser).setFiles(recordingWithoutCourt);
 
   const title = 'Automatic court analysis';
-  await expect(page.getByRole('heading', { name: title, exact: true })).toBeFocused();
+  await expect(page.getByRole('region', { name: 'Frame workspace', exact: true })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByLabel('Zoom', { exact: true })).toBeFocused();
   await expect(page.getByRole('region', { name: title }).getByRole('status')).toContainText('Court unavailable', { timeout: 20_000 });
   await expect(page.getByRole('img', { name: 'Detected badminton court' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /calibration|mark near left/i })).toHaveCount(0);
@@ -317,7 +319,8 @@ test('plays a fragmented recording continuously at its native rate and returns t
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
 });
 
-test('shows near-side markers and distance estimates as frames are analyzed', async ({ page }) => {
+test('keeps live distances and the court map visible beside the replay', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 620 });
   const corners = [{ x: 150, y: 450 }, { x: 650, y: 450 }, { x: 550, y: 170 }, { x: 250, y: 170 }];
   const times = [0, 500_000, 1_000_000, 1_500_000, 1_966_667];
   const marks = times.map((time, index) => ({ time, pointM: { x: 1.5 + index, y: 3 }, pointPx: { x: 300 + 50 * index, y: 375 } }));
@@ -378,6 +381,30 @@ test('shows near-side markers and distance estimates as frames are analyzed', as
     await expect(playerDistance.getByText('100% video-time coverage')).toBeVisible();
     await expect(courtMap.getByRole('img', { name: /Positions shown for Player 2/ })).toBeVisible();
 
+    const replay = page.getByRole('region', { name: 'Frame workspace', exact: true });
+    const sidebar = page.getByRole('complementary', { name: 'Replay analysis' });
+    const status = sidebar.getByRole('region', { name: 'Automatic court analysis' });
+    const trackingStatus = sidebar.getByRole('region', { name: 'Near-side player tracking' });
+    await expect(sidebar.getByRole('region', { name: 'Estimated player distances' })).toHaveCount(1);
+    await expect(sidebar.getByRole('region', { name: 'Court map' })).toHaveCount(1);
+    const [desktopReplay, desktopDistance, desktopMap, desktopStatus, desktopTracking] = await Promise.all(
+      [replay, distances, courtMap, status, trackingStatus].map((item) => item.boundingBox()),
+    );
+    expect(desktopDistance!.x).toBeGreaterThanOrEqual(desktopReplay!.x + desktopReplay!.width);
+    expect(desktopDistance!.y).toBe(desktopReplay!.y);
+    expect(desktopMap!.x).toBe(desktopDistance!.x);
+    expect(desktopMap!.y).toBeGreaterThanOrEqual(desktopDistance!.y + desktopDistance!.height);
+    expect(desktopStatus!.y).toBeGreaterThanOrEqual(desktopMap!.y + desktopMap!.height);
+    expect(desktopTracking!.y).toBeGreaterThanOrEqual(desktopStatus!.y + desktopStatus!.height);
+
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await expect(courtMap).toBeInViewport();
+    expect(await courtMap.evaluate((element) => {
+      const bounds = element.getBoundingClientRect();
+      return element.contains(document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2));
+    })).toBe(true);
+
     await frame.fill('60');
     await frame.press('Enter');
     await expect(page.getByText('60 / 60', { exact: true })).toBeVisible();
@@ -401,6 +428,16 @@ test('shows near-side markers and distance estimates as frames are analyzed', as
     await expect(playerDistance.getByText('4.0 m', { exact: true })).toBeVisible();
     await expect(distances.getByText('Tracking in progress.', { exact: false })).toHaveCount(0);
     expect(await marker.evaluate((element) => element.style.getPropertyValue('--player-color'))).toBe(previewColor);
+
+    await page.setViewportSize({ width: 390, height: 700 });
+    const [mobileReplay, mobileDistance, mobileMap, mobileStatus] = await Promise.all(
+      [replay, distances, courtMap, status].map((item) => item.boundingBox()),
+    );
+    expect(mobileDistance!.x).toBe(mobileReplay!.x);
+    expect(mobileDistance!.y).toBeGreaterThanOrEqual(mobileReplay!.y + mobileReplay!.height);
+    expect(mobileMap!.y).toBeGreaterThanOrEqual(mobileDistance!.y + mobileDistance!.height);
+    expect(mobileStatus!.y).toBeGreaterThanOrEqual(mobileMap!.y + mobileMap!.height);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   } finally {
     finishTracking();
   }

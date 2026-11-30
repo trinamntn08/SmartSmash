@@ -1,12 +1,12 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { CSSProperties, FormEvent, MouseEvent, RefObject } from 'react';
+import type { CSSProperties, FormEvent, MouseEvent, ReactNode, RefObject } from 'react';
 import type { ReviewMedia } from '../media/contracts';
 import type { IndexedFrame, Point } from '../measurement/contracts';
 import type { ActivePlayClock } from '../rally/active-play';
 import type { RallyFrameView, RallyPlayerView } from '../rally/analysis';
 import type { AutomaticCourtResult } from '../rally/automatic-court';
 import type { createCourtFrameAligner } from '../rally/court-alignment';
-import { AutomaticReplayMetrics, PlayerAnalytics, RallyFrameMetrics, RallyPlayerMarkers } from './RallyOverlays';
+import { AutomaticReplayMetrics, RallyFrameMetrics, RallyPlayerMarkers } from './RallyOverlays';
 import { RallyMetrics } from './RallyPreview';
 
 export interface OverlayMark {
@@ -34,7 +34,10 @@ interface FrameViewerProps {
     readonly court: Extract<AutomaticCourtResult, { status: 'detected' }> | null;
     readonly activePlayClockAt: (timeUs: number) => ActivePlayClock;
     readonly playersAt: (timeUs: number) => readonly RallyPlayerView[] | undefined;
-    readonly trackingInProgress: boolean;
+    readonly renderWorkspace: (viewer: ReactNode, displayed: {
+      readonly players: readonly RallyPlayerView[] | undefined;
+      readonly hasImage: boolean;
+    }) => ReactNode;
     readonly alignCourt?: ReturnType<typeof createCourtFrameAligner>;
     readonly togglePlayback: () => void;
     readonly video: {
@@ -225,8 +228,9 @@ export function FrameViewer({
     if (coords.x.trim() && coords.y.trim()) place({ x: Number(coords.x), y: Number(coords.y) });
   }
 
-  return <>
-    <section aria-label="Frame workspace" className="frame-workspace">
+  const viewer = (
+    <section aria-label="Frame workspace" className="frame-workspace" id={automatic ? 'automatic-replay' : undefined}
+      tabIndex={automatic ? -1 : undefined}>
       <div className="frame-toolbar">
         {automatic ? <RallyMetrics metrics={[
           { label: 'Frame', value: `${(displayedPosition ?? position) + 1} / ${count}` },
@@ -336,9 +340,8 @@ export function FrameViewer({
         <button type="submit" disabled={!canPlace || !coords.x.trim() || !coords.y.trim()}>Place mark</button>
       </form>}
     </section>
-    {(players || (displayedFrame && automatic?.trackingInProgress)) && <PlayerAnalytics players={players}
-      presentation scope="recording" trackingInProgress={automatic?.trackingInProgress} />}
-  </>;
+  );
+  return automatic ? automatic.renderWorkspace(viewer, { players, hasImage }) : viewer;
 }
 
 function CourtOutline({ court, offset, width, height }: {

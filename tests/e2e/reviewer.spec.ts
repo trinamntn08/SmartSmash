@@ -248,7 +248,7 @@ test('automatically reviews a linked retimed MP4 using video time', async ({ pag
   await expect(dialog.getByLabel('Timing manifest (optional)', { exact: true })).toBeHidden();
   await dialog.getByRole('button', { name: 'Open video link', exact: true }).click();
   const automatic = page.getByRole('region', { name: 'Automatic court analysis', exact: true });
-  await expect(automatic.getByRole('heading')).toBeFocused();
+  await expect(page.getByRole('region', { name: 'Frame workspace', exact: true })).toBeFocused();
   await expect(automatic.getByRole('status')).toContainText('Court unavailable');
   await expect(page.getByRole('button', { name: /Review shots|Set rally start|Mark near left|Confirm court/ })).toHaveCount(0);
   const canvas = page.getByTestId('review-frame');

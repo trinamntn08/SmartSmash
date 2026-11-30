@@ -47,11 +47,11 @@ export function App() {
 
   useEffect(() => {
     if (!media) return;
-    const heading = document.getElementById(
-      automaticOpen ? 'automatic-court-title' : rallyOpen ? 'rally-title'
+    const focusTarget = document.getElementById(
+      automaticOpen ? 'automatic-replay' : rallyOpen ? 'rally-title'
         : phase === 'calibration' ? 'calibration-title' : phase === 'shots' ? 'review-title' : 'result-title',
     );
-    heading?.focus({ preventScroll: true });
+    focusTarget?.focus({ preventScroll: true });
   }, [media, phase, rallyOpen, automaticOpen]);
 
   function openRecording(input: RecordingImport) {
