@@ -5,10 +5,11 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { compareStrokeTimes, directionChangeCandidates } from './stroke-benchmark.ts';
+import { compareRallyContacts, readRallyLabels } from './rally-benchmark.ts';
 
 const { values: args } = parseArgs({ options: {
   video: { type: 'string' }, counter: { type: 'string' }, reference: { type: 'string' }, trajectory: { type: 'string' },
-  candidates: { type: 'string' }, 'expected-count': { type: 'string' }, 'change-pixels': { type: 'string', default: '50' },
+  'rally-labels': { type: 'string' }, 'frame-times': { type: 'boolean' }, candidates: { type: 'string' }, 'expected-count': { type: 'string' }, 'change-pixels': { type: 'string', default: '50' },
   'tolerance-ms': { type: 'string', default: '166.667' }, 'start-ms': { type: 'string', default: '0' }, 'end-ms': { type: 'string' },
 } });
 
@@ -26,8 +27,12 @@ function micros(value, label) {
   return Math.round(number * 1000);
 }
 
+async function readJson(path) {
+  return JSON.parse((await readFile(path, 'utf8')).replace(/^\uFEFF/, ''));
+}
+
 async function timesFromJson(path, endUs) {
-  const values = JSON.parse((await readFile(path, 'utf8')).replace(/^\uFEFF/, ''));
+  const values = await readJson(path);
   if (!Array.isArray(values) || values.some((value, index) => !Number.isSafeInteger(value) || value < 0 || value > endUs
     || (index > 0 && value <= values[index - 1]))) {
     throw new Error('Event JSON must be a strictly increasing array of video presentation times in microseconds.');
@@ -83,8 +88,13 @@ async function trajectoryCandidates(path, timesUs, scale) {
   return directionChangeCandidates(timesUs.filter((timeUs) => timeUs >= first && timeUs <= last), observations);
 }
 
-if (!args.video || Boolean(args.counter) === Boolean(args.reference) || (args.trajectory && args.candidates)) {
-  throw new Error('Use --video FILE and either --counter width:height:x:y or --reference JSON. Optionally score --trajectory CSV or --candidates JSON.');
+const referenceInputs = [args.counter, args.reference, args['rally-labels']].filter(Boolean);
+const candidateInputs = [args.trajectory, args.candidates].filter(Boolean);
+const frameTimesOnly = args['frame-times'] && !referenceInputs.length;
+if (!args.video || referenceInputs.length > 1 || candidateInputs.length > 1
+  || (!frameTimesOnly && !referenceInputs.length) || (frameTimesOnly && candidateInputs.length)) {
+  throw new Error('Use --video FILE with one of --counter WIDTH:HEIGHT:X:Y, --reference JSON or --rally-labels JSON. '
+    + 'Optionally score --trajectory CSV or --candidates JSON. Use --frame-times to emit the indexed timeline.');
 }
 const clip = resolve(args.video);
 const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0',
@@ -95,27 +105,40 @@ if (!probe.streams?.[0] || times.length < 2 || times.some((time, index) => !Numb
 }
 const timesUs = times.map((time) => time - times[0]);
 const durationUs = timesUs.at(-1);
-const toleranceUs = micros(args['tolerance-ms'], 'tolerance');
-const startUs = micros(args['start-ms'], 'start time');
-const endUs = args['end-ms'] === undefined ? durationUs : micros(args['end-ms'], 'end time');
-if (endUs <= startUs || endUs > durationUs) throw new Error('Choose an evaluation range within the video timeline.');
-const references = args.reference ? await timesFromJson(args.reference, durationUs)
-  : counterTimes(clip, timesUs, probe.streams[0], args.counter, integer(args['change-pixels'], 'change-pixels', 1));
-if (args['expected-count'] !== undefined && references.length !== integer(args['expected-count'], 'expected-count')) {
-  throw new Error(`Detected ${references.length} reference transitions. Check the crop or expected count.`);
-}
-const detector = args.trajectory ? 'direction-change prototype' : args.candidates ? 'provided event timeline' : null;
-const events = args.trajectory ? await trajectoryCandidates(args.trajectory, timesUs, 1280 / probe.streams[0].width)
-  : args.candidates ? await timesFromJson(args.candidates, durationUs) : [];
-const inRange = (timeUs) => timeUs >= startUs && timeUs <= endUs;
 const hash = createHash('sha256');
 for await (const bytes of createReadStream(clip)) hash.update(bytes);
-console.log(JSON.stringify({
-  schemaVersion: 1,
-  sourceSha256: hash.digest('hex'),
-  referenceKind: args.counter ? 'provisional overlay changes' : 'provided event timeline',
-  referenceTimesUs: references,
-  detector,
-  startUs, endUs, toleranceUs,
-  ...(detector ? { detectedTimesUs: events.filter(inRange), metrics: compareStrokeTimes(references.filter(inRange), events.filter(inRange), toleranceUs) } : {}),
-}, null, 2));
+const sourceSha256 = hash.digest('hex');
+const timeline = args['frame-times'] ? { frameTimesUs: timesUs } : {};
+if (frameTimesOnly) {
+  console.log(JSON.stringify({ schemaVersion: 1, sourceSha256, ...timeline }, null, 2));
+} else {
+  const toleranceUs = micros(args['tolerance-ms'], 'tolerance');
+  const startUs = micros(args['start-ms'], 'start time');
+  const endUs = args['end-ms'] === undefined ? durationUs : micros(args['end-ms'], 'end time');
+  if (endUs <= startUs || endUs > durationUs) throw new Error('Choose an evaluation range within the video timeline.');
+  const labels = args['rally-labels'] ? readRallyLabels(await readJson(args['rally-labels']), sourceSha256, durationUs) : null;
+  const references = labels ? labels.rallies.flatMap(({ contacts }) => contacts.map(({ timeUs }) => timeUs))
+    : args.reference ? await timesFromJson(args.reference, durationUs)
+      : counterTimes(clip, timesUs, probe.streams[0], args.counter, integer(args['change-pixels'], 'change pixels', 1));
+  if (args['expected-count'] !== undefined && references.length !== integer(args['expected-count'], 'expected count')) {
+    throw new Error(`Detected ${references.length} reference events. Check the reference or expected count.`);
+  }
+  const detector = args.trajectory ? 'direction-change prototype' : args.candidates ? 'provided event timeline' : null;
+  const events = args.trajectory ? await trajectoryCandidates(args.trajectory, timesUs, 1280 / probe.streams[0].width)
+    : args.candidates ? await timesFromJson(args.candidates, durationUs) : [];
+  const inRange = (timeUs) => timeUs >= startUs && timeUs <= endUs;
+  const report = detector && (labels ? compareRallyContacts(labels, events, { startUs, endUs }, toleranceUs) : {
+    detectedTimesUs: events.filter(inRange),
+    metrics: compareStrokeTimes(references.filter(inRange), events.filter(inRange), toleranceUs),
+  });
+  console.log(JSON.stringify({
+    schemaVersion: 1,
+    sourceSha256,
+    referenceKind: labels ? 'provided rally annotations' : args.counter ? 'provisional overlay changes' : 'provided event timeline',
+    referenceTimesUs: references,
+    detector,
+    startUs, endUs, toleranceUs,
+    ...timeline,
+    ...report,
+  }, null, 2));
+}
