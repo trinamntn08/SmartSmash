@@ -10,4 +10,4 @@ Play the imported file through a local browser video element and use frame callb
 
 ## Consequences
 
-Playback can begin during automatic analysis. The browser manages frame pacing and buffering. Paused frame lookup remains exact. Inference continues to use indexed presentation timestamps. A future live route can deliver timestamped results progressively without controlling video playback. [Playback and real-time plan](../plans/recording-playback.md)
+Playback can begin during automatic analysis. The browser manages frame pacing and buffering. Paused frame lookup remains exact. Inference uses indexed presentation timestamps. The recording worker publishes intermediate player tracks with presentation-time bounds, and the viewer displays markers only within those bounds. Playback runs independently. Distance and coverage use the final tracks. [Playback and real-time plan](../plans/recording-playback.md)

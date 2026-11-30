@@ -4,9 +4,10 @@ import { sameOriginFetch } from '../media/same-origin-fetch';
 import { scanAvc } from '../media/scan-avc';
 import type { PlayerTrackingMessage, PlayerTrackingRequest } from './automatic-players';
 import { calibrateCourt, doublesCourt } from './court';
-import { assemblePlayerTracks, type PlayerDetection, type PlayerDetectionFrame } from './player-tracker';
+import { createPlayerTracker, type PlayerDetection } from './player-tracker';
 
 const samplingPeriodUs = 166_667;
+const previewIntervalMs = 750;
 self.fetch = sameOriginFetch(self.fetch.bind(self), self.location.href);
 
 function shirtColor(box: BoundingBox, context: OffscreenCanvasRenderingContext2D) {
@@ -43,7 +44,8 @@ function nearPlayerRegion(floor: readonly Point[], width: number, height: number
 async function analyze({ recording, corners, width, height, assets, startUs, endUs }: PlayerTrackingRequest) {
   const toCourt = calibrateCourt(corners);
   const toSource = toCourt && invertMatrix3(toCourt);
-  if (!toCourt || !toSource) return { status: 'unavailable', reason: 'insufficient-evidence' } as const;
+  const tracker = createPlayerTracker(corners, startUs);
+  if (!toCourt || !toSource || !tracker) return { status: 'unavailable', reason: 'insufficient-evidence' } as const;
   const netY = doublesCourt.lengthM / 2;
   const net = [projectPoint(toSource, { x: 0, y: netY })!, projectPoint(toSource, { x: doublesCourt.widthM, y: netY })!];
   const { x, y, width: cropWidth, height: cropHeight, canvas, context } = nearPlayerRegion([corners[0], corners[1], ...net], width, height);
@@ -53,7 +55,7 @@ async function analyze({ recording, corners, width, height, assets, startUs, end
     canvas: new OffscreenCanvas(1, 1), scoreThreshold: 0.28, maxResults: 5, categoryAllowlist: ['person'],
   });
   try {
-    const observations: PlayerDetectionFrame[] = [];
+    let lastPreviewAttempt = -Infinity;
     let progressPercent = -1;
     await scanAvc(recording, samplingPeriodUs, (frame, index, progress) => {
       context.drawImage(frame, x, y, cropWidth, cropHeight, 0, 0, canvas.width, canvas.height);
@@ -69,14 +71,23 @@ async function analyze({ recording, corners, width, height, assets, startUs, end
         if (!position || position.y >= netY) continue;
         players.push({ groundPx, confidence: categories[0].score, shirt: shirtColor(box, context) });
       }
-      observations.push({ frameId: index.id, timeUs: index.presentationUs, players });
+      const throughUs = index.presentationUs;
+      tracker.addFrame({ frameId: index.id, timeUs: throughUs, players });
+      const now = performance.now();
+      let preview;
+      // Throttle snapshots independently from progress. The final result replaces a snapshot at the last sample.
+      if (throughUs - startUs >= 750_000 && progress < 1 && now - lastPreviewAttempt >= previewIntervalMs) {
+        lastPreviewAttempt = now;
+        const result = tracker.snapshot(throughUs);
+        if (result.status === 'tracked') preview = result;
+      }
       const percent = Math.floor(progress * 100);
-      if (percent > progressPercent) {
-        send({ type: 'progress', fraction: progress });
+      if (preview || percent > progressPercent) {
+        send({ type: 'progress', fraction: progress, preview });
         progressPercent = percent;
       }
     }, new AbortController().signal);
-    return assemblePlayerTracks(corners, observations, startUs, endUs);
+    return tracker.snapshot(endUs);
   } finally {
     detector.close();
   }

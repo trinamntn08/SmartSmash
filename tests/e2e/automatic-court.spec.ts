@@ -143,3 +143,66 @@ test('plays a fragmented recording continuously at its native rate and returns t
   await expect(number).toHaveValue('60');
   await expect(page.getByRole('button', { name: 'Play recording', exact: true })).toBeVisible();
 });
+
+test('shows near-side markers during tracking and keeps them on the analyzed frames', async ({ page }) => {
+  const corners = [{ x: 150, y: 450 }, { x: 650, y: 450 }, { x: 550, y: 170 }, { x: 250, y: 170 }];
+  const mark = { pointPx: { x: 350, y: 375 }, pointM: { x: 2, y: 3 } };
+  const player = { id: '2', name: 'Player 2', marks: [{ time: 0, ...mark }], edges: [] };
+  const preview = { status: 'tracked', startUs: 0, endUs: 1_000_000, tracks: { toSource: null, tracks: [player] } };
+  const firstPlayer = { ...player, id: '1', name: 'Player 1' };
+  const result = { ...preview, endUs: 1_966_667, tracks: { toSource: null, tracks: [firstPlayer, player] } };
+  const headers = { 'content-type': 'text/javascript' };
+
+  await page.route('**/src/rally/court.worker.ts*', (route) => route.fulfill({
+    headers,
+    body: "self.onmessage = () => self.postMessage(" + JSON.stringify({ status: 'detected', corners, lines: [] }) + ");",
+  }));
+  let finishTracking!: () => void;
+  const trackingGate = new Promise<void>((resolve) => { finishTracking = resolve; });
+  await page.route('**/finish-player-tracking', async (route) => {
+    await trackingGate;
+    await route.fulfill({ status: 200, body: 'ok' });
+  });
+  await page.route('**/src/rally/players.worker.ts*', (route) => route.fulfill({
+    headers,
+    body: [
+      'self.onmessage = async () => {',
+      '  self.postMessage(' + JSON.stringify({ type: 'progress', fraction: 0.5, preview }) + ');',
+      '  self.postMessage({ type: "progress", fraction: 0.6 });',
+      '  await fetch("/finish-player-tracking");',
+      '  self.postMessage(' + JSON.stringify({ type: 'result', result }) + ');',
+      '};',
+    ].join('\n'),
+  }));
+
+  try {
+    await page.goto('/');
+    await page.getByLabel('Recording', { exact: true }).setInputFiles(fragmentedRecording);
+    await page.getByRole('button', { name: 'Open recording', exact: true }).click();
+
+    const progress = page.getByRole('progressbar', { name: 'Player tracking progress' });
+    const marker = page.locator('.rally-player-pin').filter({ hasText: 'Player 2' });
+    await expect(progress).toHaveAttribute('value', '0.6');
+    await expect(marker.locator('.player-tag')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Estimated player distances' })).toHaveCount(0);
+    const previewColor = await marker.evaluate((element) => element.style.getPropertyValue('--player-color'));
+
+    const frame = page.getByRole('spinbutton', { name: 'Frame number' });
+    await frame.fill('60');
+    await frame.press('Enter');
+    await expect(page.getByText('00:01.9', { exact: true })).toBeVisible();
+    await expect(marker).toHaveCount(0);
+    await expect(progress).toBeVisible();
+
+    await frame.fill('1');
+    await frame.press('Enter');
+    await expect(marker.locator('.player-tag')).toBeVisible();
+    finishTracking();
+    await expect(page.getByText('Player tracks ready', { exact: true })).toBeVisible();
+    await expect(progress).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Estimated player distances' })).toBeVisible();
+    expect(await marker.evaluate((element) => element.style.getPropertyValue('--player-color'))).toBe(previewColor);
+  } finally {
+    finishTracking();
+  }
+});

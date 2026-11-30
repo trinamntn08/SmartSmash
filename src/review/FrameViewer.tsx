@@ -167,7 +167,7 @@ export function FrameViewer({
             </div>
             {ready && automatic?.court && <CourtOutline court={automatic.court}
               width={media.geometry.width} height={media.geometry.height} />}
-            {ready && playerMarkers && <RallyPlayerMarkers players={playerMarkers}
+            {ready && playerMarkers && <RallyPlayerMarkers players={playerMarkers} scope={automatic ? 'recording' : 'rally'}
               width={media.geometry.width} height={media.geometry.height} />}
             {!ready && (!hasNativePlayback || !hasImage) && <div className="frame-wait" role="status">
               {failure ? <>

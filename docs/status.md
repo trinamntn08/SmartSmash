@@ -9,6 +9,7 @@
 - Automatic review plays the original recording at its native rate while batch analysis runs. Chrome replayed the owner’s fragmented file at the start and after a seek without showing a decoding cover. The separate court reference clip replayed during tracking and after it returned both near-side tracks. Exact frame inspection is available when paused. [Playback verification](plans/recording-playback.md#verification)
 - The prior Android preview signature and assets verified. Native device testing and the Pixel 6 capture trial remain open. [Refactor verification](plans/algorithm-modules.md#verification)
 - Automatic replay shows an elapsed video clock over the recording, with explicit unavailable states for automatic shot counting and shuttle speed. Chrome verified the overlay during playback and seeking at desktop and phone widths. [Replay stats verification](plans/automatic-replay-stats.md#verification)
+- Automatic replay shows near-side player markers during the tracking pass. On a 110-second reference clip in desktop Chrome, the first marker appeared about five seconds after opening. Seeking ahead hid the markers, and seeking back restored them. [Progressive tracking verification](plans/progressive-player-tracking.md#verification)
 
 ## Milestone history
 
@@ -37,7 +38,7 @@
 
 Validate court selection and movement estimates for the half nearest the camera on raw centered and rear-corner views. Any analysis, including future speed, obtains its geometry and timing automatically from the recording. [Automatic analysis plan](plans/automatic-court-analysis.md) · [Product goals](../GOALS.md)
 
-Profile near-side tracking before exposing incremental results in replay or live camera analysis. Measure analysis latency, playback drops, and tracking quality. [Recording playback and real-time analysis](plans/recording-playback.md)
+Profile progressive near-side tracking across devices before extending it to live camera analysis. Measure analysis latency, playback drops, and tracking quality. [Recording playback and real-time analysis](plans/recording-playback.md)
 
 The stroke benchmark can use provisional overlay transitions or independently labeled contacts on the video timeline. The initial trajectory and audio baselines missed most provisional contacts. [Benchmark command](../README.md#stroke-detector-benchmark) · [Verification](plans/automatic-court-analysis.md#verification-and-handoff)
 

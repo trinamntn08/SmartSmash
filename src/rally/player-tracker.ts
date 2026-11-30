@@ -15,8 +15,15 @@ export interface PlayerDetectionFrame {
   readonly players: readonly PlayerDetection[];
 }
 
+export interface TrackedPlayers {
+  readonly status: 'tracked';
+  readonly tracks: CourtTracks;
+  readonly startUs: number;
+  readonly endUs: number;
+}
+
 export type AutomaticPlayersResult =
-  | { readonly status: 'tracked'; readonly tracks: CourtTracks; readonly startUs: number; readonly endUs: number }
+  | TrackedPlayers
   | { readonly status: 'unavailable'; readonly reason: 'insufficient-evidence' | 'model-unavailable' };
 
 interface Observation extends PlayerDetection {
@@ -114,17 +121,15 @@ function filteredPoints(marks: readonly Observation[]): Point[] {
   });
 }
 
-export function assemblePlayerTracks(
-  corners: Quad<Point>, frames: readonly PlayerDetectionFrame[], startUs: number, endUs: number,
-): AutomaticPlayersResult {
+export function createPlayerTracker(corners: Quad<Point>, startUs: number) {
   const toCourt = calibrateCourt(corners);
   const toSource = toCourt && invertMatrix3(toCourt);
-  if (!toCourt || !toSource || endUs <= startUs) return { status: 'unavailable', reason: 'insufficient-evidence' };
+  if (!toCourt || !toSource) return null;
   const nearTracks: Track[] = [];
   const netY = doublesCourt.lengthM / 2;
   const times = new Map<string, { timeUs: number }>();
-  for (const { frameId, timeUs, players } of frames) {
-    if (timeUs < startUs || timeUs > endUs) continue;
+
+  const addFrame = ({ frameId, timeUs, players }: PlayerDetectionFrame) => {
     times.set(frameId, { timeUs });
     const detections: Observation[] = [];
     for (const player of [...players].sort((first, second) => second.confidence - first.confidence)) {
@@ -135,18 +140,34 @@ export function assemblePlayerTracks(
     }
     detections.sort((first, second) => first.groundM.x - second.groundM.x);
     updateTracks(nearTracks, detections);
-  }
+  };
 
-  const players = nearTracks.filter(({ marks }) => marks.length >= 6).map((track) => {
-    const smoothed = filteredPoints(track.marks);
-    return {
-      id: track.id, name: `Player ${track.id}`,
-      marks: track.marks.map(({ frameId }, index) => ({ frameId, pointPx: projectPoint(toSource, smoothed[index]) })),
-    };
-  });
-  const tracks = buildCourtTracks(players, times, corners);
-  const supported = playerMovementAt(tracks, startUs, endUs).filter(({ coverage }) => (coverage ?? 0) >= 0.25);
-  if (!supported.length) return { status: 'unavailable', reason: 'insufficient-evidence' };
-  const eligibleIds = new Set(supported.map(({ id }) => id));
-  return { status: 'tracked', tracks: { ...tracks, tracks: tracks.tracks.filter(({ id }) => eligibleIds.has(id)) }, startUs, endUs };
+  const snapshot = (endUs: number): AutomaticPlayersResult => {
+    if (endUs <= startUs) return { status: 'unavailable', reason: 'insufficient-evidence' };
+    const players = nearTracks.filter(({ marks }) => marks.length >= 6).map((track) => {
+      const smoothed = filteredPoints(track.marks);
+      return {
+        id: track.id, name: `Player ${track.id}`,
+        marks: track.marks.map(({ frameId }, index) => ({ frameId, pointPx: projectPoint(toSource, smoothed[index]) })),
+      };
+    });
+    const tracks = buildCourtTracks(players, times, corners);
+    const supported = playerMovementAt(tracks, startUs, endUs).filter(({ coverage }) => (coverage ?? 0) >= 0.25);
+    if (!supported.length) return { status: 'unavailable', reason: 'insufficient-evidence' };
+    const eligibleIds = new Set(supported.map(({ id }) => id));
+    return { status: 'tracked', tracks: { ...tracks, tracks: tracks.tracks.filter(({ id }) => eligibleIds.has(id)) }, startUs, endUs };
+  };
+
+  return { addFrame, snapshot };
+}
+
+export function assemblePlayerTracks(
+  corners: Quad<Point>, frames: readonly PlayerDetectionFrame[], startUs: number, endUs: number,
+): AutomaticPlayersResult {
+  const tracker = createPlayerTracker(corners, startUs);
+  if (!tracker || endUs <= startUs) return { status: 'unavailable', reason: 'insufficient-evidence' };
+  for (const frame of frames) {
+    if (frame.timeUs >= startUs && frame.timeUs <= endUs) tracker.addFrame(frame);
+  }
+  return tracker.snapshot(endUs);
 }

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import type { Point, Quad } from '../../src/geometry/projective';
 import { playerMovementAt } from '../../src/rally/court';
-import { assemblePlayerTracks, type PlayerDetection, type PlayerDetectionFrame } from '../../src/rally/player-tracker';
+import { assemblePlayerTracks, createPlayerTracker, type PlayerDetection, type PlayerDetectionFrame } from '../../src/rally/player-tracker';
 
 const corners: Quad<Point> = [{ x: 0, y: 0 }, { x: 6.1, y: 0 }, { x: 6.1, y: 13.4 }, { x: 0, y: 13.4 }];
 
@@ -59,4 +59,25 @@ it('follows two differently dressed teammates through a crossing', () => {
 it('reports insufficient evidence for intermittent detections with no measurable track', () => {
   const frame = { frameId: 'frame-0', timeUs: 0, players: [player(2, 3, null)] };
   expect(assemblePlayerTracks(corners, [frame], 0, 3_000_000)).toEqual({ status: 'unavailable', reason: 'insufficient-evidence' });
+});
+
+it('publishes a supported prefix without changing the final tracks or extending a preview past the analyzed frames', () => {
+  const frames: PlayerDetectionFrame[] = Array.from({ length: 17 }, (_, index) => ({
+    frameId: 'frame-' + index, timeUs: 125_000 * index,
+    players: [player(1 + index * 0.1, 3, [0.9, 0.9, 0.9])],
+  }));
+  const tracker = createPlayerTracker(corners, 0)!;
+  for (const frame of frames.slice(0, 5)) tracker.addFrame(frame);
+  expect(tracker.snapshot(500_000)).toEqual({ status: 'unavailable', reason: 'insufficient-evidence' });
+
+  tracker.addFrame(frames[5]);
+  const preview = tracker.snapshot(625_000);
+  expect(preview.status).toBe('tracked');
+  if (preview.status !== 'tracked') return;
+  expect(playerMovementAt(preview.tracks, preview.startUs, 625_000)[0].pointM?.x).toBeCloseTo(1.5);
+  expect(playerMovementAt(preview.tracks, preview.startUs, 750_000)[0].pointM).toBeNull();
+
+  for (const frame of frames.slice(6)) tracker.addFrame(frame);
+  expect(tracker.snapshot(2_000_000)).toEqual(assemblePlayerTracks(corners, frames, 0, 2_000_000));
+  expect(playerMovementAt(preview.tracks, preview.startUs, 750_000)[0].pointM).toBeNull();
 });

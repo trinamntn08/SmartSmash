@@ -1,8 +1,8 @@
 import type { Point, Quad } from '../geometry/projective';
 import type { ReviewMedia } from '../media/contracts';
-import type { AutomaticPlayersResult } from './player-tracker';
+import type { AutomaticPlayersResult, TrackedPlayers } from './player-tracker';
 
-export type { AutomaticPlayersResult } from './player-tracker';
+export type { AutomaticPlayersResult, TrackedPlayers } from './player-tracker';
 
 export interface PlayerTrackingRequest {
   readonly recording: File;
@@ -14,12 +14,17 @@ export interface PlayerTrackingRequest {
   readonly endUs: number;
 }
 
+export interface PlayerTrackingProgress {
+  readonly fraction: number;
+  readonly preview?: TrackedPlayers;
+}
+
 export type PlayerTrackingMessage =
-  | { readonly type: 'progress'; readonly fraction: number }
+  | ({ readonly type: 'progress' } & PlayerTrackingProgress)
   | { readonly type: 'result'; readonly result: AutomaticPlayersResult };
 
 export async function trackPlayers(
-  media: ReviewMedia, corners: Quad<Point>, onProgress: (fraction: number) => void, signal: AbortSignal,
+  media: ReviewMedia, corners: Quad<Point>, onProgress: (progress: PlayerTrackingProgress) => void, signal: AbortSignal,
 ): Promise<AutomaticPlayersResult> {
   signal.throwIfAborted();
   if (media.timeline !== 'presentation') return { status: 'unavailable', reason: 'insufficient-evidence' };
@@ -37,7 +42,7 @@ export async function trackPlayers(
     abort = () => reject(signal.reason);
     signal.addEventListener('abort', abort, { once: true });
     worker.onmessage = ({ data }: MessageEvent<PlayerTrackingMessage>) => {
-      if (data.type === 'progress') onProgress(data.fraction);
+      if (data.type === 'progress') onProgress(data);
       else resolve(data.result);
     };
     worker.onerror = () => resolve({ status: 'unavailable', reason: 'model-unavailable' });
