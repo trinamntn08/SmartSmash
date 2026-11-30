@@ -4,7 +4,7 @@ import { sameOriginFetch } from '../../media/same-origin-fetch';
 import { scanAvc } from '../../media/scan-avc';
 import type { PlayerTrackingMessage, PlayerTrackingRequest } from './track-players';
 import { createCourtFrameAligner } from '../court/court-alignment';
-import { calibrateCourt, doublesCourt } from '../court/court-geometry';
+import { calibrateCourt, courtMidpointY, doublesCourt } from '../court/court-geometry';
 import { detectVideoCuts, readPlayerAppearance } from './player-image-evidence';
 import { createPlayerTracker, type PlayerDetection, type TrackedPlayers } from './assemble-player-tracks';
 
@@ -52,12 +52,13 @@ function detectPlayers(
   return players;
 }
 
-async function analyze({ recording, corners, width, height, assets, startUs, endUs, alignment }: PlayerTrackingRequest) {
+async function analyze({
+  recording, corners, width, height, assets, startUs, endUs, alignment, netY = courtMidpointY,
+}: PlayerTrackingRequest) {
   const toCourt = calibrateCourt(corners);
   const toSource = toCourt && invertMatrix3(toCourt);
-  const tracker = createPlayerTracker(corners, startUs);
+  const tracker = createPlayerTracker(corners, startUs, { netY });
   if (!toCourt || !toSource || !tracker) return { status: 'unavailable', reason: 'insufficient-evidence' } as const;
-  const netY = doublesCourt.lengthM / 2;
   const net = [projectPoint(toSource, { x: 0, y: netY })!, projectPoint(toSource, { x: doublesCourt.widthM, y: netY })!];
   const region = nearPlayerRegion([corners[0], corners[1], ...net], width, height);
   const { x, y, width: cropWidth, height: cropHeight, canvas, context } = region;

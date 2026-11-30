@@ -1,11 +1,15 @@
-import { distance, fitHomography, mapQuad, projectPoint, sameFiniteSide, type Matrix3, type Point, type Quad } from '../../geometry/projective';
+import { distance, fitHomography, mapQuad, projectPoint, sameFiniteSide, type Point, type Quad } from '../../geometry/projective';
 import { buildCourtAlignment, findCourtOffset, type CourtAlignment } from './court-alignment';
+import { estimateCourtCamera } from './court-camera';
 import { buildCourtEvidence, findLines, focusOnFloor, hasStableLines, intersect, type CourtEvidence } from './court-image-evidence';
 import { doublesCourt } from './court-geometry';
+import { findNetFloorY } from './court-net';
 
 export type AutomaticCourtResult =
   | { readonly status: 'detected'; readonly corners: Quad<Point>; readonly lines: readonly (readonly [Point, Point])[];
-    readonly alignment?: CourtAlignment }
+    readonly alignment?: CourtAlignment;
+    /** Observed net floor position in metres along the fitted court's length. */
+    readonly netY?: number }
   | { readonly status: 'unavailable'; readonly reason: 'insufficient-evidence' | 'ambiguous-court' };
 
 const { widthM, lengthM } = doublesCourt;
@@ -66,30 +70,6 @@ function shapeIsPlausible([left, right, farRight, farLeft]: Quad<Point>, width: 
     x >= -width * 0.34 && x <= width * 1.34 && y >= height * 0.04 && y <= height * 1.34);
 }
 
-// The court axes are perpendicular and expressed in the same world units.
-// Check against a range of rectilinear lenses with the optical centre near the image centre.
-function cameraPlausibility(transform: Matrix3, aspect: number, width: number, height: number): number {
-  const ax = transform[0] - width / 2 * transform[6];
-  const ay = transform[3] - height / 2 * transform[6];
-  const bx = (transform[1] - width / 2 * transform[7]) * aspect;
-  const by = (transform[4] - height / 2 * transform[7]) * aspect;
-  const az = transform[6];
-  const bz = transform[7] * aspect;
-  const aa = ax * ax + ay * ay;
-  const bb = bx * bx + by * by;
-  const ab = ax * bx + ay * by;
-  let error = Infinity;
-  for (const ratio of [0.39, 0.53, 0.70, 0.94, 1.25, 1.65, 2.15]) {
-    const focalSquared = (ratio * width) ** 2;
-    const a = aa + az * az * focalSquared;
-    const b = bb + bz * bz * focalSquared;
-    const orthogonality = (ab + az * bz * focalSquared) / Math.sqrt(a * b);
-    const relativeScale = (a - b) / (a + b);
-    error = Math.min(error, orthogonality ** 2 + relativeScale ** 2);
-  }
-  return error;
-}
-
 function activity(corners: Quad<Point>, motion: Float32Array, width: number, height: number): number {
   const transform = fitHomography(square, corners);
   if (!transform) return 0;
@@ -143,7 +123,7 @@ function findCandidates(evidence: ReturnType<typeof buildCourtEvidence>): Candid
           if (!transform) continue;
 
           for (const fit of templateFits) {
-            const cameraError = cameraPlausibility(transform, fit.aspect, width, height);
+            const { error: cameraError } = estimateCourtCamera(transform, fit.aspect, width, height);
             if (cameraError > 0.13) continue;
             if (!sameFiniteSide(transform, fit.corners)) continue;
             const corners = mapQuad(fit.corners, (point) => projectPoint(transform, point)!);
@@ -212,9 +192,7 @@ function fitCourt(
   return { status: 'detected', corners: fit.corners, lines, alignment };
 }
 
-export function findActiveCourt(input: CourtEvidence): AutomaticCourtResult {
-  if (input.samples.length < 2) return { status: 'unavailable', reason: 'insufficient-evidence' };
-  const evidence = buildCourtEvidence(input);
+function findFloorCourt(input: CourtEvidence, evidence: ReturnType<typeof buildCourtEvidence>): AutomaticCourtResult {
   const result = fitCourt(input, evidence, 'bright');
   if (result.status === 'detected' || result.reason === 'ambiguous-court' || !input.color) return result;
   const floor = focusOnFloor(evidence, input.color);
@@ -222,4 +200,14 @@ export function findActiveCourt(input: CourtEvidence): AutomaticCourtResult {
   if (reframed.status === 'detected' || reframed.reason === 'ambiguous-court') return reframed;
   const dark = { ...input, samples: input.samples.map((sample) => sample.map((value) => 255 - value)) };
   return fitCourt(dark, buildCourtEvidence(dark), 'dark');
+}
+
+export function findActiveCourt(input: CourtEvidence): AutomaticCourtResult {
+  if (input.samples.length < 2) return { status: 'unavailable', reason: 'insufficient-evidence' };
+  const evidence = buildCourtEvidence(input);
+  const court = findFloorCourt(input, evidence);
+  if (court.status !== 'detected') return court;
+  const transform = fitHomography(outline, court.corners)!;
+  const netY = findNetFloorY(transform, evidence.image, input.width, input.height);
+  return netY === undefined ? court : { ...court, netY };
 }

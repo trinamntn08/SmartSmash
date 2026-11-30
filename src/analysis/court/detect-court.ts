@@ -55,9 +55,8 @@ export async function detectCourt(media: ReviewMedia, signal?: AbortSignal): Pro
   const toSource = ({ x, y }: Point) => ({ x: x * width / canvas.width, y: y * height / canvas.height });
   const [nearLeft, nearRight, farRight, farLeft] = result.corners;
   return {
-    status: 'detected',
+    ...result,
     corners: [toSource(nearLeft), toSource(nearRight), toSource(farRight), toSource(farLeft)],
     lines: result.lines.map(([first, second]) => [toSource(first), toSource(second)]),
-    alignment: result.alignment,
   };
 }

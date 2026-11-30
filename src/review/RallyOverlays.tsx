@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import type { CSSProperties } from 'react';
 import type { Point } from '../measurement/contracts';
-import { doublesCourt } from '../analysis/court/court-geometry';
+import { courtMidpointY, doublesCourt } from '../analysis/court/court-geometry';
 import type { RallyPlayerView } from '../analysis/players/player-movement';
 import type { ActivePlayClock } from '../analysis/rally/active-play';
 import type { RallyFrameView } from '../analysis/rally/analyze-rally';
@@ -131,11 +131,14 @@ function mapPoint(point: Point) {
   return { x: point.y, y: doublesCourt.widthM - point.x };
 }
 
-function CourtMap({ players, scope }: { readonly players: readonly RallyPlayerView[]; readonly scope: PlayerScope }) {
+function CourtMap({ players, scope, netY = courtMidpointY }: {
+  readonly players: readonly RallyPlayerView[];
+  readonly scope: PlayerScope;
+  readonly netY?: number;
+}) {
   const { widthM, lengthM } = doublesCourt;
-  const half = lengthM / 2;
-  const serviceNear = half - 1.98;
-  const serviceFar = half + 1.98;
+  const serviceNear = courtMidpointY - 1.98;
+  const serviceFar = courtMidpointY + 1.98;
   const current = players.filter(({ pointM }) => pointM !== null).map(({ name }) => name);
   const outline = `M0 0 H${lengthM} V${widthM} H0 Z`;
   const serviceLines = [0.76, serviceNear, serviceFar, lengthM - 0.76].map((x) => `M${x} 0 V${widthM}`).join(' ');
@@ -148,7 +151,7 @@ function CourtMap({ players, scope }: { readonly players: readonly RallyPlayerVi
       aria-label={current.length ? `Top-down court. Positions shown for ${current.join(', ')}.` : 'Top-down court. No current player positions.'}>
       <path className="rally-court-surface" d={outline} />
       <path className="rally-court-lines" d={`${outline} ${serviceLines} ${serviceCentres} ${singlesLines}`} />
-      <path className="rally-court-net" d={`M${half} -.3 V${widthM + 0.3}`} />
+      <path className="rally-court-net" d={`M${netY} -.3 V${widthM + 0.3}`} />
       {players.map(({ id, pointM, trailM }, index) => {
         const point = pointM && mapPoint(pointM);
         return <g key={id} style={playerStyle(scope, id, index)}>
@@ -165,11 +168,12 @@ export function RallyAnalytics({ view, presentation }: { readonly view: RallyFra
   return <PlayerAnalytics players={view.players} presentation={presentation} scope="rally" />;
 }
 
-export function PlayerAnalytics({ players, presentation, scope, trackingInProgress = false }: {
+export function PlayerAnalytics({ players, presentation, scope, trackingInProgress = false, netY }: {
   readonly players: readonly RallyPlayerView[] | undefined;
   readonly presentation: boolean;
   readonly scope: PlayerScope;
   readonly trackingInProgress?: boolean;
+  readonly netY?: number;
 }) {
   const greatestDistance = Math.max(0, ...(players ?? []).map(({ distanceM }) => distanceM ?? 0));
   return <div className="rally-analytics">
@@ -192,6 +196,6 @@ export function PlayerAnalytics({ players, presentation, scope, trackingInProgre
           : 'Distances estimate movement during tracked portions of the rally.'}</p>
       </> : <p>Distance estimates will appear when tracking reaches this frame.</p>}
     </section>
-    {players && <CourtMap players={players} scope={scope} />}
+    {players && <CourtMap players={players} scope={scope} netY={netY} />}
   </div>;
 }

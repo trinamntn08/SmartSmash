@@ -49,7 +49,7 @@ export function buildCourtEvidence({ width, height, samples }: CourtEvidence) {
     }
   }
 
-  return { width, height, ridges, proximity: expandRidges(ridges, width, height), motion };
+  return { width, height, image, ridges, proximity: expandRidges(ridges, width, height), motion };
 }
 
 function expandRidges(ridges: Float32Array, width: number, height: number): Float32Array {

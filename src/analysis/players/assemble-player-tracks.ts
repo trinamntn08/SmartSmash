@@ -1,5 +1,5 @@
 import { distance, invertMatrix3, projectPoint, type Point, type Quad } from '../../geometry/projective';
-import { calibrateCourt, doublesCourt } from '../court/court-geometry';
+import { calibrateCourt, courtMidpointY, doublesCourt } from '../court/court-geometry';
 import { buildCourtTracks, playerMovementAt, type CourtTracks } from './player-movement';
 import { createPlayerIdentityMatcher, type IdentityObservation, type PlayerAppearance, type PlayerIdentityMatcher } from './player-identity';
 
@@ -162,12 +162,15 @@ function chromaGap(left: ShirtChroma, right: ShirtChroma): number {
 }
 
 export function createPlayerTracker(
-  corners: Quad<Point>, startUs: number, createMatcher: () => PlayerIdentityMatcher = createPlayerIdentityMatcher,
+  corners: Quad<Point>, startUs: number,
+  { createMatcher = createPlayerIdentityMatcher, netY = courtMidpointY }: {
+    createMatcher?: () => PlayerIdentityMatcher;
+    netY?: number;
+  } = {},
 ) {
   const toCourt = calibrateCourt(corners);
   const toSource = toCourt && invertMatrix3(toCourt);
   if (!toCourt || !toSource) return null;
-  const netY = doublesCourt.lengthM / 2;
   const matcher = createMatcher();
   const times = new Map<string, { timeUs: number }>();
   const batches: DetectionBatch[] = [];
@@ -253,7 +256,7 @@ export function assemblePlayerTracks(
   corners: Quad<Point>, frames: readonly PlayerDetectionFrame[], startUs: number, endUs: number,
   createMatcher: () => PlayerIdentityMatcher = createPlayerIdentityMatcher,
 ): AutomaticPlayersResult {
-  const tracker = createPlayerTracker(corners, startUs, createMatcher);
+  const tracker = createPlayerTracker(corners, startUs, { createMatcher });
   if (!tracker || endUs <= startUs) return { status: 'unavailable', reason: 'insufficient-evidence' };
   for (const frame of frames) {
     if (frame.timeUs >= startUs && frame.timeUs <= endUs) tracker.addFrame(frame);

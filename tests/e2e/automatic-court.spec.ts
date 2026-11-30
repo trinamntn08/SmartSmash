@@ -211,6 +211,7 @@ test('keeps the displayed picture and analysis in place during paused frame requ
   await expect(visibleCourt).toBeVisible();
   await expect(outline).toHaveCount(0);
   await expect(map).toBeVisible();
+  await expect(map.locator('.rally-court-net')).toHaveAttribute('d', /^M6\.7 /);
   await expect(analytics).toBeVisible();
   await expect(tag).toBeVisible();
   const firstId = (await frame.getAttribute('data-frame-id'))!;
@@ -379,7 +380,7 @@ test('keeps live distances and the court map visible beside the replay', async (
 
   await page.route('**/src/analysis/court/court-detection.worker.ts*', (route) => route.fulfill({
     headers,
-    body: "self.onmessage = () => self.postMessage(" + JSON.stringify({ status: 'detected', corners, lines: [] }) + ");",
+    body: "self.onmessage = () => self.postMessage(" + JSON.stringify({ status: 'detected', corners, lines: [], netY: 6.45 }) + ");",
   }));
   let finishTracking!: () => void;
   const trackingGate = new Promise<void>((resolve) => { finishTracking = resolve; });
@@ -436,6 +437,7 @@ test('keeps live distances and the court map visible beside the replay', async (
     const mapGraphic = courtMap.getByRole('img', { name: /Positions shown for Player 2/ });
     await expect(mapGraphic).toBeVisible();
     await expect(mapGraphic.locator('.rally-court-lines')).toBeVisible();
+    await expect(mapGraphic.locator('.rally-court-net')).toHaveAttribute('d', /^M6\.45 /);
     expect(await mapGraphic.evaluate((map) => {
       const lines = map.querySelector('.rally-court-lines')!;
       const marker = map.querySelector('.rally-court-dot')!;

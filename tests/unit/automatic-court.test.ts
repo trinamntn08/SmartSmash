@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { distance, type Point } from '../../src/geometry/projective';
+import { distance, projectPoint, type Point } from '../../src/geometry/projective';
 import { findCourtOffset } from '../../src/analysis/court/court-alignment';
+import { calibrateCourt, courtMidpointY } from '../../src/analysis/court/court-geometry';
 import { findActiveCourt } from '../../src/analysis/court/find-active-court';
+import { createPlayerTracker } from '../../src/analysis/players/assemble-player-tracks';
 
 const width = 480;
 const height = 270;
@@ -85,7 +87,66 @@ function translate(image: Uint8Array, dx: number, dy: number) {
 
 describe('automatic court fitting', () => {
   it('fits the full doubles layout from the original pixels', () => {
-    expectCourt(findActiveCourt(courtFixture([0], 3.05, 0)), 0, 3.05);
+    const result = findActiveCourt(courtFixture([0], 3.05, 0));
+    expectCourt(result, 0, 3.05);
+    expect(result).not.toHaveProperty('netY');
+  }, 15_000);
+
+  it.each([
+    { view: 'centered', cameraX: 3.05, netY: 7.20 },
+    { view: 'rear corner', cameraX: -0.5, netY: 6.20 },
+  ])('improves near-net player classification in a $view view with a biased floor midpoint', ({ cameraX, netY }) => {
+    const fixture = courtFixture([0], cameraX);
+    const left = behindCourt(0, netY, cameraX, 1.55);
+    const right = behindCourt(widthM, netY, cameraX, 1.55);
+    for (const [index, sample] of fixture.samples.entries()) {
+      drawLine(sample, left, right);
+      // The posts are hidden in a minority of the sampled frames.
+      if (index >= 3) {
+        drawLine(sample, behindCourt(0, netY, cameraX), left);
+        drawLine(sample, behindCourt(widthM, netY, cameraX), right);
+      }
+    }
+    const result = findActiveCourt(fixture);
+    expect(result.status).toBe('detected');
+    if (result.status !== 'detected') return;
+    expect(result.netY).toBeDefined();
+    const mapToCourt = calibrateCourt(result.corners)!;
+    const trueMidpoint = projectPoint(mapToCourt, behindCourt(widthM / 2, netY, cameraX))!.y;
+    expect(Math.abs(result.netY! - trueMidpoint)).toBeLessThan(0.20);
+
+    const expectedNear = netY > courtMidpointY;
+    const testY = (netY + courtMidpointY) / 2;
+    const { corners } = result;
+    function includesPlayer(cutoff?: number) {
+      const tracker = createPlayerTracker(corners, 0, { netY: cutoff })!;
+      for (let index = 0; index <= 8; index++) {
+        tracker.addFrame({
+          frameId: String(index),
+          timeUs: index * 250_000,
+          players: [{ groundPx: behindCourt(2 + index * 0.1, testY, cameraX), confidence: 0.95, shirt: null }],
+        });
+      }
+      return tracker.snapshot(2_000_000, true).status === 'tracked';
+    }
+    expect(includesPlayer()).toBe(!expectedNear);
+    expect(includesPlayer(result.netY)).toBe(expectedNear);
+  }, 15_000);
+
+  it('keeps the floor cutoff when the tape is visible but a post base is hidden', () => {
+    const cameraX = 3.05;
+    const fixture = courtFixture([0], cameraX);
+    const netY = 7.20;
+    for (const sample of fixture.samples) {
+      const left = behindCourt(0, netY, cameraX, 1.55);
+      const right = behindCourt(widthM, netY, cameraX, 1.55);
+      drawLine(sample, left, right);
+      drawLine(sample, behindCourt(0, netY, cameraX), left);
+      drawLine(sample, behindCourt(widthM, netY, cameraX, 0.65), right);
+    }
+    const result = findActiveCourt(fixture);
+    expectCourt(result, 0, cameraX);
+    expect(result).not.toHaveProperty('netY');
   }, 15_000);
 
   it('fits dark markings and keeps their contrast when aligning replay frames', () => {

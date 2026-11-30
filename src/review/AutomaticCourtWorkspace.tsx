@@ -64,12 +64,12 @@ export function AutomaticCourtWorkspace({ media, yoloPreview }: {
   useEffect(() => {
     if (!court) return;
     const request = new AbortController();
-    void trackPlayers(media, court.corners, ({ fraction, preview }) => {
+    void trackPlayers(media, court, ({ fraction, preview }) => {
       if (request.signal.aborted) return;
       setPlayerAnalysis((current) => current.status === 'tracking'
         ? { status: 'tracking', fraction, preview: preview ?? current.preview }
         : current);
-    }, request.signal, court.alignment).then((result) => {
+    }, request.signal).then((result) => {
       if (!request.signal.aborted) setPlayerAnalysis(result);
     }).catch(() => {
       if (!request.signal.aborted) setPlayerAnalysis({ status: 'failed' });
@@ -216,7 +216,7 @@ export function AutomaticCourtWorkspace({ media, yoloPreview }: {
         <aside className="automatic-analysis-sidebar" aria-labelledby="automatic-analysis-title">
           <h2 id="automatic-analysis-title" className="sr-only">Replay analysis</h2>
           {(players || (hasImage && trackingInProgress)) && <PlayerAnalytics players={players}
-            presentation scope="recording" trackingInProgress={trackingInProgress} />}
+            presentation scope="recording" trackingInProgress={trackingInProgress} netY={court?.netY} />}
           {analysisStatus}
         </aside>
       </div>,
