@@ -88,6 +88,25 @@ describe('automatic court fitting', () => {
     expectCourt(findCourt(courtFixture([0], 3.05, 0)), 0, 3.05);
   }, 15_000);
 
+  it('fits dark markings and keeps their contrast when aligning replay frames', () => {
+    const fixture = courtFixture([0], 3.05, 0);
+    const samples = fixture.samples.map((image) => image.map((value) => 255 - value));
+    const color = Uint8ClampedArray.from({ length: width * height * 4 }, (_, index) => {
+      const channel = index % 4;
+      const value = samples[0][Math.floor(index / 4)];
+      return channel === 3 ? 255 : value + [15, 0, -18][channel];
+    });
+    const result = findCourt({ ...fixture, samples, color });
+    expectCourt(result, 0, 3.05);
+    if (result.status !== 'detected' || !result.alignment) throw new Error('Expected a dark-line alignment.');
+    expect(result.alignment.darkMarkings).toBe(true);
+    const original = findCourtOffset(result.alignment, samples[4]);
+    const shifted = findCourtOffset(result.alignment, translate(samples[4], 8, -5));
+    expect(original).not.toBeNull();
+    expect(shifted).not.toBeNull();
+    expect(distance({ x: shifted!.x - original!.x, y: shifted!.y - original!.y }, { x: 8, y: -5 })).toBeLessThan(2);
+  }, 15_000);
+
   it('selects the court with activity and abstains when two courts are equally plausible', () => {
     const starts = [0, 7.5];
     const cameraX = 6.8;

@@ -179,7 +179,9 @@ function sameCourt(first: Quad<Point>, second: Quad<Point>): boolean {
   return first.reduce((sum, point, index) => sum + distance(point, second[index]), 0) / 4 < Math.max(width * 0.23, 12);
 }
 
-function fitCourt(input: CourtEvidence, evidence: ReturnType<typeof buildCourtEvidence>, allowReframing: boolean): AutomaticCourtResult {
+function fitCourt(
+  input: CourtEvidence, evidence: ReturnType<typeof buildCourtEvidence>, mode: 'bright' | 'reframed' | 'dark',
+): AutomaticCourtResult {
   const { width, height, motion } = evidence;
   const candidates = findCandidates(evidence);
   if (candidates.length === 0) return { status: 'unavailable', reason: 'insufficient-evidence' };
@@ -191,25 +193,33 @@ function fitCourt(input: CourtEvidence, evidence: ReturnType<typeof buildCourtEv
   const alternative = ranked.find(({ corners }) => !sameCourt(best.corners, corners));
   if (alternative && best.rank - alternative.rank < 0.045) return { status: 'unavailable', reason: 'ambiguous-court' };
 
-  const transform = fitHomography(outline, best.corners)!;
+  // Motion selects the active court. Within a dark-line court, use the fit with the strongest
+  // marking support so a tighter singles boundary does not win by excluding quiet floor.
+  const fit = mode === 'dark' ? candidates.find(({ corners }) => sameCourt(best.corners, corners))! : best;
+  if (mode === 'dark' && fit.score < 0.65) return { status: 'unavailable', reason: 'insufficient-evidence' };
+  const transform = fitHomography(outline, fit.corners)!;
   const lines = floorLines.map(([start, end]) => [projectPoint(transform, start)!, projectPoint(transform, end)!] as const);
-  if (!allowReframing) {
+  if (mode !== 'reframed') {
     if (!hasStableLines(input, evidence.ridges, lines)) return { status: 'unavailable', reason: 'insufficient-evidence' };
-    const alignment = buildCourtAlignment(width, height, evidence.ridges, lines);
-    return { status: 'detected', corners: best.corners, lines, alignment: alignment ?? undefined };
+    const alignment = buildCourtAlignment(width, height, evidence.ridges, lines, mode === 'dark');
+    if (mode === 'dark' && !alignment) return { status: 'unavailable', reason: 'insufficient-evidence' };
+    return { status: 'detected', corners: fit.corners, lines, alignment: alignment ?? undefined };
   }
   const alignment = buildCourtAlignment(width, height, evidence.ridges, lines);
   if (!alignment || !input.samples.every((sample) => findCourtOffset(alignment, sample))) {
     return { status: 'unavailable', reason: 'insufficient-evidence' };
   }
-  return { status: 'detected', corners: best.corners, lines, alignment };
+  return { status: 'detected', corners: fit.corners, lines, alignment };
 }
 
 export function findCourt(input: CourtEvidence): AutomaticCourtResult {
   if (input.samples.length < 2) return { status: 'unavailable', reason: 'insufficient-evidence' };
   const evidence = buildCourtEvidence(input);
-  const result = fitCourt(input, evidence, false);
+  const result = fitCourt(input, evidence, 'bright');
   if (result.status === 'detected' || result.reason === 'ambiguous-court' || !input.color) return result;
   const floor = focusOnFloor(evidence, input.color);
-  return floor ? fitCourt(input, floor, true) : result;
+  const reframed = floor ? fitCourt(input, floor, 'reframed') : result;
+  if (reframed.status === 'detected' || reframed.reason === 'ambiguous-court') return reframed;
+  const dark = { ...input, samples: input.samples.map((sample) => sample.map((value) => 255 - value)) };
+  return fitCourt(dark, buildCourtEvidence(dark), 'dark');
 }

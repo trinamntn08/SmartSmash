@@ -6,10 +6,12 @@ export interface CourtAlignment {
   readonly height: number;
   readonly along: readonly LineProbe[];
   readonly across: readonly LineProbe[];
+  readonly darkMarkings?: true;
 }
 
 export function buildCourtAlignment(
   width: number, height: number, ridges: Float32Array, lines: readonly (readonly [Point, Point])[],
+  darkMarkings = false,
 ): CourtAlignment | null {
   const along: LineProbe[] = [];
   const across: LineProbe[] = [];
@@ -18,12 +20,12 @@ export function buildCourtAlignment(
     probes.push(...lineProbes(line, ridges, width, height, 11));
   }
   if (along.length < 9 || across.length < 9) return null;
-  return { width, height, along, across };
+  return { width, height, along, across, ...(darkMarkings && { darkMarkings: true }) };
 }
 
 /** A small translation must preserve both families of floor markings. */
 export function findCourtOffset(
-  { width, height, along, across }: CourtAlignment, image: Uint8Array, previous?: Point,
+  { width, height, along, across, darkMarkings }: CourtAlignment, image: Uint8Array, previous?: Point,
 ): Point | null {
   const maxX = Math.ceil(width * 0.03);
   const maxY = Math.ceil(height * 0.03);
@@ -38,7 +40,10 @@ export function findCourtOffset(
       const py = y + dy;
       if (px < 4 || px >= width - 4 || py < 4 || py >= height - 4) continue;
       const center = py * width + px;
-      if (image[center] - Math.max(image[center - side], image[center + side]) >= 8) supported++;
+      const a = image[center - side];
+      const b = image[center + side];
+      const contrast = darkMarkings ? Math.min(a, b) - image[center] : image[center] - Math.max(a, b);
+      if (contrast >= 8) supported++;
     }
     return supported / probes.length;
   }
