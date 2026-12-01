@@ -36,6 +36,9 @@ android/local.properties
 .codex/sessions/
 .codex/log/
 .codex/history.jsonl
+.claude/settings.local.json
+.claude/worktrees/
+CLAUDE.local.md
 .idea/
 .vscode/
 .DS_Store

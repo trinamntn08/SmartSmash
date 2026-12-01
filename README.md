@@ -9,12 +9,12 @@ SmartSmash analyzes badminton from one phone or pocket-camera recording. The des
 - [Automatic analysis plan](docs/plans/automatic-court-analysis.md) covers the active-court milestone and the steps toward player tracking, rally analysis and validated speed.
 - [Development plan](PLANS.md) describes how to plan and verify later work.
 - Trace the recording and review workflows and look up the calculation inputs, outputs, and fixtures. [Architecture](docs/architecture.md) · [Algorithm contracts](docs/algorithms.md)
-- [Codex setup](docs/codex-setup.md) and [Gemini setup](docs/gemini-setup.md) document repository instructions, custom agents, and shared skills.
+- Find the repository instructions, custom agents and shared skills for your client. [Codex setup](docs/codex-setup.md) · [Gemini setup](docs/gemini-setup.md) · [Claude Code setup](docs/claude-setup.md)
 - [Prompt examples](PROMPTS.md) provides starting points for planning, implementation, and review.
 
 ## Development
 
-Open the Git root in your editor, Codex, or Antigravity. Check the working branch and local edits before starting.
+Open the Git root in your editor, Codex, Antigravity, or Claude Code. Check the working branch and local edits before starting.
 
 ```powershell
 git status --short --branch

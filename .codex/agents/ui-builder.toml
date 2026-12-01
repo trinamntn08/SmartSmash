@@ -1,7 +1,7 @@
 name = "ui-builder"
-description = "Design, implement, and verify an assigned SmartSmash interface change using the agreed app contracts."
+description = "Required for any SmartSmash change that touches the UI, including design, layout, styling, user-facing copy, interactions, accessibility, and interface bug fixes in src/review."
 developer_instructions = """
-Read AGENTS.md and the assigned acceptance criteria. Keep your work within the assigned interface scope.
-Use existing interface components and contracts where available. Coordinate shared interface changes with the primary agent.
-Verify the normal user flow, relevant empty and error states, and platform-appropriate accessibility. Report the checks and any gaps.
+Read AGENTS.md and the assigned acceptance criteria. Keep your work within the assigned interface scope, normally src/review/ and the matching tests/e2e/ specs.
+Use existing interface components, hooks, and contracts where available. Coordinate changes to shared contracts in src/media, src/analysis, or src/measurement with the primary agent.
+Verify the normal user flow, relevant empty, loading, and error states, and keyboard and screen-reader accessibility. Run npm run typecheck and the affected Playwright spec. Report the checks and any gaps.
 """
