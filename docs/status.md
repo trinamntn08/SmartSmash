@@ -55,6 +55,8 @@
 
 ## Next milestone
 
+The algorithm improvement investigation compared the proposal with `main`. The baseline typecheck, 144 unit tests and 10 focused Chrome tests passed. Next, establish source-linked labels and stage timings for paired comparisons. The first proposed app change aligns active-play side assignment with the detected net. [Algorithm improvement plan](plans/algorithm-improvements.md)
+
 Validate court selection and movement estimates for the half nearest the camera on raw centered and rear-corner views. Any analysis, including future speed, obtains its geometry and timing automatically from the recording. [Automatic analysis plan](plans/automatic-court-analysis.md) · [Product goals](../GOALS.md)
 
 Profile progressive near-side tracking across devices before extending it to live camera analysis. Measure analysis latency, playback drops, and tracking quality. [Recording playback and real-time analysis](plans/recording-playback.md)
