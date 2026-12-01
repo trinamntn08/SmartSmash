@@ -5,7 +5,7 @@ import { detectCourt } from '../analysis/court/detect-court';
 import type { AutomaticCourtResult } from '../analysis/court/detect-court';
 import { playerMovementAt } from '../analysis/players/player-movement';
 import { trackPlayers } from '../analysis/players/track-players';
-import type { AutomaticPlayersResult, TrackedPlayers } from '../analysis/players/track-players';
+import type { AutomaticPlayersResult, PlayerTrackingProgress, TrackedPlayers } from '../analysis/players/track-players';
 import { activePlayAt } from '../analysis/rally/active-play';
 import type { ActivePlayAnalysis } from '../analysis/rally/active-play';
 import { analyzeActivePlay } from '../analysis/rally/analyze-active-play';
@@ -41,6 +41,8 @@ export function AutomaticCourtWorkspace({ media, yoloPreview }: {
   const frame = frames[position];
   const tracking = playerAnalysis.status === 'tracking' ? playerAnalysis : null;
   const tracked = playerAnalysis.status === 'tracked' ? playerAnalysis : tracking?.preview;
+
+  // Step 1. Detect the court when a recording opens.
   function startCourtDetection() {
     const request = new AbortController();
 
@@ -61,22 +63,38 @@ export function AutomaticCourtWorkspace({ media, yoloPreview }: {
 
   useEffect(startCourtDetection, [media]);
 
+  // Step 2. Once the court is detected, track near-side players and report progress.
   useEffect(() => {
     if (!court) return;
     const request = new AbortController();
-    void trackPlayers(media, court.corners, ({ fraction, preview }) => {
+
+    function onProgress({ fraction, preview }: PlayerTrackingProgress) {
       if (request.signal.aborted) return;
-      setPlayerAnalysis((current) => current.status === 'tracking'
-        ? { status: 'tracking', fraction, preview: preview ?? current.preview }
-        : current);
-    }, request.signal, court.alignment).then((result) => {
-      if (!request.signal.aborted) setPlayerAnalysis(result);
+      setPlayerAnalysis((current) => {
+        if (current.status !== 'tracking') {
+          return current;
+        }
+
+        return {
+          status: 'tracking',
+          fraction,
+          preview: preview ?? current.preview,
+        };
+      });
+    }
+
+    void trackPlayers(media, court.corners, onProgress, request.signal, court.alignment).then((result) => {
+      if (!request.signal.aborted)
+        setPlayerAnalysis(result);
     }).catch(() => {
-      if (!request.signal.aborted) setPlayerAnalysis({ status: 'failed' });
+      if (!request.signal.aborted)
+        setPlayerAnalysis({ status: 'failed' });
     });
     return () => request.abort();
   }, [court, media]);
 
+  // Step 3. Once the court is detected, analyze rallies in parallel with player tracking.
+  // Update the replay as snapshots arrive.
   useEffect(() => {
     if (!court) return;
     const request = new AbortController();
