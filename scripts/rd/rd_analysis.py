@@ -19,6 +19,7 @@ import numpy as np
 DIRECTORY = Path(__file__).resolve().parent
 ROOT = DIRECTORY.parents[1]
 MODEL = ROOT / ".tmp/web-public/player-model/efficientdet_lite0_int8.tflite"
+DEFAULT_COURT_MAP = {"width": 6.1, "length": 13.4, "netY": 6.7}
 
 
 def analyze_court(video: Path) -> dict:
@@ -100,10 +101,41 @@ def analyze_replay(video: Path, court: dict, publish, cancelled):
             process.stdout.close()
 
 
+def point_on_edge(edge, time_us):
+    start, end, _, _, _, (from_x, from_y), (to_x, to_y) = edge
+    fraction = (time_us - start) / (end - start)
+    return from_x + fraction * (to_x - from_x), from_y + fraction * (to_y - from_y)
+
+
+def court_player_at(track, time_us, previous, trail_duration_us):
+    """Use the same marks, connected edges and trail cutoff as the web replay."""
+    marks, edges = track["marks"], track["edges"]
+    index = bisect_left(marks, time_us, key=itemgetter(0))
+    if index < len(marks) and marks[index][0] == time_us:
+        point = marks[index][1]
+    elif previous >= 0 and time_us <= edges[previous][1]:
+        point = point_on_edge(edges[previous], time_us)
+    else:
+        point = None
+
+    cutoff = time_us - trail_duration_us
+    first = bisect_right(edges, cutoff, key=itemgetter(1))
+    trails = []
+    prior_end = None
+    for edge in edges[first:previous + 1]:
+        start, end = max(edge[0], cutoff), min(edge[1], time_us)
+        if start != prior_end:
+            trails.append([point_on_edge(edge, start)])
+        trails[-1].append(point_on_edge(edge, end))
+        prior_end = end
+    return {"id": track["id"], "name": track["name"], "point": point, "trails": trails}
+
+
 def replay_metrics_at(snapshot, index):
     snapshot = snapshot or {}
     times = snapshot.get("timesUs", [])
-    metrics = {"distances": [], "distanceStatus": "Analyzing…"}
+    court_map = {**snapshot.get("courtMap", DEFAULT_COURT_MAP), "players": []}
+    metrics = {"distances": [], "distanceStatus": "Analyzing…", "courtMap": court_map}
     reasons = []
     for metric in ("elapsed", "shots", "speed"):
         runs = snapshot.get(metric)
@@ -136,12 +168,14 @@ def replay_metrics_at(snapshot, index):
                 previous = bisect_left(edges, time_us, key=itemgetter(0)) - 1
                 display = "—"
                 if previous >= 0 and elapsed_us > 0:
-                    start, end, length, prior_length, prior_time = edges[previous]
+                    start, end, length, prior_length, prior_time = edges[previous][:5]
                     duration = min(time_us, end) - start
                     distance = prior_length + length * duration / (end - start)
                     coverage = math.floor(100 * (prior_time + duration) / elapsed_us + 0.5)
                     display = f"{distance:.1f} m · {coverage}% coverage"
                 metrics["distances"].append((track["name"], display))
+                if "marks" in track:
+                    court_map["players"].append(court_player_at(track, time_us, previous, distances["trailDurationUs"]))
     metrics["note"] = " ".join(dict.fromkeys(reasons))
     return metrics
 

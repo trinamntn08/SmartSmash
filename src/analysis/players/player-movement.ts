@@ -3,7 +3,7 @@ import type { Matrix3, Point, Quad } from '../../geometry/projective';
 import { calibrateCourt } from '../court/court-geometry';
 
 export const maxGroundGapUs = 500_000;
-const trailDurationUs = 2_000_000;
+export const playerTrailDurationUs = 2_000_000;
 
 export interface GroundMark {
   readonly frameId: string;
@@ -117,7 +117,7 @@ function interpolate(edge: TrackEdge, time: number, [from, to]: readonly [Point,
 }
 
 function recentTrail(edges: readonly TrackEdge[], time: number): Point[][] {
-  const cutoff = time - trailDurationUs;
+  const cutoff = time - playerTrailDurationUs;
   const paths: Point[][] = [];
   let endTime: number | null = null;
   for (const edge of edges) {

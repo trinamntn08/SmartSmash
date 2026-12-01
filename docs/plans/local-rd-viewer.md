@@ -2,7 +2,7 @@
 
 ## Outcome
 
-Open a chosen file in a native Windows viewer, inspect the fitted court, net, and person boxes, and see replay measurements at the displayed frame. Rerun analysis against the same source after changing an algorithm.
+Open a chosen file in a native Windows viewer, inspect the fitted court, net, and person boxes, and see replay measurements and a top-down court map at the displayed frame. Rerun analysis against the same source after changing an algorithm.
 
 ## Scope and implementation
 
@@ -17,6 +17,7 @@ Open a chosen file in a native Windows viewer, inspect the fitted court, net, an
 - The court adapter returns the evidence-backed net when available. It can project a dashed estimate from the fitted floor and standard post height. Both use the court's frame alignment and visibility control. Only the evidence-backed net position can adjust the near-side cutoff used by player tracking.
 - After court detection, a loopback Chrome session runs the existing recording indexer, active-play analysis, contact evidence, and player tracker. The bridge checks the native frame count and image geometry before displaying results. It publishes progress from both analysis workers. The viewer looks up metrics at the current presentation frame and cancels the bridge when switching recordings, rerunning, or closing.
 - The native elapsed clock tracks supported active play. A `~` shot count is development evidence. Distances accumulate over tracked portions for near-side players and include time coverage. Speed follows the shared timing and flight reference rules. Unsupported recordings can still use native playback and the overlays where supported.
+- The court map uses the same player marks and connected movement segments as the distances and web replay. It keeps stable player colors, draws the detected net cutoff when available, and limits trails to the two seconds before the displayed frame. Current markers are withheld through tracking gaps, and separate trail segments preserve the gaps.
 
 ## Verification
 
@@ -30,3 +31,4 @@ Run the npm command with a local clip and with the file picker. Inspect playback
 - The file picker opened four local AVC recordings in the same Windows viewer, including `aTuan.mp4` and the 16-minute mixed-doubles match. Cold analysis took 3.6–5.6 seconds per recording. All 13 directly sought samples matched the sequential samples byte for byte in each recording. Visual checks at the start, middle, and 80% of each recording showed the outline on the visible court markings. The match's first frame used an offset of about 27 pixels right and 12 up. The generated clip without court markings still returned insufficient evidence.
 - The native replay smoke test opened `aTuan.mp4` and stepped and sought between frames 164 and 1,001. At frame 1,001 it displayed `~00:31.7` active play, `~8` experimental shots, and near-side distances of `24.4 m` and `24.3 m` with 44% and 46% coverage. Smash speed was unavailable for this recording. The amber net followed the outline when seeking and resizing. Hiding the court also hid the net. The mixed-doubles excerpt returned a detected net, the dark-line clip returned a dashed estimate, and the no-court control returned neither.
 - Rerun and close cancelled in-flight replay analysis. Stub tests exercised file replacement, partial failure, and unaligned frames. The bridge rejected a mismatched native frame index. Type checking, all 154 unit tests, the production build, and the Python and Node syntax checks passed. Native screen-reader verification remains open.
+- The native court map received two player positions and their connected trails at frame 164 of `aTuan.mp4`. A seek beyond the analyzed prefix returned no positions. Tk checks exercised playback, keyboard stepping, seeking, file replacement, tracking gaps, and resize down to 630 × 440. Three Python map tests checked interpolation, gap separation, the two-second cutoff, and empty states. Type checking, the production build, 19 player and rally unit tests, and the focused Chrome court-map regression passed.

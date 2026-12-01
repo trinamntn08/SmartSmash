@@ -115,6 +115,80 @@ def format_time(milliseconds):
     return f"{minutes:02d}:{seconds:02d}.{fraction:03d}"
 
 
+class CourtMap(tk.Frame):
+    background = "#0D1D28"
+    player_colors = ("#FF786A", "#59D6F3", "#FFCE68", "#C58AF9")
+
+    def __init__(self, parent):
+        super().__init__(parent, bg=self.background, highlightbackground="#395463", highlightthickness=1)
+        self.payload = None
+        self.status = tk.StringVar(master=self)
+        tk.Label(self, text="Court map", bg=self.background, fg="#F1F8FC", font=("Segoe UI", 11, "bold")).pack(
+            anchor="w", padx=10, pady=(7, 0),
+        )
+        self.status_label = tk.Label(self, textvariable=self.status, bg=self.background, fg="#BCD1DC",
+                                     font=("Segoe UI", 8), justify="left", anchor="w", wraplength=170)
+        self.status_label.pack(side="bottom", fill="x", padx=10, pady=(0, 7))
+        self.canvas = tk.Canvas(self, bg=self.background, width=1, height=1, highlightthickness=0, takefocus=False)
+        self.canvas.pack(fill="both", expand=True, padx=4)
+        self.canvas.bind("<Configure>", lambda _event: self.draw())
+        parent.bind("<Configure>", self.fit)
+
+    def fit(self, event):
+        self.place(relwidth=1, height=min(event.height, round(event.width * 0.53) + 52))
+        self.status_label.configure(wraplength=max(1, event.width - 22))
+
+    def update_map(self, payload, empty_status):
+        present = [player["name"] for player in payload["players"] if player["point"] is not None]
+        status = f"Positions for {', '.join(present)}" if present else empty_status
+        if self.status.get() != status:
+            self.status.set(status)
+        if payload != self.payload:
+            self.payload = payload
+            self.draw()
+
+    def draw(self):
+        canvas = self.canvas
+        canvas.delete("all")
+        if self.payload is None or min(canvas.winfo_width(), canvas.winfo_height()) < 4:
+            return
+        width, length, net = (self.payload[key] for key in ("width", "length", "netY"))
+        scale = min(canvas.winfo_width() / (length + 2), canvas.winfo_height() / (width + 2))
+        x0 = (canvas.winfo_width() - length * scale) / 2
+        y0 = (canvas.winfo_height() - width * scale) / 2
+
+        def point(u, v):
+            return x0 + u * scale, y0 + v * scale
+
+        def court_line(u1, v1, u2, v2, color="#93AFBF", weight=1):
+            canvas.create_line(*point(u1, v1), *point(u2, v2), fill=color, width=weight)
+
+        canvas.create_rectangle(*point(0, 0), *point(length, width), fill="#1C3848", outline="#93AFBF")
+        mid = length / 2
+        for u in (0.76, mid - 1.98, mid + 1.98, length - 0.76):
+            court_line(u, 0, u, width)
+        for v in (0.46, width - 0.46):
+            court_line(0, v, length, v)
+        court_line(0, width / 2, mid - 1.98, width / 2)
+        court_line(mid + 1.98, width / 2, length, width / 2)
+        court_line(net, -0.3, net, width + 0.3, "#EFF8FE", 2)
+
+        for index, player in enumerate(self.payload["players"]):
+            identifier = player["id"]
+            color_index = int(identifier) - 1 if identifier.isdecimal() else index
+            color = self.player_colors[color_index % len(self.player_colors)]
+            for trail in player["trails"]:
+                if len(trail) >= 2:
+                    pixels = [value for x, y in trail for value in point(y, width - x)]
+                    canvas.create_line(*pixels, fill=color, width=2, capstyle="round", joinstyle="round", tags="trail")
+            if player["point"] is not None:
+                x, y = player["point"]
+                cx, cy = point(y, width - x)
+                radius = max(3, scale * 0.19)
+                canvas.create_oval(cx - radius, cy - radius, cx + radius, cy + radius,
+                                   fill=color, outline="#EFF8FE", width=1.5, tags="player")
+
+
 class Viewer:
     def __init__(self, root):
         self.root = root
@@ -203,9 +277,17 @@ class Viewer:
         note.grid(row=2, column=0, columnspan=4, sticky="w")
         metrics.bind("<Configure>", lambda event: note.configure(wraplength=max(1, event.width - 4)))
 
-        self.canvas = tk.Canvas(wrapper, bg="#0E1620", highlightthickness=0, takefocus=False, width=1, height=1)
-        self.canvas.grid(row=3, column=0, sticky="nsew")
+        stage = ttk.Frame(wrapper)
+        stage.grid(row=3, column=0, sticky="nsew")
+        stage.columnconfigure(0, weight=2, uniform="stage")
+        stage.columnconfigure(1, weight=1, uniform="stage")
+        stage.rowconfigure(0, weight=1)
+        self.canvas = tk.Canvas(stage, bg="#0E1620", highlightthickness=0, takefocus=False, width=1, height=1)
+        self.canvas.grid(row=0, column=0, sticky="nsew")
         self.canvas.bind("<Configure>", self.queue_render)
+        sidebar = ttk.Frame(stage)
+        sidebar.grid(row=0, column=1, sticky="nsew", padx=(12, 0))
+        self.court_map = CourtMap(sidebar)
 
         controls = ttk.Frame(wrapper)
         controls.grid(row=4, column=0, sticky="ew", pady=(10, 8))
@@ -428,14 +510,15 @@ class Viewer:
         self.update_replay_metrics()
 
     def update_replay_metrics(self):
+        metrics = replay_metrics_at(self.replay_snapshot, self.frame.index if self.frame is not None else 0)
         if self.frame is None or (self.replay_error is not None and self.replay_snapshot is None):
             value = "—" if self.frame is None else "Unavailable"
             for variable in self.replay_values.values():
                 variable.set(value)
             self.replay_note.set(self.replay_error or "Open a video to analyze its replay.")
+            self.court_map.update_map(metrics["courtMap"], "No video open" if self.frame is None else "Player positions unavailable")
             return
 
-        metrics = replay_metrics_at(self.replay_snapshot, self.frame.index)
         for key in ("elapsed", "shots", "speed"):
             value = metrics[key]
             if self.replay_error and value == "Analyzing…":
@@ -445,6 +528,8 @@ class Viewer:
         distance_status = metrics.get("distanceStatus", "Unavailable") if not self.replay_error else "Unavailable"
         self.replay_values["distances"].set(distances or distance_status)
         self.replay_note.set(" ".join(filter(None, (metrics["note"], self.replay_error))))
+        map_status = "No player positions at this frame" if distance_status == "Unavailable" else distance_status
+        self.court_map.update_map(metrics["courtMap"], map_status)
 
     def queue_render(self, _event):
         if self.render_timer is None:

@@ -1,7 +1,9 @@
 import type { CourtAlignment } from '../../src/analysis/court/court-alignment';
+import { courtMidpointY, doublesCourt } from '../../src/analysis/court/court-geometry';
 import { mapQuad, type Quad } from '../../src/geometry/projective';
 import { trackPlayers } from '../../src/analysis/players/track-players';
 import type { TrackedPlayers } from '../../src/analysis/players/track-players';
+import { playerTrailDurationUs } from '../../src/analysis/players/player-movement';
 import { activePlayAt } from '../../src/analysis/rally/active-play';
 import type { ActivePlayAnalysis } from '../../src/analysis/rally/active-play';
 import { analyzeActivePlay } from '../../src/analysis/rally/analyze-active-play';
@@ -62,12 +64,13 @@ function shotMetric(active: ActivePlayAnalysis, timeUs: number): Metric {
   return view.status === 'partial' ? [`${view.count} partial`, 'Gaps may contain additional shots.'] : [String(view.count)];
 }
 
-function distanceSeries(preview: TrackedPlayers) {
+function movementSeries(preview: TrackedPlayers) {
   return {
-    startUs: preview.startUs, endUs: preview.endUs,
-    tracks: preview.tracks.tracks.map(({ name, edges }) => ({
-      name, edges: edges.map(({ fromTime, toTime, distanceM, earlierDistanceM, earlierTimeUs }) =>
-        [fromTime, toTime, distanceM, earlierDistanceM, earlierTimeUs]),
+    startUs: preview.startUs, endUs: preview.endUs, trailDurationUs: playerTrailDurationUs,
+    tracks: preview.tracks.tracks.map(({ id, name, marks, edges }) => ({
+      id, name, marks: marks.map(({ time, pointM }) => [time, pointM && [pointM.x, pointM.y]]),
+      edges: edges.map(({ fromTime, toTime, distanceM, earlierDistanceM, earlierTimeUs, from, to }) =>
+        [fromTime, toTime, distanceM, earlierDistanceM, earlierTimeUs, [from.x, from.y], [to.x, to.y]]),
     })),
   };
 }
@@ -87,7 +90,8 @@ export async function analyzeNativeReplay(recording: File, native: NativeCourt, 
     const court = { status: 'detected' as const, corners, lines: [], alignment: native.alignment, netY: native.netY };
     const timesUs = media.index.frames.map(({ presentationUs }) => presentationUs);
     const speed = recordingSpeedIndex(media.index.frames);
-    report({ timesUs, speed: metricRuns(timesUs, (timeUs) => {
+    const courtMap = { width: doublesCourt.widthM, length: doublesCourt.lengthM, netY: native.netY ?? courtMidpointY };
+    report({ timesUs, courtMap, speed: metricRuns(timesUs, (timeUs) => {
       const view = speedAt(speed, timeUs);
       if (view.status === 'unavailable') return ['Unavailable', view.reason];
       if (view.status === 'analyzing') return ['Analyzing…'];
@@ -103,9 +107,9 @@ export async function analyzeNativeReplay(recording: File, native: NativeCourt, 
         shots: metricRuns(timesUs, (time) => shotMetric(snapshot, time)) });
     }, signal).catch(() => { report({ activeFailed: true }); });
     const players = trackPlayers(media, court, ({ fraction, preview }) => {
-      report({ tracking: Math.round(fraction * 100), ...(preview && { distances: distanceSeries(preview) }) });
+      report({ tracking: Math.round(fraction * 100), ...(preview && { distances: movementSeries(preview) }) });
     }, signal).then((tracked) => {
-      report({ tracking: null, distances: tracked.status === 'tracked' ? distanceSeries(tracked) : null });
+      report({ tracking: null, distances: tracked.status === 'tracked' ? movementSeries(tracked) : null });
     }).catch(() => { report({ tracking: null, distances: null }); });
     await Promise.all([active, players]);
   } finally {

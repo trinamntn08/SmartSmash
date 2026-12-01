@@ -86,6 +86,8 @@ The first launch installs Python dependencies into `.tmp/rd-venv` and downloads 
 
 Seek or step through the video to inspect person boxes, court lines, and the amber net overlay. A dashed net is projected from the floor fit. The court and net follow the same frame alignment. **Elapsed time**, **Shots played**, **Smash speed**, and **Player distances** follow the displayed frame. On supported AVC MP4s, elapsed time estimates active play, experimental shot counts use `~`, and near-side distances include tracking coverage. Smash speed requires verified capture timing and flight geometry. The viewer shows when that evidence is unavailable.
 
+**Court map** shows the tracked players from above with their recent movement trails. It follows playback and paused seeks, uses the same players as the distance estimates, and leaves gaps in the trails when tracking loses a player.
+
 Toggle either overlay while reviewing. Person inference can slow playback. Use **Rerun analysis** to test changes against the open video. Sampled pixels are cached in `.tmp/rd-court-cache` so a rerun can skip court-sample decoding. [Local viewer plan and checks](docs/plans/local-rd-viewer.md)
 
 ## Automatic active-play timing
