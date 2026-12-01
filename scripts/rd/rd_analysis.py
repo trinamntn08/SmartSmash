@@ -2,8 +2,14 @@
 
 import json
 import math
+from bisect import bisect_left, bisect_right
+from operator import itemgetter
 from pathlib import Path
+from queue import Empty, Queue
 import subprocess
+from tempfile import TemporaryFile
+from threading import Thread
+from time import monotonic
 
 import cv2
 import mediapipe as mp
@@ -11,7 +17,8 @@ import numpy as np
 
 
 DIRECTORY = Path(__file__).resolve().parent
-MODEL = DIRECTORY.parents[1] / ".tmp/web-public/player-model/efficientdet_lite0_int8.tflite"
+ROOT = DIRECTORY.parents[1]
+MODEL = ROOT / ".tmp/web-public/player-model/efficientdet_lite0_int8.tflite"
 
 
 def analyze_court(video: Path) -> dict:
@@ -32,6 +39,111 @@ def analyze_court(video: Path) -> dict:
     if result.returncode:
         raise RuntimeError(result.stderr.strip() or "Court analysis could not read this recording.")
     return json.loads(result.stdout)
+
+
+def analyze_replay(video: Path, court: dict, publish, cancelled):
+    if cancelled():
+        return
+    if not (ROOT / "node_modules/vite/package.json").is_file():
+        raise RuntimeError("Run npm ci in this checkout to enable replay metrics.")
+    with TemporaryFile() as errors:
+        process = subprocess.Popen(
+            ["node", str(DIRECTORY / "replay-cli.mjs"), str(video)],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors,
+            text=True, encoding="utf-8", errors="replace",
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        messages = Queue()
+
+        def read_messages():
+            try:
+                for line in process.stdout:
+                    messages.put(line)
+            finally:
+                messages.put(None)
+
+        reader = Thread(target=read_messages, daemon=True)
+        reader.start()
+        try:
+            process.stdin.write(json.dumps(court) + "\n")
+            process.stdin.flush()
+            snapshot = {}
+            deadline = monotonic() + 120
+            while not cancelled():
+                try:
+                    line = messages.get(timeout=0.1)
+                except Empty:
+                    if monotonic() >= deadline:
+                        raise RuntimeError("Replay analysis stopped responding.")
+                    continue
+                if line is None:
+                    status = process.wait(timeout=5)
+                    if status:
+                        errors.seek(0)
+                        detail = errors.read().decode("utf-8", errors="replace").strip().splitlines()
+                        raise RuntimeError(detail[0] if detail else "Replay analysis could not finish.")
+                    return
+                deadline = monotonic() + 120
+                snapshot.update(json.loads(line))
+                publish(snapshot.copy())
+        finally:
+            try:
+                process.stdin.close()  # Ending stdin asks the bridge to close its Chrome session.
+            except BrokenPipeError:
+                pass
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+            reader.join(timeout=1)
+            process.stdout.close()
+
+
+def replay_metrics_at(snapshot, index):
+    snapshot = snapshot or {}
+    times = snapshot.get("timesUs", [])
+    metrics = {"distances": [], "distanceStatus": "Analyzing…"}
+    reasons = []
+    for metric in ("elapsed", "shots", "speed"):
+        runs = snapshot.get(metric)
+        if runs and 0 <= index < len(times):
+            _, display, reason = runs[bisect_right(runs, index, key=itemgetter(0)) - 1]
+        elif times and not 0 <= index < len(times):
+            display, reason = "Unavailable", "Replay analysis did not match this video frame."
+        else:
+            display, reason = "Analyzing…", None
+        if display == "Analyzing…" and metric != "speed" and snapshot.get("activeFailed"):
+            display, reason = "Unavailable", "Rally analysis did not reach this frame."
+        metrics[metric] = display
+        if reason:
+            reasons.append(reason)
+
+    distances = snapshot.get("distances")
+    tracking = snapshot.get("tracking")
+    if tracking is not None:
+        metrics["distanceStatus"] = f"Tracking {tracking}%…"
+    elif "tracking" in snapshot:
+        metrics["distanceStatus"] = "Unavailable"
+        if not distances:
+            reasons.append("Near-side tracking did not find reliable player movement.")
+    if distances and 0 <= index < len(times):
+        time_us = times[index]
+        elapsed_us = time_us - distances["startUs"]
+        if 0 <= elapsed_us and time_us <= distances["endUs"]:
+            for track in distances["tracks"]:
+                edges = track["edges"]
+                previous = bisect_left(edges, time_us, key=itemgetter(0)) - 1
+                display = "—"
+                if previous >= 0 and elapsed_us > 0:
+                    start, end, length, prior_length, prior_time = edges[previous]
+                    duration = min(time_us, end) - start
+                    distance = prior_length + length * duration / (end - start)
+                    coverage = math.floor(100 * (prior_time + duration) / elapsed_us + 0.5)
+                    display = f"{distance:.1f} m · {coverage}% coverage"
+                metrics["distances"].append((track["name"], display))
+    metrics["note"] = " ".join(dict.fromkeys(reasons))
+    return metrics
 
 
 class CourtFrameAligner:

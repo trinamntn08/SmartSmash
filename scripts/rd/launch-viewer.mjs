@@ -37,7 +37,8 @@ async function main() {
     run(python, ['-m', 'pip', 'install', '--disable-pip-version-check', '-r', requirements]);
     await writeFile(setupMarker, manifest);
   }
-  run(process.execPath, [join(root, 'scripts', 'prepare-player-model.mjs'), '--model-only']);
+  const hasBrowserRuntime = existsSync(join(root, 'node_modules', '@mediapipe', 'tasks-vision', 'wasm'));
+  run(process.execPath, [join(root, 'scripts', 'prepare-player-model.mjs'), ...(hasBrowserRuntime ? [] : ['--model-only'])]);
   run(python, [join(directory, 'viewer.py'), ...process.argv.slice(2)]);
 }
 

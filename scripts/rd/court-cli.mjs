@@ -20,6 +20,9 @@ registerHooks({
 
 const { findActiveCourt } = await import('../../src/analysis/court/find-active-court.ts');
 const { readCourtLuminance } = await import('../../src/analysis/court/court-alignment.ts');
+const { calibrateCourt } = await import('../../src/analysis/court/court-geometry.ts');
+const { estimateCourtNet } = await import('../../src/analysis/court/court-net.ts');
+const { invertMatrix3 } = await import('../../src/geometry/projective.ts');
 
 function run(tool, args, maxBuffer, timeout = 120_000) {
   try {
@@ -158,11 +161,18 @@ async function main() {
   const result = findActiveCourt({ width, height, samples, color }, { checkWeakBrightFit: true });
   const base = { status: result.status, width: sourceWidth, height: sourceHeight, fitMs: Math.round(performance.now() - start) };
   const point = ({ x, y }) => [x * sourceWidth / width, y * sourceHeight / height];
-  const output = result.status === 'detected' ? {
+  if (result.status !== 'detected') {
+    console.log(JSON.stringify({ ...base, reason: result.reason }));
+    return;
+  }
+  const toCourt = result.net ? null : calibrateCourt(result.corners);
+  const toImage = toCourt && invertMatrix3(toCourt);
+  const net = result.net ?? (toImage && estimateCourtNet(toImage, width, height));
+  console.log(JSON.stringify({
     ...base, corners: result.corners.map(point), lines: result.lines.map((line) => line.map(point)),
-    alignment: result.alignment,
-  } : { ...base, reason: result.reason };
-  console.log(JSON.stringify(output));
+    alignment: result.alignment, netY: result.netY,
+    ...(net && { net: net.map(point), netEstimated: !result.net }),
+  }));
 }
 
 await main().catch((error) => {

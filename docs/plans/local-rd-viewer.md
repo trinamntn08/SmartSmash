@@ -2,7 +2,7 @@
 
 ## Outcome
 
-Open a chosen file in a native Windows viewer, see the fitted court and person boxes over the video, and run a changed court algorithm again against the same source.
+Open a chosen file in a native Windows viewer, inspect the fitted court, net, and person boxes, and see replay measurements at the displayed frame. Rerun analysis against the same source after changing an algorithm.
 
 ## Scope and implementation
 
@@ -11,6 +11,12 @@ Open a chosen file in a native Windows viewer, see the fitted court and person b
 - Native samples can make a weak bright-line fit pass before the fitter checks dark lines. The adapter asks the fitter to check dark markings when a bright result falls below the dark-pass score threshold. A dark result must pass the existing marking strength, stability, and alignment checks to replace it.
 - The native person adapter runs the verified EfficientDet model over the displayed frame. It returns person boxes and confidence for inspection. The overlay labels refer to detections for that frame.
 - The first launch prepares an isolated Python environment and verifies the model. The development command works independently of the web and Android builds. [Runtime decision](../decisions/0011-use-a-native-rd-viewer.md)
+
+### Native replay metrics and net
+
+- The court adapter returns the evidence-backed net when available. It can project a dashed estimate from the fitted floor and standard post height. Both use the court's frame alignment and visibility control. Only the evidence-backed net position can adjust the near-side cutoff used by player tracking.
+- After court detection, a loopback Chrome session runs the existing recording indexer, active-play analysis, contact evidence, and player tracker. The bridge checks the native frame count and image geometry before displaying results. It publishes progress from both analysis workers. The viewer looks up metrics at the current presentation frame and cancels the bridge when switching recordings, rerunning, or closing.
+- The native elapsed clock tracks supported active play. A `~` shot count is development evidence. Distances accumulate over tracked portions for near-side players and include time coverage. Speed follows the shared timing and flight reference rules. Unsupported recordings can still use native playback and the overlays where supported.
 
 ## Verification
 
@@ -22,3 +28,5 @@ Run the npm command with a local clip and with the file picker. Inspect playback
 - The original native fit missed the two approximately marked near corners of the dark-line sample by about 205 source pixels on average. The updated adapter returned the same four source corners as production Chrome on `aTuan.mp4`, and Chrome displayed the overlay at frame 164. The adapter preserved the previous corners on two other recordings and returned insufficient evidence on the synthetic clip without court markings. The mixed-marking unit regression checks that a partial bright layout does not hide a complete dark court in the native path.
 - The native launcher displayed the overlay on the painted doubles lines in `aTuan.mp4`. **Rerun analysis** restored the aligned overlay using cached pixels. `npm run typecheck`, `npm run test:unit` (144 tests), and `npm run build` passed.
 - The file picker opened four local AVC recordings in the same Windows viewer, including `aTuan.mp4` and the 16-minute mixed-doubles match. Cold analysis took 3.6–5.6 seconds per recording. All 13 directly sought samples matched the sequential samples byte for byte in each recording. Visual checks at the start, middle, and 80% of each recording showed the outline on the visible court markings. The match's first frame used an offset of about 27 pixels right and 12 up. The generated clip without court markings still returned insufficient evidence.
+- The native replay smoke test opened `aTuan.mp4` and stepped and sought between frames 164 and 1,001. At frame 1,001 it displayed `~00:31.7` active play, `~8` experimental shots, and near-side distances of `24.4 m` and `24.3 m` with 44% and 46% coverage. Smash speed was unavailable for this recording. The amber net followed the outline when seeking and resizing. Hiding the court also hid the net. The mixed-doubles excerpt returned a detected net, the dark-line clip returned a dashed estimate, and the no-court control returned neither.
+- Rerun and close cancelled in-flight replay analysis. Stub tests exercised file replacement, partial failure, and unaligned frames. The bridge rejected a mismatched native frame index. Type checking, all 154 unit tests, the production build, and the Python and Node syntax checks passed. Native screen-reader verification remains open.

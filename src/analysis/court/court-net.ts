@@ -31,6 +31,21 @@ function projectPostTop(transform: Matrix3, width: number, height: number) {
   ], point);
 }
 
+/** Project the standard net from the floor fit for the R&D viewer's estimated overlay. */
+export function estimateCourtNet(transform: Matrix3, width: number, height: number): Quad<Point> | undefined {
+  const topAt = projectPostTop(transform, width, height);
+  const left = { x: 0, y: courtMidpointY };
+  const right = { x: doublesCourt.widthM, y: courtMidpointY };
+  const leftBase = projectPoint(transform, left);
+  const rightBase = projectPoint(transform, right);
+  const leftTop = topAt(left, postHeightM);
+  const rightTop = topAt(right, postHeightM);
+  if (!leftBase || !rightBase || !leftTop || !rightTop || rightBase.x - leftBase.x < 45
+    || leftBase.y - leftTop.y < 12 || rightBase.y - rightTop.y < 12) return undefined;
+  const points = [leftBase, leftTop, rightTop, rightBase] as const;
+  return points.every(({ x, y }) => x >= 0 && x < width && y >= 0 && y < height) ? points : undefined;
+}
+
 function stripe(
   image: Uint8Array, width: number, height: number, first: Point, second: Point, brightOnly = false,
 ) {

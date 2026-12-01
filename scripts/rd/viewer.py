@@ -6,7 +6,7 @@ import tkinter as tk
 from dataclasses import dataclass
 from pathlib import Path
 from queue import Empty, Queue
-from threading import Condition, Thread
+from threading import Condition, Event, Thread
 from time import monotonic
 from tkinter import filedialog, ttk
 
@@ -14,7 +14,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageTk
 
-from rd_analysis import CourtFrameAligner, PersonDetector, analyze_court
+from rd_analysis import CourtFrameAligner, PersonDetector, analyze_court, analyze_replay, replay_metrics_at
 
 
 @dataclass(eq=False)
@@ -27,11 +27,11 @@ class Frame:
 class LatestJob:
     """Keep one requested job while the worker finishes its current operation."""
 
-    def __init__(self, process, results):
+    def __init__(self, process, results, *, daemon=True):
         self.condition = Condition()
         self.pending = None
         self.closed = False
-        self.thread = Thread(target=process, args=(self.next, results), daemon=True)
+        self.thread = Thread(target=process, args=(self.next, results), daemon=daemon)
         self.thread.start()
 
     def next(self):
@@ -64,6 +64,29 @@ def court_worker(next_job, results):
             results.put(("court", token, analyze_court(path), None))
         except Exception as error:
             results.put(("court", token, None, str(error)))
+
+
+def replay_worker(next_job, results):
+    while (job := next_job()) is not None:
+        token, path, court, frame_count, cancel = job
+        published = False
+
+        def publish(snapshot):
+            nonlocal published
+            if not cancel.is_set():
+                published = True
+                results.put(("replay", token, snapshot, None))
+
+        try:
+            if cancel.is_set():
+                continue
+            source_court = {**court, "nativeFrameCount": frame_count} if frame_count else court
+            analyze_replay(path, source_court, publish, cancel.is_set)
+            if not published and not cancel.is_set():
+                results.put(("replay", token, None, "Replay analysis returned no measurements."))
+        except Exception as error:
+            if not cancel.is_set():
+                results.put(("replay", token, None, str(error)))
 
 
 def person_worker(next_job, results):
@@ -121,6 +144,9 @@ class Viewer:
         self.court_offset = None
         self.court_message = "Open a video to fit the court."
         self.court_token = 0
+        self.replay_snapshot = None
+        self.replay_error = None
+        self.replay_cancel = None
         self.person_token = 0
         self.pending_person_frame = None
         self.person_error = None
@@ -137,7 +163,11 @@ class Viewer:
         self.file_message = tk.StringVar()
         self.court_status = tk.StringVar()
         self.person_status = tk.StringVar()
+        self.replay_values = {key: tk.StringVar() for key in ("elapsed", "shots", "speed", "distances")}
+        self.replay_note = tk.StringVar()
         self.build_controls()
+        # Let the replay worker release its subprocess after the window closes.
+        self.replay_jobs = LatestJob(replay_worker, self.results, daemon=False)
         self.update_status()
         self.poll_timer = self.root.after(16, self.poll_results)
 
@@ -145,7 +175,7 @@ class Viewer:
         wrapper = ttk.Frame(self.root, padding=(18, 14))
         wrapper.pack(fill="both", expand=True)
         wrapper.columnconfigure(0, weight=1)
-        wrapper.rowconfigure(2, weight=1)
+        wrapper.rowconfigure(3, weight=1)
 
         header = ttk.Frame(wrapper)
         header.grid(row=0, column=0, sticky="ew", pady=(0, 6))
@@ -156,12 +186,29 @@ class Viewer:
         ttk.Button(header, text="Open video…", command=self.pick_video).grid(row=0, column=2)
         ttk.Label(wrapper, textvariable=self.file_name, anchor="w").grid(row=1, column=0, sticky="ew", pady=(0, 10))
 
+        metrics = ttk.Frame(wrapper)
+        metrics.grid(row=2, column=0, sticky="ew", pady=(0, 8))
+        for column, (key, title) in enumerate((
+            ("elapsed", "Elapsed time"), ("shots", "Shots played"), ("speed", "Smash speed"),
+            ("distances", "Player distances"),
+        )):
+            metrics.columnconfigure(column, weight=1, uniform="metric")
+            ttk.Label(metrics, text=title).grid(row=0, column=column, sticky="w")
+            ttk.Label(metrics, textvariable=self.replay_values[key], font=("Segoe UI", 11), justify="left").grid(
+                row=1, column=column, sticky="nw", padx=(0, 8), pady=(2, 0),
+            )
+        metrics.columnconfigure(3, weight=2)
+        metrics.rowconfigure(1, minsize=42)
+        note = ttk.Label(metrics, textvariable=self.replay_note, wraplength=560, justify="left")
+        note.grid(row=2, column=0, columnspan=4, sticky="w")
+        metrics.bind("<Configure>", lambda event: note.configure(wraplength=max(1, event.width - 4)))
+
         self.canvas = tk.Canvas(wrapper, bg="#0E1620", highlightthickness=0, takefocus=False, width=1, height=1)
-        self.canvas.grid(row=2, column=0, sticky="nsew")
+        self.canvas.grid(row=3, column=0, sticky="nsew")
         self.canvas.bind("<Configure>", self.queue_render)
 
         controls = ttk.Frame(wrapper)
-        controls.grid(row=3, column=0, sticky="ew", pady=(10, 8))
+        controls.grid(row=4, column=0, sticky="ew", pady=(10, 8))
         controls.columnconfigure(3, weight=1)
         self.play_button = ttk.Button(controls, text="Play", width=8, command=self.toggle_play, state="disabled")
         self.play_button.grid(row=0, column=0, padx=(0, 6))
@@ -174,12 +221,12 @@ class Viewer:
         ttk.Label(controls, textvariable=self.position, font=("Consolas", 10), anchor="e").grid(row=0, column=4, padx=(12, 0))
 
         analysis = ttk.Frame(wrapper)
-        analysis.grid(row=4, column=0, sticky="ew")
+        analysis.grid(row=5, column=0, sticky="ew")
         ttk.Checkbutton(analysis, text="Court overlay", variable=self.show_court, command=self.change_court_visibility).grid(row=0, column=0, padx=(0, 22))
         ttk.Checkbutton(analysis, text="Person boxes", variable=self.show_people, command=self.change_person_visibility).grid(row=0, column=1, sticky="w")
         ttk.Label(analysis, textvariable=self.court_status, wraplength=540, anchor="w").grid(row=1, column=0, columnspan=2, sticky="w", pady=(5, 0))
         ttk.Label(analysis, textvariable=self.person_status, wraplength=540, anchor="w").grid(row=2, column=0, columnspan=2, sticky="w")
-        ttk.Label(wrapper, textvariable=self.file_message, wraplength=540, foreground="#A23125").grid(row=5, column=0, sticky="w")
+        ttk.Label(wrapper, textvariable=self.file_message, wraplength=540, foreground="#A23125").grid(row=6, column=0, sticky="w")
 
         self.root.bind("<Control-o>", lambda _: self.pick_video())
         self.root.bind("<Control-r>", lambda _: self.analyze())
@@ -233,12 +280,10 @@ class Viewer:
             button.configure(state="normal")
         self.file_message.set("")
         self.file_name.set(path.name)
-        self.court_result = None
-        self.present(Frame(0, self.read_time(0), image), None)
-        self.analyze()
+        self.analyze(Frame(0, self.read_time(0), image))
         return True
 
-    def analyze(self):
+    def analyze(self, opening_frame=None):
         if self.path is None:
             return
         self.court_token += 1
@@ -247,14 +292,26 @@ class Viewer:
         self.court_aligned_frame = None
         self.court_offset = None
         self.court_message = "Fitting the court…"
+        self.cancel_replay()
+        self.replay_snapshot = None
+        self.replay_error = None
         self.court_jobs.submit((self.court_token, self.path))
         self.cancel_person()
         self.boxes = None
         self.person_error = None
+        if opening_frame is not None:
+            self.present(opening_frame, None)
         self.request_person(self.frame)
-        self.update_status()
-        self.render()
+        if opening_frame is None:
+            self.update_status()
+            self.render()
         self.schedule_play()
+
+    def cancel_replay(self):
+        if self.replay_cancel is not None:
+            self.replay_cancel.set()
+            self.replay_cancel = None
+        self.replay_jobs.clear()
 
     def cancel_person(self):
         self.person_token += 1
@@ -281,6 +338,7 @@ class Viewer:
         self.schedule_play()
 
     def poll_results(self):
+        replay_updated = False
         while True:
             try:
                 kind, token, result, error = self.results.get_nowait()
@@ -290,23 +348,37 @@ class Viewer:
                 self.court_result = result
                 if error is not None:
                     self.court_message = error
+                    self.replay_error = "Replay metrics need a fitted court."
                 elif result["status"] == "detected":
                     alignment = result.get("alignment")
                     if alignment is not None:
                         self.court_aligner = CourtFrameAligner(alignment)
                     fit_label = "Frame-aligned fit" if self.court_aligner is not None else "Fixed fit"
                     self.court_message = f"{fit_label} · {result['fitMs']:.0f} ms"
+                    if result.get("net"):
+                        self.court_message += " · Net estimated" if result.get("netEstimated") else " · Net detected"
+                    self.replay_cancel = Event()
+                    self.replay_jobs.submit((token, self.path, result, self.frame_count, self.replay_cancel))
                 else:
                     reason = result.get("reason", "insufficient evidence").replace("-", " ")
                     self.court_message = f"Unavailable · {reason}"
+                    self.replay_error = "Replay metrics need a fitted court."
                 self.update_status()
                 self.render()
+            elif kind == "replay" and token == self.court_token:
+                if error is not None:
+                    self.replay_error = error
+                else:
+                    self.replay_snapshot = result
+                replay_updated = True
             elif kind == "people" and token == self.person_token and self.pending_person_frame is not None:
                 frame = self.pending_person_frame
                 self.pending_person_frame = None
                 self.person_error = error
                 self.present(frame, result)
                 self.schedule_play()
+        if replay_updated:
+            self.update_replay_metrics()
         self.poll_timer = self.root.after(16, self.poll_results)
 
     def read_time(self, frame_index):
@@ -353,6 +425,26 @@ class Viewer:
             if self.playing:
                 status += " · Playback follows analyzed frames"
         self.person_status.set(f"Person boxes · {status}")
+        self.update_replay_metrics()
+
+    def update_replay_metrics(self):
+        if self.frame is None or (self.replay_error is not None and self.replay_snapshot is None):
+            value = "—" if self.frame is None else "Unavailable"
+            for variable in self.replay_values.values():
+                variable.set(value)
+            self.replay_note.set(self.replay_error or "Open a video to analyze its replay.")
+            return
+
+        metrics = replay_metrics_at(self.replay_snapshot, self.frame.index)
+        for key in ("elapsed", "shots", "speed"):
+            value = metrics[key]
+            if self.replay_error and value == "Analyzing…":
+                value = "Unavailable"
+            self.replay_values[key].set(value)
+        distances = "\n".join(f"{name} · {value}" for name, value in metrics["distances"])
+        distance_status = metrics.get("distanceStatus", "Unavailable") if not self.replay_error else "Unavailable"
+        self.replay_values["distances"].set(distances or distance_status)
+        self.replay_note.set(" ".join(filter(None, (metrics["note"], self.replay_error))))
 
     def queue_render(self, _event):
         if self.render_timer is None:
@@ -400,11 +492,23 @@ class Viewer:
             else:
                 court_x = x0 + offset[0] * fit_width / width
                 court_y = y0 + offset[1] * fit_height / height
-                for (ax, ay), (bx, by) in court["lines"]:
-                    coordinates = (court_x + ax * fit_width / court["width"], court_y + ay * fit_height / court["height"],
-                                   court_x + bx * fit_width / court["width"], court_y + by * fit_height / court["height"])
+                court_scale_x = fit_width / court["width"]
+                court_scale_y = fit_height / court["height"]
+
+                def overlay_coordinates(points):
+                    return [value for x, y in points for value in (
+                        court_x + x * court_scale_x, court_y + y * court_scale_y,
+                    )]
+
+                for line in court["lines"]:
+                    coordinates = overlay_coordinates(line)
                     canvas.create_line(*coordinates, fill="#103436", width=4)
                     canvas.create_line(*coordinates, fill="#62F1D9", width=2)
+                if net := court.get("net"):
+                    coordinates = overlay_coordinates(net)
+                    dash = (6, 4) if court.get("netEstimated") else ()
+                    canvas.create_line(*coordinates, fill="#34251A", width=5, dash=dash, tags="net-overlay")
+                    canvas.create_line(*coordinates, fill="#FFB361", width=2, dash=dash, tags="net-overlay")
         if self.show_people.get() and self.boxes:
             for left, top, right, bottom, score in self.boxes:
                 a = x0 + left * fit_width / width
@@ -514,6 +618,8 @@ class Viewer:
         self.root.after_cancel(self.poll_timer)
         if self.render_timer is not None:
             self.root.after_cancel(self.render_timer)
+        self.cancel_replay()
+        self.replay_jobs.close()
         self.court_jobs.close()
         self.person_jobs.close()
         if self.capture is not None:
@@ -529,7 +635,11 @@ def main():
     viewer = Viewer(root)
     if args.video is not None:
         root.after_idle(viewer.open_video, args.video)
-    root.mainloop()
+    try:
+        root.mainloop()
+    finally:
+        viewer.cancel_replay()
+        viewer.replay_jobs.close()
 
 
 if __name__ == "__main__":
