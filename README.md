@@ -108,6 +108,16 @@ npm run validate:reference
 
 The recordings and tables are in `.tmp/reference/collet-18142286/`, and the results are in `.tmp/reference/collet-validation.json`. The [reference validation plan](docs/plans/first-measurement.md#5-validate-reference-accuracy-and-the-owner-workflow) describes what these checks establish and what a paired speed comparison still needs.
 
+## Replay baseline benchmark
+
+Run the production browser replay against a local clip manifest with Node 24, FFmpeg and FFprobe on `PATH`, and desktop Chrome installed. The runner starts its own loopback preview, opens each clip through **Load local file**, and saves source-linked timelines, paired playback measurements, and available analysis exports. [Manifest format and benchmark workflow](docs/plans/algorithm-benchmarks.md#record-a-replay-baseline)
+
+```powershell
+npm ci
+npm run build
+node scripts/benchmark-replay.mjs --manifest .tmp/benchmarks/clips.local.json --out .tmp/benchmarks/baseline
+```
+
 ## Stroke detector benchmark
 
 Use the development benchmark to compare detector timestamps against a reference on the same video. It reads presentation timestamps with FFprobe and emits a JSON report with the video hash, one-to-one precision and recall, and timing error. Use `--reference` and `--candidates` for strictly increasing arrays of presentation microseconds. For a reference with a static burned-in stroke counter, `--counter` accepts the crop as `width:height:x:y` and `--expected-count` checks the total extracted transitions. This supplies provisional labels for evaluation.

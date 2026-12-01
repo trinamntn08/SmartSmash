@@ -2,6 +2,7 @@
 
 ## Current baseline
 
+- The production replay benchmark inventories local footage by SHA-256 and runs paired Chrome playback with analysis enabled and with the court worker blocked. The pilot on `5e39353` completed 24 browser trials across two real clips and two generated controls. Both real clips selected the intended court at the reviewed frames, and the labeled control reproduced its rally boundaries and contacts. [Replay benchmark and results](plans/algorithm-benchmarks.md#first-replay-baseline)
 - The automatic replay workspace now names the player tracking progress callback and documents when court detection, player tracking, and rally analysis start. Current court alignment and cancellation behavior carry through the merge. `npm run typecheck`, `npm run test:unit` (144 tests), `npm run build`, and `npx playwright test --workers=1` (22 tests) passed, including live replay distances, active-play analysis, and returning home from the SmartSmash header. [Replay verification](plans/recording-playback.md#verification)
 - The optional Project Starter plugin adds setup and handoff workflows, work briefs, and local Word, PDF, PowerPoint and Excel tools. The combined local check passed type checking and all 144 unit tests. Claude Code validated the plugin and its hook, and local fixtures exercised all four formats. Office rendering, PDF rasterization, and formula recalculation still require local LibreOffice and Poppler. [Local setup](local-setup.md) · [Verification](plans/project-starter-integration.md#verification)
 - The Windows R&D viewer opens recordings with `npm run rd:viewer`, seeks to court samples in long AVC MP4s, and aligns the overlay to the displayed frame when line evidence supports a translation. Four local recordings opened in the same window and displayed their court overlays after 3.6–5.6 seconds of cold analysis. R&D person detections can include false positives. [Local R&D viewer](../README.md#local-rd-viewer) · [Verification](plans/local-rd-viewer.md#verification)
@@ -57,7 +58,7 @@
 
 ## Next milestone
 
-The algorithm improvement investigation compared the proposal with `main`. The baseline typecheck, 144 unit tests and 10 focused Chrome tests passed. Next, collect the first benchmark sessions and establish source-linked labels and stage timings for paired comparisons. The first proposed app change aligns active-play side assignment with the detected net. [Algorithm benchmark plan](plans/algorithm-benchmarks.md) · [Algorithm improvement plan](plans/algorithm-improvements.md)
+Extend the replay benchmark with independently labeled centered and rear-corner sessions, a measured walking route, and held-out recordings. The first pilot gives us a repeatable baseline for playback and observed analysis output on local footage. [Algorithm benchmark plan](plans/algorithm-benchmarks.md)
 
 Validate court selection and movement estimates for the half nearest the camera on raw centered and rear-corner views. Any analysis, including future speed, obtains its geometry and timing automatically from the recording. [Automatic analysis plan](plans/automatic-court-analysis.md) · [Product goals](../GOALS.md)
 

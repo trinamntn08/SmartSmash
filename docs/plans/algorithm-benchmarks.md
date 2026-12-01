@@ -12,7 +12,7 @@ Measure whether a SmartSmash change improves the court fit, player tracks, shutt
 | Player movement | Inspect two near-side tracks, their gaps, and cumulative distance. | Score floor position, identity, coverage, and distance on an independently measured route. |
 | Rally intervals and contacts | Export **Export rally intervals** after analysis finishes. Score boundaries and contact candidates against time labels using the existing scripts. | Establish a session-disjoint holdout, enforce source and reviewed-range checks consistently, and consolidate coverage and timing metrics. |
 | Shuttle evidence | Use the existing offline trajectory and YOLO comparisons for development. | Collect visible shuttle point labels and score localization independently of event timing. |
-| Performance | Run the production preview and record elapsed times for visible milestones and native playback quality. | Instrument stages, finalize the paired replay procedure and report memory and I/O counts. |
+| Performance | Use the replay runner for paired native playback, visible analysis milestones and paused seeks in desktop Chrome. | Measure internal analysis stages, first finalized rally, memory and read/decode counts. |
 
 The current app is ready for functional checks and the rally/contact scoring paths can run once labels exist. Algorithm candidates and real-footage acceptance testing depend on the implementation and labeled references. [Current regressions](../../tests/e2e/automatic-court.spec.ts) · [Existing scoring commands](../../README.md#independent-contact-and-rally-labels)
 
@@ -45,6 +45,27 @@ For immediate browser testing, use H.264/AVC MP4, 1080p or lower, standard 30 fp
 
 ## Benchmark runbook
 
+### Record a replay baseline
+
+Run the [replay benchmark command](../../README.md#replay-baseline-benchmark) from the checkout you want to measure, immediately after its production build. Use a new output directory for each run. Keep both the manifest and output in `.tmp/` so local footage, paths, screenshots and labels stay outside Git.
+
+The manifest lists a stable clip ID and a path relative to the manifest. Copy each clip's `sourceSha256` from the first report into the manifest to require identical bytes on later runs. `expectedCourt` can be `detected` or `unavailable`. `reviewFrame` is the one-based frame number for a screenshot and a paused seek. The runner also seeks to the first and last frames. `--clip ID` can be repeated to run a subset after inventorying the full manifest. The default is three paired trials per clip. Use `--repeat 1` for a smoke run or `--timeout-seconds` to adjust the wait for an individual analysis stage.
+
+```json
+{
+  "clips": [
+    { "id": "rear-view", "video": "../../dataset/rear-view.mp4", "expectedCourt": "detected", "reviewFrame": 90 },
+    { "id": "no-court", "video": "../browser-fixtures/unverified-retimed.mp4", "expectedCourt": "unavailable" }
+  ]
+}
+```
+
+The runner records the checkout commit, build and model hashes, browser and host, source hash, track metadata and frame timestamps. Each fresh Chrome context uses the actual local file picker. The playback-only run blocks the court worker before it starts and retains native playback and the media worker. The two modes alternate order across repeats. Frame and drop counts cover the first 30 seconds sampled after native playback starts, or until a shorter clip ends. UI timings start at file selection. The first player label depends on the displayed frame, so treat it as an observed replay milestone. Final distances and their coverage are the app's estimates at the last frame.
+
+Use the per-clip timelines to align independent labels. The runner saves source-verified rally exports when available, and records the court decision and reason for each analysis run. A missing export or metric remains unavailable. Use the existing commands below for event accuracy and record which ranges were independently reviewed. A court decision and tracking coverage establish behavior on the benchmark cases. Landmark labels and measured routes are still needed to score position and distance accuracy.
+
+### Score and compare
+
 1. **Use a known build.** Record the commit SHA, model and runtime artifacts, active features, hardware and Chrome version. Build and start the production preview with `npm run build` and `npm run preview -- --host 127.0.0.1 --port 4180`. Open the exact labeled recording in the standard picker and save the finished analysis export. Log if the app withholds an export.
 2. **Run the existing scoring commands.** Run each against the original baseline and candidate outputs. Use the SHA-256 in the timeline export as the label identity and verify that it exactly matches the exported source hash. The current boundary script accepts an absent hash and evaluates all emitted boundaries. Use a fully reviewed clip for that comparison until reviewed-range handling and mandatory source identity land. The contact scorer already applies `reviewedRanges`. Keep separate label files when missing edge conventions differ. Use `null` plus the observed bound for a missing edge in the boundary labels. Use the supported range and `partial` for the contact labels. [Boundary inputs](../../README.md#automatic-active-play-timing) · [Contact inputs](../../README.md#independent-contact-and-rally-labels)
 
@@ -54,11 +75,28 @@ For immediate browser testing, use H.264/AVC MP4, 1080p or lower, standard 30 fp
    node scripts/benchmark-strokes.mjs --video clip.mp4 --rally-labels contact-labels.json --contact-export smartsmash-rally-intervals.json --tolerance-ms 67
    ```
 
-3. **Compare runtime with the same playback script.** Use at least three repeats per clip with analysis results cleared and model assets already installed. Record first-ever model download and warm reopen as separate runs. Use the same 30-second playback window with analysis on and with the benchmark harness blocking analysis workers while preserving playback. Use the full playable span for shorter clips. Report dropped and total frames. Use fixed seeks including the beginning, a cut when present, and the last frame. Record time to first playable frame, court lock, first marker, first finalized rally and analysis completion. Report p95 seek latency, peak memory, read/decode counts, cold analysis time divided by clip duration, and any missing timing or counters. Keep the proposed desktop targets from the algorithm plan. [Performance targets](algorithm-improvements.md#scope-and-acceptance-criteria)
+3. **Compare runtime with the replay runner.** Use at least three repeats per clip with fresh browser contexts and model assets already installed. Compare the same 30-second playback window with analysis on and with the court worker blocked. Use the full playable span for shorter clips. Keep dropped and total frames together and use the same paused seek targets, including a cut when present. Compare elapsed times to the first decoded frame, court decision, first visible player label and completed analysis. Record first-ever model download and warm reopen separately when profiling those paths. Extend the measurements with first finalized rally, peak memory and read/decode counts before evaluating those targets. [Performance targets](algorithm-improvements.md#scope-and-acceptance-criteria)
 4. **Compare results by session and condition.** Report clip, rally, contact and frame counts with metric denominators, and show paired candidate-minus-baseline changes per clip. Keep representative failure cases and the reason for any exclusion. Freeze gates and named exceptions before reviewing holdout results. Reserve held-out sessions for final comparisons. Use results from development sessions to choose thresholds and models.
 
 ## Verification and handoff
 
+### First replay baseline
+
+The production build of `5e39353` was measured in headless Chrome 158 on Windows with a Ryzen 5 5500U. The local manifest pins four recordings and two generated controls by SHA-256. Two real clips ran three trials each with analysis enabled and three with playback only. The other two real recordings were inventoried for later runs. FFprobe and the app agreed on frame counts for the exercised clips, and paused seeks reached the first, reviewed, and final presentation frames.
+
+| Development clip | Court decisions | Median court decision | Median rally analysis finish | Last-frame player coverage | Dropped frames with analysis | Dropped frames with playback only |
+| --- | --- | --- | --- | --- | --- | --- |
+| Dark court markings, 2,079 frames | 3 detected | 2.9 s | 86.4 s | 28% and 53% | 5 / 2,700 | 2 / 2,700 |
+| Adjacent court and burned-in overlays, 3,290 frames | 3 detected | 2.9 s | 154.7 s | One track at 77% | 1 / 2,699 | 0 / 2,699 |
+
+The screenshots show the intended court at the selected review frame on both real clips. These are replay observations. Scoring court geometry and player movement requires independent landmarks, foot positions and measured routes. The raw report, screenshots, timelines and exports are local under `.tmp/benchmarks/replay/`.
+
+All 24 browser trials completed. The no-court control played and sought correctly with the court unavailable and no rally export. On all three analysis passes of the labeled control, the two serves, two ends and two contacts matched their reference timestamps exactly. A second run of both hash-pinned controls reproduced the source identities, build hashes, and the same labeled rally export byte for byte. The boundary and contact scorers rejected an export with a different source hash. The replay runner also rejected a mismatched pinned manifest hash before starting Chrome.
+
+`npm run build`, `npm run typecheck`, `node --check scripts/benchmark-replay.mjs`, and all seven tests in `npx vitest run tests/unit/rally-benchmark.test.ts tests/unit/stroke-benchmark.test.ts` passed.
+
+### Earlier verification and remaining coverage
+
 - On `main` at `8f5a0c4`, a scoring smoke test indexed 100 frames from the generated browser fixture. With scripted labels and a constructed export, the contact scorer matched both contacts, the boundary scorer matched the serve and end with zero duration error, and both scorers rejected an export with the wrong source hash. This verified the input and scoring workflow. Real footage needs independent labels and outputs from the app.
-- Start with a small reviewed batch of current footage and add the new sessions when available. Run frame indexing and rally/contact scoring on one supported clip and one negative or withheld case. Record both the output and whether the score denominator is valid. Add court/player/shuttle scorers and the instrumented runtime harness after the label formats are exercised.
+- Collect and review centered and rear-corner sessions with a measured route, then reserve independent holdout sessions. Add court, player and shuttle scorers after exercising their label formats. Extend the runtime measurements as outlined above.
 - Phase 0 completes when a second run from the documented baseline reproduces source identity, scored event counts and expected rejects, and produces local reports for court, players, shuttle, rallies, contacts and performance. Publish aggregate results and caveats in repository docs. Keep source files and individual reports local.
