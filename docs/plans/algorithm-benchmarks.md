@@ -9,7 +9,7 @@ Measure whether a SmartSmash change improves the court fit, player tracks, shutt
 | Area | Available now | Phase 0 work |
 | --- | --- | --- |
 | Browser replay and court | Open supported AVC through **Load local file**. Inspect replay geometry and score source-linked landmarks in pixels and metres. | Add independently reviewed near- and far-half landmarks across camera views, including wrong-court cases. |
-| Player movement | Inspect two near-side tracks, their gaps, and cumulative distance. | Score floor position, identity, coverage, and distance on an independently measured route. |
+| Player movement | Score sampled near-side floor positions, track changes and coverage. Compare the replay's distance against a measured route with the reported coverage. | Expand reviewed footage and validate floor positions in metres and distance on measured routes. |
 | Rally intervals and contacts | Export **Export rally intervals** after analysis finishes. Score boundaries and contact candidates against time labels using the existing scripts. | Establish a session-disjoint holdout, enforce source and reviewed-range checks consistently, and consolidate coverage and timing metrics. |
 | Shuttle evidence | Use the existing offline trajectory and YOLO comparisons for development. | Collect visible shuttle point labels and score localization independently of event timing. |
 | Performance | Use the replay runner for paired native playback, visible analysis milestones and paused seeks in desktop Chrome. | Measure internal analysis stages, first finalized rally, memory and read/decode counts. |
@@ -94,6 +94,30 @@ Use the source SHA-256 from the indexed timeline and the source image dimensions
 
 Use `benchmark-court.mjs` with the replay report, clip ID and labels. Select a different analysis trial with `--repeat`. The replay runner records the aligned outline at the paused review frame. The scorer projects the independent landmarks against that geometry and reports median, p90 and counts in pixels and metres across all landmarks and by court half. A half with zero labels has null errors. The result also distinguishes a correct no-court decision, a missed court, a spurious detection and unavailable geometry. Keep labels and detailed reports local. [Court benchmark command](../../README.md#replay-baseline-benchmark)
 
+### Score player movement
+
+Set `playerFrames` in the replay manifest to the one-based frames selected for marking. The analysis trial records each requested frame and the last frame. Extract the original frames using the court-labeling command above, keep overlays hidden, and use the exact presentation times from `frameTimesUs`. Give each person a temporary label such as `walker` or `player-a` and keep it consistent across frames. Mark the visible stance foot or the midpoint of two planted feet. Omit occluded or ambiguous points and record the reason in the local notes. Add `court` coordinates only where independently known in metres, using the same origin and axes as the court labels.
+
+Choose `matchMaxPx` before looking at replay predictions and keep it fixed across comparisons on the same footage. The scorer pairs as many references and replay tracks as possible within that radius, then uses the lowest total pixel error among those assignments. It reports matched and eligible positions, pixel and metre errors, and changes of matched track across sampled frames. An unassigned replay track can be a person whose position was left unlabeled. Frame-sample coverage is separate from the app's video-time coverage.
+
+```json
+{
+  "schemaVersion": 1,
+  "sourceSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "width": 1024,
+  "height": 576,
+  "matchMaxPx": 80,
+  "frames": [
+    { "frameNumber": 60, "timeUs": 1966667, "players": [
+      { "id": "walker", "image": { "x": 310, "y": 470 } }
+    ] }
+  ],
+  "route": { "id": "walker", "distanceM": 6 }
+}
+```
+
+Use the optional `route` when the entire clip is a measured walk. Include reference frames at the start, turns, and finish. The scorer compares the measured total with the final replay distance for the associated track and retains the replay's rounded percentage of video-time coverage. Gaps can reduce the reported distance, so compare the distance difference alongside both coverage values. If the associated track changes between labeled frames, the route comparison is unavailable. Omit `route` for match footage without a measured distance. [Player benchmark command](../../README.md#replay-baseline-benchmark)
+
 ### Score and compare
 
 1. **Use a known build.** Record the commit SHA, model and runtime artifacts, active features, hardware and Chrome version. Build and start the production preview with `npm run build` and `npm run preview -- --host 127.0.0.1 --port 4180`. Open the exact labeled recording in the standard picker and save the finished analysis export. Log if the app withholds an export.
@@ -131,8 +155,14 @@ On the production build of `15d2932`, the replay runner captured the aligned cou
 
 The production build, type check, both benchmark syntax checks and the five tests in `npx vitest run tests/unit/court-benchmark.test.ts` passed. The scorer rejected a mismatched source in the CLI and mismatched frames and image sizes in the unit tests.
 
+### Pilot player movement score
+
+On the production build of `50b55c2`, the replay runner sampled frames 60, 90, 120 and 164 of the dark-marking development clip. First-pass labels on the original frames supplied seven visible near-side positions. At the preselected 80 px matching radius, replay matched **6 of 7** with **15.5 px median error** and **29.2 px p90 error**. The scorer observed no matched track changes across those frames. One ambiguous stance was left unlabeled. The no-court control had zero eligible labels and no detected player positions. These samples cover four frames and await a second review. Independent floor coordinates and a measured walking clip are still needed for real-footage error in metres and distance error. The source frames, labels, and scores are local under `.tmp/benchmarks/players-50b55c2/`.
+
+All four Chrome trials completed with the original production asset hashes. The CLI rejected labels from another recording. Type checking, the production build, syntax checks, and all ten court and player benchmark tests passed. The tests include a measured-distance comparison with missing coverage and an unavailable route score after a track change.
+
 ### Earlier verification and remaining coverage
 
 - On `main` at `8f5a0c4`, a scoring smoke test indexed 100 frames from the generated browser fixture. With scripted labels and a constructed export, the contact scorer matched both contacts, the boundary scorer matched the serve and end with zero duration error, and both scorers rejected an export with the wrong source hash. This verified the input and scoring workflow. Real footage needs independent labels and outputs from the app.
-- Collect and review centered and rear-corner sessions with a measured route, then reserve independent holdout sessions. Extend court scoring to far-half and wrong-court cases. Add player and shuttle scorers after exercising their label formats. Extend the runtime measurements as outlined above.
+- Collect and review centered and rear-corner sessions with a measured route, then reserve independent holdout sessions. Extend court scoring to far-half and wrong-court cases, and validate player movement in metres on independently measured references. Add a shuttle scorer after exercising its label format. Extend the runtime measurements as outlined above.
 - Phase 0 completes when a second run from the documented baseline reproduces source identity, scored event counts and expected rejects, and produces local reports for court, players, shuttle, rallies, contacts and performance. Publish aggregate results and caveats in repository docs. Keep source files and individual reports local.

@@ -142,6 +142,14 @@ async function seek(page, frameNumber, clip) {
   return { frameNumber, frameId, wallMs };
 }
 
+function observationFrame(seekResult, clip) {
+  return {
+    frameId: seekResult.frameId, frameNumber: seekResult.frameNumber,
+    timeUs: clip.timeline.frameTimesUs[seekResult.frameNumber - 1],
+    width: clip.source.video.width, height: clip.source.video.height,
+  };
+}
+
 async function observeCourtGeometry(page, seekResult, clip) {
   const { corners, decision } = await page.evaluate(() => {
     const decision = window.replayBenchmark.court;
@@ -153,12 +161,41 @@ async function observeCourtGeometry(page, seekResult, clip) {
     const corners = Array.from(outline.points, ({ x, y }) => ({ x: a * x + c * y + e, y: b * x + d * y + f }));
     return { corners, decision };
   });
-  return {
-    frameId: seekResult.frameId, frameNumber: seekResult.frameNumber,
-    timeUs: clip.timeline.frameTimesUs[seekResult.frameNumber - 1],
-    width: clip.source.video.width, height: clip.source.video.height,
-    decision, corners,
-  };
+  return { ...observationFrame(seekResult, clip), decision, corners };
+}
+
+async function observePlayerMovement(page, seekResult, clip) {
+  const frame = observationFrame(seekResult, clip);
+  const players = await page.evaluate(({ width, height }) => {
+    const rows = [...document.querySelectorAll('.rally-distances li')];
+    if (!rows.length) return [];
+    const court = document.querySelector('.rally-map .rally-court-surface');
+    const groups = [...(court?.ownerSVGElement?.children ?? [])].filter((element) => element.localName === 'g');
+    if (groups.length !== rows.length) throw new Error('Replay player distances and court map disagree about the tracks.');
+    const courtWidth = court.getBBox().height;
+    const color = (element) => element.style.getPropertyValue('--player-color');
+    const pins = new Map([...document.querySelectorAll('#automatic-replay .rally-player-pin')]
+      .map((pin) => [color(pin), pin.querySelector('.player-ring')]));
+    const parseMetric = (text) => {
+      const value = Number.parseFloat(text ?? '');
+      return Number.isFinite(value) ? value : null;
+    };
+    return rows.map((row, index) => {
+      const group = groups[index];
+      if (color(group) !== color(row)) throw new Error('Replay player colors disagree about track order.');
+      const dot = group.querySelector('.rally-court-dot');
+      const ring = pins.get(color(row));
+      return {
+        track: row.querySelector('.movement-name')?.textContent,
+        image: ring ? { x: Number.parseFloat(ring.style.left) * width / 100,
+          y: Number.parseFloat(ring.style.top) * height / 100 } : null,
+        court: dot ? { x: courtWidth - dot.cy.baseVal.value, y: dot.cx.baseVal.value } : null,
+        distanceM: parseMetric(row.querySelector('.movement-distance')?.textContent),
+        coveragePercent: parseMetric(row.querySelector('small')?.textContent),
+      };
+    });
+  }, frame);
+  return { ...frame, players };
 }
 
 async function run(browser, url, clip, mode, repeat, out) {
@@ -216,7 +253,11 @@ async function run(browser, url, clip, mode, repeat, out) {
 
     result.seeks = [];
     const reviewFrame = clip.source.reviewFrame ?? Math.ceil(result.appFrameCount / 2);
-    for (const frameNumber of new Set([1, reviewFrame, result.appFrameCount])) {
+    const playerFrames = mode === 'analysis' && clip.source.playerFrames
+      ? new Set([...clip.source.playerFrames, result.appFrameCount]) : new Set();
+    if (playerFrames.size) result.playerObservations = [];
+    const seekFrames = [...new Set([1, reviewFrame, result.appFrameCount, ...playerFrames])].sort((a, b) => a - b);
+    for (const frameNumber of seekFrames) {
       const sought = await seek(page, frameNumber, clip.source);
       result.seeks.push(sought);
       if (mode === 'analysis' && frameNumber === reviewFrame) {
@@ -225,6 +266,7 @@ async function run(browser, url, clip, mode, repeat, out) {
           await page.getByRole('region', { name: 'Frame workspace' }).screenshot({ path: `${prefix}-review.png` });
         }
       }
+      if (playerFrames.has(frameNumber)) result.playerObservations.push(await observePlayerMovement(page, sought, clip));
     }
     result.finalDistances = await page.locator('.rally-distances li').evaluateAll((rows) => rows.map((row) => ({
       player: row.querySelector('.movement-name')?.textContent,
@@ -247,9 +289,11 @@ if (!Array.isArray(clips) || clips.length === 0 || clips.some((clip) => !clip ||
   || typeof clip.id !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(clip.id)
   || (clip.sourceSha256 !== undefined && (typeof clip.sourceSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(clip.sourceSha256)))
   || (clip.reviewFrame !== undefined && (!Number.isSafeInteger(clip.reviewFrame) || clip.reviewFrame < 1))
+  || (clip.playerFrames !== undefined && (!Array.isArray(clip.playerFrames) || clip.playerFrames.length === 0
+    || clip.playerFrames.some((frame) => !Number.isSafeInteger(frame) || frame < 1)))
   || (clip.expectedCourt !== undefined && !['detected', 'unavailable'].includes(clip.expectedCourt)))
   || new Set(clips.map(({ id }) => id)).size !== clips.length) {
-  throw new Error('Provide clips with unique lowercase IDs, video paths, and valid optional sourceSha256, expectedCourt and reviewFrame.');
+  throw new Error('Provide clips with unique lowercase IDs, video paths, and valid optional sourceSha256, expectedCourt, reviewFrame and playerFrames.');
 }
 if (args.clip?.some((id) => !clips.some((clip) => clip.id === id))) throw new Error('Unknown --clip ID in this manifest.');
 
@@ -265,6 +309,9 @@ for (const clip of clips) {
   console.log(`Indexing ${clip.id}`);
   const indexed = await inventory(clip, manifest);
   if (clip.reviewFrame > indexed.source.frameCount) throw new Error(`Review frame exceeds the timeline of ${clip.id}.`);
+  if (clip.playerFrames?.some((frame) => frame > indexed.source.frameCount)) {
+    throw new Error(`A player frame exceeds the timeline of ${clip.id}.`);
+  }
   await writeJson(join(out, `${clip.id}-timeline.json`), indexed.timeline);
   sources.push(indexed);
 }

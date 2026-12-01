@@ -1,4 +1,5 @@
 import { distance, finitePoint, fitHomography, invertMatrix3, projectPoint, type Point, type Quad } from '../src/geometry/projective.ts';
+import { distribution } from './benchmark-stats.ts';
 
 interface Frame {
   readonly frameNumber: number;
@@ -32,14 +33,6 @@ function validLandmarks(labels: CourtLabels) {
     && landmark.court.x >= 0 && landmark.court.x <= courtSizeM.width
     && landmark.court.y >= 0 && landmark.court.y <= courtSizeM.length)
     && new Set(landmarks.map(({ id }) => id)).size === landmarks.length;
-}
-
-function distribution(values: number[]) {
-  values.sort((a, b) => a - b);
-  if (values.length === 0) return { median: null, p90: null };
-  const middle = Math.floor(values.length / 2);
-  const median = values.length % 2 === 0 ? (values[middle - 1] + values[middle]) / 2 : values[middle];
-  return { median, p90: values[Math.ceil(values.length * 0.9) - 1] };
 }
 
 type LandmarkError = { readonly id: string; readonly court: Point; readonly errorPx: number; readonly errorM: number };
