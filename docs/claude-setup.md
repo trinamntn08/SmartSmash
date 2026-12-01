@@ -31,6 +31,8 @@ Subagents inherit the session model. Each role uses the same name, description a
 
 Each wrapper in `.claude/skills/` keeps the shared skill's `name` and `description` and tells Claude to follow the shared `SKILL.md`. Edit the workflow itself in `.agents/skills/`.
 
+For setup, handoffs, work briefs, and document tasks, load the optional Project Starter plugin for the session. [Local workflows and document tools](local-setup.md)
+
 ## Verify changes to this setup
 
 - Confirm that each `.claude/agents/*.md` frontmatter parses and that its `name`, `description` and body match the Codex and Gemini definitions. Confirm that the skill wrappers match the shared skill frontmatter. Validate `.claude/settings.json` as JSON, check repository links, and run `git diff --cached --check` after staging.

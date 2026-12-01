@@ -11,6 +11,7 @@ SmartSmash analyzes badminton from one phone or pocket-camera recording. The des
 - Trace the recording and review workflows and look up the calculation inputs, outputs, and fixtures. [Architecture](docs/architecture.md) · [Algorithm contracts](docs/algorithms.md)
 - Find the repository instructions, custom agents and shared skills for your client. [Codex setup](docs/codex-setup.md) · [Gemini setup](docs/gemini-setup.md) · [Claude Code setup](docs/claude-setup.md)
 - [Prompt examples](PROMPTS.md) provides starting points for planning, implementation, and review.
+- [Local workflows and document tools](docs/local-setup.md) covers the optional Project Starter plugin, a combined local check, and tools for Word, PDF, PowerPoint, and Excel.
 
 ## Development
 

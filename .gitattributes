@@ -1,3 +1,10 @@
 * text=auto eol=lf
 *.bat text eol=crlf
 *.cmd text eol=crlf
+
+# Keep the imported document skills and legal notices verbatim where possible.
+/integrations/project-starter/skills/docx/** -whitespace
+/integrations/project-starter/skills/pdf/** -whitespace
+/integrations/project-starter/skills/pptx/** -whitespace
+/integrations/project-starter/skills/xlsx/** -whitespace
+/integrations/project-starter/THIRD_PARTY_NOTICES.md -whitespace

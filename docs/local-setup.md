@@ -1,0 +1,46 @@
+# Local workflows and document tools
+
+These optional tools ship with SmartSmash. Run commands from the repository root with Python 3.10 or later. On systems where the command is `python3`, substitute it for `python`.
+
+## Verify a change
+
+Set up Node 24 and run `npm ci` as described in the [development guide](../README.md#development). Then run the combined local check.
+
+```sh
+python tools/project.py check
+```
+
+The command checks working-tree and staged Git diffs for whitespace errors, runs the TypeScript compiler, and runs SmartSmash’s unit tests. Use the checks listed in [AGENTS.md](../AGENTS.md#commands) for changes that require Chrome, a production build, or public reference validation.
+
+To run the check on a schedule, point Windows Task Scheduler or cron at the absolute paths to Python and `tools/project.py`, with `check` as the script argument. The script runs from the Git root. Verify the command manually first, and make sure the scheduled environment can find Git and npm.
+
+## Use Project Starter in an assistant session
+
+Start Claude Code from the repository root with the bundled plugin enabled for the session.
+
+```sh
+claude --plugin-dir ./integrations/project-starter
+```
+
+Use `/project-starter:setup onboard` to get oriented, or replace `onboard` with `verify`, `handoff`, or `integrations`. Use `/project-starter:work-brief` to draft a brief from local inputs. The plugin checks Git whitespace after `Edit` or `Write`. Start a new session without `--plugin-dir` to unload it.
+
+In Codex or Gemini, ask the assistant to read the relevant local skill. [Setup workflow](../integrations/project-starter/skills/setup/SKILL.md) · [Work brief](../integrations/project-starter/skills/work-brief/SKILL.md)
+
+## Set up the document tools
+
+```sh
+python tools/project.py setup-documents
+```
+
+This installs Python packages into the ignored `.project-tools/` environment. Run document scripts with `.project-tools/Scripts/python.exe -X utf8` on Windows or `.project-tools/bin/python` on macOS and Linux. The UTF-8 flag allows the validators to print symbols when Windows redirects their output. Resolve script paths from the skill directory.
+
+| Format | Local skill |
+| --- | --- |
+| Word | [DOCX skill](../integrations/project-starter/skills/docx/SKILL.md) |
+| PDF | [PDF skill](../integrations/project-starter/skills/pdf/SKILL.md) |
+| PowerPoint | [PPTX skill](../integrations/project-starter/skills/pptx/SKILL.md) |
+| Excel | [XLSX skill](../integrations/project-starter/skills/xlsx/SKILL.md) |
+
+Rendering Office files and recalculating spreadsheets require LibreOffice (`soffice`). PDF rasterization requires Poppler. OCR examples may also need Tesseract and `pytesseract`. The skills list any other workflow-specific dependencies. Keep optional JavaScript packages such as `docx` and `pptxgenjs` in a scratch directory with the script you are writing. The bundled PowerPoint theme helper accepts `NODE_PATH` pointing to that directory’s `node_modules` so it can resolve `pptxgenjs` and JSZip.
+
+Project Starter came from `templateProject` at `615f7ffa7aa48e6ca2e570be045d13ff0dfe2cc8`. Its document skills include their licenses and third-party notices. [Third-party notices](../integrations/project-starter/THIRD_PARTY_NOTICES.md)

@@ -28,6 +28,7 @@ android/.gradle/
 android/local.properties
 
 # Local tools and workspace state
+/.project-tools/
 .cache/
 .tmp/
 .worktrees/

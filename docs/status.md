@@ -2,6 +2,7 @@
 
 ## Current baseline
 
+- The optional Project Starter plugin adds setup and handoff workflows, work briefs, and local Word, PDF, PowerPoint and Excel tools. The combined local check passed type checking and all 144 unit tests. Claude Code validated the plugin and its hook, and local fixtures exercised all four formats. Office rendering, PDF rasterization, and formula recalculation still require local LibreOffice and Poppler. [Local setup](local-setup.md) · [Verification](plans/project-starter-integration.md#verification)
 - The Windows R&D viewer opens recordings with `npm run rd:viewer`, seeks to court samples in long AVC MP4s, and aligns the overlay to the displayed frame when line evidence supports a translation. Four local recordings opened in the same window and displayed their court overlays after 3.6–5.6 seconds of cold analysis. R&D person detections can include false positives. [Local R&D viewer](../README.md#local-rd-viewer) · [Verification](plans/local-rd-viewer.md#verification)
 - Recording analysis lives under `src/analysis/`, grouped by court, players, and rally. [Module structure and verification](plans/analysis-module-structure.md)
 - Automatic replay has **Play** and **Pause** beside the timeline. Clicking or dragging the timeline seeks and plays from the selected point. The displayed frame and its analysis stay in sync while the newest selection decodes. Typing a frame number pauses for inspection. [Playback verification](plans/recording-playback.md#play-from-the-scrubber)

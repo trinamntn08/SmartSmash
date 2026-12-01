@@ -19,6 +19,7 @@ Codex, Gemini (Antigravity) and Claude Code share these instructions. [Codex set
 | `tests/unit/`, `tests/reference/` | Vitest suites | Owner of the code under test |
 | `tests/e2e/` | Playwright Chrome specs | Owner of the journey under test |
 | `scripts/` | Fixtures, model preparation, benchmarks, Android and R&D tooling | Primary agent |
+| `integrations/project-starter/`, `tools/` | Optional [local workflows and document tooling](docs/local-setup.md) | Primary agent |
 | `docs/` | [Architecture](docs/architecture.md), [algorithm contracts](docs/algorithms.md), decisions, plans, status | Primary agent |
 
 ## Commands
