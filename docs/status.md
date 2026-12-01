@@ -31,7 +31,7 @@
 ## Milestone history
 
 - The repository has Git, editor conventions, project-scoped Codex configuration, and planning and review workflows.
-- Claude Code imports `AGENTS.md` through `CLAUDE.md`, exposes the three project roles and two shared skills, and preapproves the listed checks in `.claude/settings.json`. Verification covered the settings schema, matching role definitions across all three clients, and both skill wrappers. [Claude Code setup](claude-setup.md)
+- Claude Code imports `AGENTS.md` through `CLAUDE.md` and preapproves the listed checks in trusted workspaces. The settings schema and cross-client role checks passed. The Windows CLI validated the agent and skill directories, and `/context all` confirmed both instruction files, all three project roles and both skills. [Claude Code setup](claude-setup.md)
 - The local Codex CLI discovered `AGENTS.md` and both skills. This milestone used the named `domain-builder`, `ui-builder`, and `change-reviewer` roles in the app client.
 - The first measurement work began on `feat/first-measurement`, based on `main` at `b8fcd4d`. The TypeScript core and Chrome desktop reviewer are ready for synthetic rehearsal. The import checkpoint requires generated AVC and a matching source-linked manifest. [Synthetic rehearsal](../README.md#development) · [Source-linked media decision](decisions/0002-source-linked-media-evidence.md)
 - On Windows, `npm ci`, `npm run typecheck`, `npm run test:unit` (61 tests), `npm run test:e2e` (5 Chrome tests), and `npm run build` passed. FFprobe verified 100 fixture samples at the expected 8 ms intervals, and frame hashes confirmed distinct decoded images. The reviewer selected the 252 km/h synthetic shot with the matching replay and 2 of 3 reviewed shots measurable.

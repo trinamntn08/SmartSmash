@@ -2,6 +2,8 @@
 
 Open the Git root in Claude Code (CLI, desktop app or IDE extension) and start a fresh session. Claude Code loads `CLAUDE.md`, which imports `AGENTS.md` with `@AGENTS.md`. Codex, Gemini and Claude Code share the same repository rules. [Memory and imports](https://code.claude.com/docs/en/memory) · [Subagents](https://code.claude.com/docs/en/sub-agents) · [Skills](https://code.claude.com/docs/en/skills) · [Settings](https://code.claude.com/docs/en/settings)
 
+Review `.claude/settings.json` and accept the workspace trust prompt to enable the project's preapproved commands. [Workspace trust](https://code.claude.com/docs/en/permissions#project-allow-rules-and-workspace-trust)
+
 ## Files
 
 | File | Purpose |
@@ -32,4 +34,5 @@ Each wrapper in `.claude/skills/` keeps the shared skill's `name` and `descripti
 ## Verify changes to this setup
 
 - Confirm that each `.claude/agents/*.md` frontmatter parses and that its `name`, `description` and body match the Codex and Gemini definitions. Confirm that the skill wrappers match the shared skill frontmatter. Validate `.claude/settings.json` as JSON, check repository links, and run `git diff --cached --check` after staging.
-- In a fresh Claude Code session, run `/context all` to see the loaded instruction files, run `/agents` to see the three roles, and type `/smartsmash` to see both skills.
+- Run `claude plugin validate .claude/agents` and `claude plugin validate .claude/skills` to check both directories with Claude Code.
+- Run `claude -p "/context all"` from the Git root to check that Claude Code loads `CLAUDE.md` and `AGENTS.md` and discovers all three project roles and both skills. In an interactive session, `/agents` lists the roles and typing `/smartsmash` shows both skills.
