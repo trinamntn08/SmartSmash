@@ -118,6 +118,12 @@ npm run build
 node scripts/benchmark-replay.mjs --manifest .tmp/benchmarks/clips.local.json --out .tmp/benchmarks/baseline
 ```
 
+Score the recorded court outline against landmarks marked on the original frame. [Court label format](docs/plans/algorithm-benchmarks.md#score-court-landmarks)
+
+```powershell
+node scripts/benchmark-court.mjs --report .tmp/benchmarks/baseline/report.json --clip rear-view --labels .tmp/benchmarks/court-labels.json
+```
+
 ## Stroke detector benchmark
 
 Use the development benchmark to compare detector timestamps against a reference on the same video. It reads presentation timestamps with FFprobe and emits a JSON report with the video hash, one-to-one precision and recall, and timing error. Use `--reference` and `--candidates` for strictly increasing arrays of presentation microseconds. For a reference with a static burned-in stroke counter, `--counter` accepts the crop as `width:height:x:y` and `--expected-count` checks the total extracted transitions. This supplies provisional labels for evaluation.

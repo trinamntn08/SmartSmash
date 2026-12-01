@@ -8,7 +8,7 @@ Measure whether a SmartSmash change improves the court fit, player tracks, shutt
 
 | Area | Available now | Phase 0 work |
 | --- | --- | --- |
-| Browser replay and court | Open supported AVC through **Load local file**. Inspect the court fit and availability, seek across the video, and watch progressive movement and rally analysis. Run the existing media, court and active-play regressions. | Score court selection and landmark error against labeled views. |
+| Browser replay and court | Open supported AVC through **Load local file**. Inspect replay geometry and score source-linked landmarks in pixels and metres. | Add independently reviewed near- and far-half landmarks across camera views, including wrong-court cases. |
 | Player movement | Inspect two near-side tracks, their gaps, and cumulative distance. | Score floor position, identity, coverage, and distance on an independently measured route. |
 | Rally intervals and contacts | Export **Export rally intervals** after analysis finishes. Score boundaries and contact candidates against time labels using the existing scripts. | Establish a session-disjoint holdout, enforce source and reviewed-range checks consistently, and consolidate coverage and timing metrics. |
 | Shuttle evidence | Use the existing offline trajectory and YOLO comparisons for development. | Collect visible shuttle point labels and score localization independently of event timing. |
@@ -64,6 +64,36 @@ The runner records the checkout commit, build and model hashes, browser and host
 
 Use the per-clip timelines to align independent labels. The runner saves source-verified rally exports when available, and records the court decision and reason for each analysis run. A missing export or metric remains unavailable. Use the existing commands below for event accuracy and record which ranges were independently reviewed. A court decision and tracking coverage establish behavior on the benchmark cases. Landmark labels and measured routes are still needed to score position and distance accuracy.
 
+### Score court landmarks
+
+Choose a visible target court and set `reviewFrame` in the replay manifest. Use the one-based frame number in the label file and the matching time from `frameTimesUs`. Read the original frame without replay overlays and mark only visible landmarks. Set `image` to source pixel coordinates measured from the top left. Set `court` in metres from the near-left doubles corner, with `x` increasing across the near baseline and `y` towards the far baseline. Use surveyed distances where available and record when measurements use nominal court dimensions. Include visible interior intersections as well as boundary points and label each half separately.
+
+For example, to inspect review frame 60, extract zero-based presentation frame 59 from the original recording.
+
+```powershell
+ffmpeg -i clip.mp4 -vf 'select=eq(n\,59)' -frames:v 1 .tmp/frame-60.png
+```
+
+Use the source SHA-256 from the indexed timeline and the source image dimensions. A fixture with no court uses `"reference": "no-court"` and an empty `landmarks` array.
+
+```json
+{
+  "schemaVersion": 1,
+  "sourceSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "frameNumber": 60,
+  "timeUs": 1966667,
+  "width": 1024,
+  "height": 576,
+  "reference": "court",
+  "courtSizeM": { "width": 6.1, "length": 13.4 },
+  "landmarks": [
+    { "id": "near-left-doubles-service", "image": { "x": 125, "y": 531 }, "court": { "x": 0, "y": 0.76 } }
+  ]
+}
+```
+
+Use `benchmark-court.mjs` with the replay report, clip ID and labels. Select a different analysis trial with `--repeat`. The replay runner records the aligned outline at the paused review frame. The scorer projects the independent landmarks against that geometry and reports median, p90 and counts in pixels and metres across all landmarks and by court half. A half with zero labels has null errors. The result also distinguishes a correct no-court decision, a missed court, a spurious detection and unavailable geometry. Keep labels and detailed reports local. [Court benchmark command](../../README.md#replay-baseline-benchmark)
+
 ### Score and compare
 
 1. **Use a known build.** Record the commit SHA, model and runtime artifacts, active features, hardware and Chrome version. Build and start the production preview with `npm run build` and `npm run preview -- --host 127.0.0.1 --port 4180`. Open the exact labeled recording in the standard picker and save the finished analysis export. Log if the app withholds an export.
@@ -95,8 +125,14 @@ All 24 browser trials completed. The no-court control played and sought correctl
 
 `npm run build`, `npm run typecheck`, `node --check scripts/benchmark-replay.mjs`, and all seven tests in `npx vitest run tests/unit/rally-benchmark.test.ts tests/unit/stroke-benchmark.test.ts` passed.
 
+### Pilot court landmark score
+
+On the production build of `15d2932`, the replay runner captured the aligned court outline at frame 60 of the dark-marking development clip. Four near-half landmarks were marked on the original frame before collecting the replay outline. Median error was **4.5 px** and **4.2 cm** using nominal court dimensions. The p90 was **7.1 px** and **7.9 cm**. The far half had no labels in this pilot. The points are first-pass annotations pending a second review. The genuine no-court control returned a correct abstention with no numeric errors. The frame, labels and per-landmark scores are local under `.tmp/benchmarks/court-15d2932/`.
+
+The production build, type check, both benchmark syntax checks and the five tests in `npx vitest run tests/unit/court-benchmark.test.ts` passed. The scorer rejected a mismatched source in the CLI and mismatched frames and image sizes in the unit tests.
+
 ### Earlier verification and remaining coverage
 
 - On `main` at `8f5a0c4`, a scoring smoke test indexed 100 frames from the generated browser fixture. With scripted labels and a constructed export, the contact scorer matched both contacts, the boundary scorer matched the serve and end with zero duration error, and both scorers rejected an export with the wrong source hash. This verified the input and scoring workflow. Real footage needs independent labels and outputs from the app.
-- Collect and review centered and rear-corner sessions with a measured route, then reserve independent holdout sessions. Add court, player and shuttle scorers after exercising their label formats. Extend the runtime measurements as outlined above.
+- Collect and review centered and rear-corner sessions with a measured route, then reserve independent holdout sessions. Extend court scoring to far-half and wrong-court cases. Add player and shuttle scorers after exercising their label formats. Extend the runtime measurements as outlined above.
 - Phase 0 completes when a second run from the documented baseline reproduces source identity, scored event counts and expected rejects, and produces local reports for court, players, shuttle, rallies, contacts and performance. Publish aggregate results and caveats in repository docs. Keep source files and individual reports local.

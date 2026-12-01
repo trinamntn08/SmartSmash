@@ -142,6 +142,25 @@ async function seek(page, frameNumber, clip) {
   return { frameNumber, frameId, wallMs };
 }
 
+async function observeCourtGeometry(page, seekResult, clip) {
+  const { corners, decision } = await page.evaluate(() => {
+    const decision = window.replayBenchmark.court;
+    const outline = document.querySelector('#automatic-replay .automatic-court-overlay .court-boundary');
+    const view = outline?.ownerSVGElement?.getScreenCTM();
+    const placement = outline?.getScreenCTM();
+    if (!view || !placement) return { corners: null, decision };
+    const { a, b, c, d, e, f } = view.inverse().multiply(placement);
+    const corners = Array.from(outline.points, ({ x, y }) => ({ x: a * x + c * y + e, y: b * x + d * y + f }));
+    return { corners, decision };
+  });
+  return {
+    frameId: seekResult.frameId, frameNumber: seekResult.frameNumber,
+    timeUs: clip.timeline.frameTimesUs[seekResult.frameNumber - 1],
+    width: clip.source.video.width, height: clip.source.video.height,
+    decision, corners,
+  };
+}
+
 async function run(browser, url, clip, mode, repeat, out) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
@@ -198,9 +217,13 @@ async function run(browser, url, clip, mode, repeat, out) {
     result.seeks = [];
     const reviewFrame = clip.source.reviewFrame ?? Math.ceil(result.appFrameCount / 2);
     for (const frameNumber of new Set([1, reviewFrame, result.appFrameCount])) {
-      result.seeks.push(await seek(page, frameNumber, clip.source));
-      if (mode === 'analysis' && repeat === 1 && frameNumber === reviewFrame) {
-        await page.getByRole('region', { name: 'Frame workspace' }).screenshot({ path: `${prefix}-review.png` });
+      const sought = await seek(page, frameNumber, clip.source);
+      result.seeks.push(sought);
+      if (mode === 'analysis' && frameNumber === reviewFrame) {
+        result.courtObservation = await observeCourtGeometry(page, sought, clip);
+        if (repeat === 1) {
+          await page.getByRole('region', { name: 'Frame workspace' }).screenshot({ path: `${prefix}-review.png` });
+        }
       }
     }
     result.finalDistances = await page.locator('.rally-distances li').evaluateAll((rows) => rows.map((row) => ({
