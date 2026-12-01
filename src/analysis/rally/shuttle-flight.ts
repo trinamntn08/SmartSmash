@@ -82,6 +82,7 @@ function reach(point: Point, player: ShuttlePlayer, from: number, to: number) {
 /** Bright moving components against nearby pixels and the preceding aligned image. */
 function movingSpots(
   image: Uint8Array, previous: Uint8Array, width: number, left: Int16Array, right: Int16Array, mask: Uint8Array,
+  maxCandidates: number,
 ) {
   mask.fill(0);
   const spots: { x: number; y: number; brightness: number }[] = [];
@@ -133,23 +134,25 @@ function movingSpots(
       if (contrast < 14 || motionOffsets.filter((delta) =>
         Math.abs(image[center + delta] - previous[center + delta]) > 17).length > 2) continue;
       const brightness = topValue - ((previous[seed] + previous[center]) / 2);
-      spots.push({ x: cx, y: cy, brightness });
+      if (spots.length === maxCandidates && brightness <= spots[maxCandidates - 1].brightness) continue;
+      const position = spots.findIndex((spot) => spot.brightness < brightness);
+      const spot = { x: cx, y: cy, brightness };
+      if (position === -1) spots.push(spot);
+      else spots.splice(position, 0, spot);
+      if (spots.length > maxCandidates) spots.pop();
     }
   }
-  return spots.sort((a, b) => b.brightness - a.brightness).slice(0, 34);
+  return spots;
 }
 
-const trajectory = (point: ShuttlePoint): readonly FlightPoint[] => [...point.path, point];
+export const maxMovingShuttleCandidates = 34;
 
-interface Landing {
-  readonly point: FlightPoint;
-  matches: number;
-}
-
-export function createShuttleEvidence(
-  width: number, height: number, corners: readonly Point[], toCourt: Matrix3,
-  audioNear: (timeUs: number) => boolean, receive: (observation: PlayObservation) => void,
+export function createMovingShuttleDetector(
+  width: number, height: number, corners: readonly Point[], maxCandidates = maxMovingShuttleCandidates,
 ) {
+  if (!Number.isInteger(maxCandidates) || maxCandidates < 1 || maxCandidates > maxMovingShuttleCandidates) {
+    throw new RangeError(`Shuttle detection needs between 1 and ${maxMovingShuttleCandidates} candidates per frame.`);
+  }
   const left = new Int16Array(height);
   const right = new Int16Array(height);
   const top = Math.min(corners[2].y, corners[3].y);
@@ -165,6 +168,22 @@ export function createShuttleEvidence(
   }
 
   const mask = new Uint8Array(width * height);
+  return (current: Uint8Array, previous: Uint8Array) =>
+    movingSpots(current, previous, width, left, right, mask, maxCandidates);
+}
+
+const trajectory = (point: ShuttlePoint): readonly FlightPoint[] => [...point.path, point];
+
+interface Landing {
+  readonly point: FlightPoint;
+  matches: number;
+}
+
+export function createShuttleEvidence(
+  width: number, height: number, corners: readonly Point[], toCourt: Matrix3,
+  audioNear: (timeUs: number) => boolean, receive: (observation: PlayObservation) => void,
+) {
+  const detect = createMovingShuttleDetector(width, height, corners);
   let previousImage: Uint8Array | null = null;
   let previousPoints: readonly ShuttlePoint[] = [];
   let lastFlight: ShuttlePoint | undefined;
@@ -361,7 +380,7 @@ export function createShuttleEvidence(
     };
     pending.push(frame);
     if (previousImage) {
-      const spots = movingSpots(current, previousImage, width, left, right, mask);
+      const spots = detect(current, previousImage);
       const points = spots.map((spot) => ({ ...spot, ...associate(spot, timeUs), frame }));
       confirm(points);
       observeLandings(current, timeUs);

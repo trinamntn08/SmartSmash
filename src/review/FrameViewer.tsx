@@ -36,7 +36,10 @@ interface FrameViewerProps {
     readonly replayStatsAt?: (timeUs: number) => AutomaticReplayStats;
     readonly playersAt: (timeUs: number) => readonly RallyPlayerView[] | undefined;
     readonly courtOffsetAt?: (frameId: string) => Point | null | undefined;
-    readonly renderFrameOverlay?: (frame: IndexedFrame) => ReactNode;
+    readonly renderFrameOverlay?: (frame: IndexedFrame, placement: {
+      readonly aligned: boolean;
+      readonly offset: Point | null | undefined;
+    }) => ReactNode;
     readonly renderWorkspace: (viewer: ReactNode, displayed: {
       readonly players: readonly RallyPlayerView[] | undefined;
       readonly hasImage: boolean;
@@ -279,7 +282,7 @@ export function FrameViewer({
               data-testid="recording-video" data-frame-id={nativeVisible ? displayedFrame?.id : undefined} />}
             {showOverlays && automatic?.court && <DetectedCourtOverlay court={automatic.court}
               offset={courtOffset ?? undefined} width={media.geometry.width} height={media.geometry.height} />}
-            {displayedFrame && automatic?.renderFrameOverlay?.(displayedFrame)}
+            {displayedFrame && automatic?.renderFrameOverlay?.(displayedFrame, { aligned: showOverlays, offset: courtOffset })}
             <div className="marker-layer" aria-hidden="true">
               {ready && marks.map(({ point, label, kind }) => (
                 <span className={`marker marker-${kind}`} key={label}

@@ -318,6 +318,10 @@ Run `node scripts/benchmark-flow.mjs --video CLIP.mp4 --a A.json --b B.json --pl
 
 ### Later checkpoints
 
+The graph editor can author and reopen both presets in the development workspace. In the full graph, the `shuttle.detect` node uses the existing bright-component finder on its own selected frame stream. `shuttle.track` independently associates observed candidates and preserves cuts, ambiguity and gaps. That stream has its own 32 ms sampling configuration. The contact variant needs a nearby tracked player and a synchronized audio transient. The rally stage uses presentation-time evidence with unknown boundaries and nullable real duration. The existing active-play worker is available separately as a reference node. Run exports carry a source-code fingerprint, and the detector benchmark requires matching fingerprints for a paired comparison.
+
+The controlled video ran all 13 full-preset nodes in Chrome with the projected net variant. The graph linked 40 observed shuttle points and produced two partial intervals and zero contact candidates. The existing active-play worker still recovered two complete rallies and two development contacts on that control. On `aTuan.mp4`, the full graph completed with 1,399 associated candidate points, 225 partial fragments and zero contacts. The fragmentation and missing contacts keep those experimental stages out of product replay. Real-footage shuttle and boundary accuracy needs independent labels. The 165 unit tests, five focused Chrome graph tests, type checking and production build passed.
+
 | Checkpoint | Verification commands and scenarios |
 | --- | --- |
 | Evaluation and native | Run `benchmark-replay.mjs` with `--repeat 3` and the court/player scoring commands on each pinned clip. Launch `npm.cmd run rd:viewer -- "<recording.mp4>"`, check exact A/B seek mapping, file replacement, cancellation and unavailable states. If the bridge changes, run `node --check scripts/rd/replay-cli.mjs` and `& .tmp/rd-venv/Scripts/python.exe -m unittest discover -s scripts/rd -p test_replay_map.py`. |

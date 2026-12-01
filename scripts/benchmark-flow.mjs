@@ -23,6 +23,7 @@ async function load(path) {
 function requireSameExperiment(a, b) {
   if (a?.schemaVersion !== 1 || b?.schemaVersion !== 1 || a.phase !== 'complete' || b.phase !== 'complete'
     || !a.resolvedGraph || !b.resolvedGraph) throw new Error('Supply two completed SmartSmash flow exports.');
+  if (!/^[a-f0-9]{64}$/.test(a.provenance?.sourceCodeSha256)) throw new Error('Export both runs from a build with a source fingerprint.');
   for (const field of ['source', 'provenance', 'framePlan', 'court', 'alignment']) {
     if (!isDeepStrictEqual(a[field], b[field])) throw new Error(`Both runs must use the same ${field}.`);
   }
@@ -138,7 +139,8 @@ const { points, finalFrame } = await reviewInChrome(args.video, [a.data, b.data]
 const [trackingA, trackingB] = points.map((frames) => scorePlayerMovement(playerLabels.data, frames, finalFrame));
 const delta = (first, second) => first === null || second === null ? null : second - first;
 console.log(JSON.stringify({ schemaVersion: 1, qualification: 'development', source: a.data.source, detectors,
-  iouMinimum: 0.5, runSha256: [a.sha256, b.sha256], labels: { players: playerLabels.sha256, boxes: boxLabels.sha256 },
+  iouMinimum: 0.5, scoredBoxes: 'after-near-side-eligibility', runSha256: [a.sha256, b.sha256],
+  labels: { players: playerLabels.sha256, boxes: boxLabels.sha256 },
   a: { boxes: boxA, tracking: trackingA }, b: { boxes: boxB, tracking: trackingB },
   delta: { precision: delta(boxA.precision, boxB.precision), recall: delta(boxA.recall, boxB.recall),
     sampledTrackCoverage: delta(trackingA.sampledCoverage, trackingB.sampledCoverage) },

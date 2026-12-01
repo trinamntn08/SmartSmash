@@ -33,7 +33,7 @@ export interface ActivePlayAnalysis {
   readonly gaps: readonly ActivePlayGap[];
   readonly reviewedThroughUs: number | null;
   readonly complete: boolean;
-  readonly timeBasis: 'presentation-assumed-real-time' | 'retiming-suspected';
+  readonly timeBasis: 'presentation-assumed-real-time' | 'retiming-suspected' | 'presentation-only';
   readonly unavailableReason?: string;
   readonly contacts?: ContactAnalysis;
 }
@@ -49,6 +49,9 @@ export function activePlayAt(analysis: ActivePlayAnalysis | null, timeUs: number
   if (analysis.unavailableReason) return { status: 'unavailable', reason: analysis.unavailableReason };
   if (analysis.timeBasis === 'retiming-suspected') {
     return { status: 'unavailable', reason: 'The recording appears retimed. Real active-play duration is unavailable.' };
+  }
+  if (analysis.timeBasis === 'presentation-only') {
+    return { status: 'unavailable', reason: 'This analysis estimates rally intervals on the video timeline.' };
   }
   if (analysis.reviewedThroughUs === null || timeUs > analysis.reviewedThroughUs) {
     return analysis.complete

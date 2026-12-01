@@ -125,4 +125,28 @@ describe('analysis flow execution', () => {
     expect(updates).toHaveLength(count);
     expect(updates.at(-1)).toBe(present);
   });
+
+  it('uses the producer connected to replay when multiple instances emit the same artifact', async () => {
+    const settings = numberSettings();
+    const net = defineNode({ id: 'net', version: 1, inputs: {}, output: { port: 'net', schema: 'net-evidence@1' }, algorithms: {
+      observed: { version: 1, settings, run: () => ({ status: 'ok', value: {
+        kind: 'observed', floorYM: 6.7, points: [{ x: 1, y: 1 }, { x: 1, y: 0 }, { x: 2, y: 0 }, { x: 2, y: 1 }],
+      } }) },
+      estimated: { version: 1, settings, run: () => ({ status: 'ok', value: {
+        kind: 'estimated', floorYM: null, points: [{ x: 1, y: 1 }, { x: 1, y: 0 }, { x: 2, y: 0 }, { x: 2, y: 1 }],
+      } }) },
+    } });
+    const replay = defineNode({ id: 'output', version: 1, inputs: { net: { schema: 'net-evidence@1', optional: true } },
+      output: { port: 'replay', schema: 'replay@1' }, algorithms: { default: { version: 1, settings,
+        run: () => ({ status: 'ok', value: { hasCourt: true, sampledThroughUs: null, trackedThroughUs: null } }),
+      } } });
+    const graph: FlowGraph = { id: 'net-comparison', schemaVersion: 1, nodes: [
+      { id: 'observed', contract: { id: 'net', version: 1 }, algorithm: { id: 'observed', version: 1 }, params: {} },
+      { id: 'estimated', contract: { id: 'net', version: 1 }, algorithm: { id: 'estimated', version: 1 }, params: {} },
+      { id: 'replay', contract: { id: 'output', version: 1 }, algorithm: { id: 'default', version: 1 }, params: {} },
+    ], edges: [{ from: { node: 'observed', port: 'net' }, to: { node: 'replay', port: 'net' } }] };
+    const runner = createFlowRunner(new Map([[net.id, net], [replay.id, replay]]), { source, frames: [] }, {});
+    expect((await runner.run(graph, () => {})).net?.kind).toBe('observed');
+    expect((await runner.run({ ...graph, edges: [] }, () => {})).net).toBeUndefined();
+  });
 });

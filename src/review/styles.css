@@ -527,7 +527,7 @@ summary { cursor: pointer; color: #ddeaf4; }
 .automatic-court-overlay .court-interior-lines { stroke: #b4eef3; stroke-opacity: .86; stroke-width: 1.3; }
 .automatic-court-overlay .court-boundary { stroke: var(--accent); stroke-width: 2; }
 .automatic-court-overlay .court-net { stroke: #ffda84; stroke-width: 2.4; }
-.flow-box-overlay {
+.flow-box-overlay, .flow-net-overlay, .flow-shuttle-overlay {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -539,6 +539,10 @@ summary { cursor: pointer; color: #ddeaf4; }
   filter: drop-shadow(0 1px 1px #09151c);
 }
 .flow-box-overlay .flow-box-excluded { stroke: #ffce68; stroke-dasharray: 4 3; }
+.flow-net-overlay { stroke: #ffce68; stroke-width: 2; }
+.flow-net-overlay .flow-net-estimated { stroke-dasharray: 6 4; }
+.flow-shuttle-overlay { stroke: #dfabf6; }
+.flow-shuttle-overlay .flow-shuttle-track { fill: #ffce6838; stroke: #ffedbe; stroke-width: 2; }
 .automatic-court-workspace .frame-workspace { position: static; }
 .automatic-analysis-sidebar { display: grid; gap: .75rem; min-width: 0; }
 .flow-inspector, .flow-controls { display: grid; gap: .75rem; min-width: 0; }
@@ -562,6 +566,7 @@ summary { cursor: pointer; color: #ddeaf4; }
 .flow-nodes strong[data-status="unavailable"], .flow-nodes strong[data-status="blocked"] { color: #e9c982; }
 .flow-nodes strong[data-status="failed"] { color: #f7a7a5; }
 .flow-nodes :is(progress, small) { grid-column: 1 / -1; color: var(--muted); }
+.flow-nodes :is(span, small) { overflow-wrap: anywhere; }
 .flow-nodes progress { width: 100%; accent-color: var(--accent); }
 .flow-controls .flow-diagnostics { padding: .55rem .65rem; overflow-wrap: anywhere; }
 .flow-run-toggle, .flow-overlay-controls { display: flex; flex-wrap: wrap; gap: .45rem .65rem; }
@@ -573,6 +578,30 @@ summary { cursor: pointer; color: #ddeaf4; }
 .flow-frame-time { font-variant-numeric: tabular-nums; }
 .flow-box-details { color: var(--muted); font-size: .86rem; }
 .flow-box-details ol { margin: .35rem 0 0; padding-inline-start: 1.45rem; }
+.flow-graph-toolbar, .flow-graph-add { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem 1rem; }
+.flow-graph-toolbar .actions { margin-inline-start: auto; }
+.flow-graph-toolbar label, .flow-graph-add label { min-width: min(100%, 12rem); }
+.flow-graph-issues ul { margin: .4rem 0 0; padding-inline-start: 1.5rem; }
+.flow-graph-definition { border-top: 1px solid var(--line); padding-block-start: .7rem; }
+.flow-graph-definition > summary { font-weight: 650; }
+.flow-graph-add { padding-block: .8rem; }
+.flow-graph-steps { display: grid; gap: .4rem; }
+.flow-graph-node { background: var(--field); border: 1px solid var(--line); border-radius: .45rem; padding: .68rem; min-width: 0; }
+.flow-graph-node > summary { font-size: .9rem; font-weight: 650; overflow-wrap: anywhere; }
+.flow-graph-node > summary span { color: var(--muted); font-weight: 400; margin-inline-start: .35rem; }
+.flow-graph-node-fields {
+  display: grid;
+  align-items: end;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: .7rem;
+  padding-block-start: .7rem;
+  border-top: 1px solid var(--line);
+  margin-block-start: .7rem;
+}
+.flow-graph-node-fields .flow-selector { min-width: 0; }
+.flow-graph-node-fields .flow-selector :is(input, select) { width: 100%; }
+.flow-check { display: flex; gap: .4rem; align-items: center; }
+.flow-check input { min-height: 0; accent-color: var(--accent); }
 .automatic-analysis-sidebar .rally-analytics { grid-template-columns: minmax(0, 1fr); }
 .automatic-analysis-status { display: grid; gap: .7rem; padding: .78rem; }
 .automatic-analysis-status section { display: grid; gap: .38rem; min-width: 0; }

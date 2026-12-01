@@ -1,7 +1,9 @@
-import type { Point } from '../../geometry/projective';
+import type { Point, Quad } from '../../geometry/projective';
 import type { IndexedFrame } from '../../measurement/contracts';
 import type { AutomaticCourtResult } from '../court/detect-court';
 import type { AutomaticPlayersResult, PlayerDetection } from '../players/assemble-player-tracks';
+import type { ActivePlayAnalysis } from '../rally/active-play';
+import type { ContactEvent } from '../rally/replay-measurements';
 
 export type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
 export type FlowParameters = Readonly<Record<string, Json>>;
@@ -54,6 +56,7 @@ export interface FrameRef {
 export interface FramePlan {
   readonly court: readonly FrameRef[];
   readonly players: readonly FrameRef[];
+  readonly shuttle?: readonly FrameRef[];
 }
 
 export type PlayerDetectorId = 'efficientdet-near-crop' | 'efficientdet-full-frame';
@@ -92,10 +95,31 @@ export interface TrackResult {
   readonly sourceFrames: readonly FrameRef[];
 }
 
+export interface FlowNet {
+  readonly kind: 'observed' | 'estimated';
+  readonly points: Quad<Point>;
+  readonly floorYM: number | null;
+}
+
+export interface ShuttleCandidate {
+  readonly point: Point;
+  readonly strength: number;
+}
+
+export interface ShuttleCandidateSample extends PlayerFrameEvidence {
+  readonly candidates: readonly ShuttleCandidate[];
+}
+
+export interface ShuttleTrackSample extends PlayerFrameEvidence {
+  readonly point: Point | null;
+  readonly segment: number | null;
+}
+
 export interface FlowReplay {
   readonly hasCourt: boolean;
   readonly sampledThroughUs: number | null;
   readonly trackedThroughUs: number | null;
+  readonly supportedRallies?: number;
 }
 
 export interface FlowPortValues {
@@ -106,9 +130,22 @@ export interface FlowPortValues {
   'player-detections@1': readonly PlayerDetectionSample[];
   'player-tracks@1': TrackResult;
   'replay@1': FlowReplay;
+  'net-evidence@1': FlowNet;
+  'shuttle-candidates@1': readonly ShuttleCandidateSample[];
+  'shuttle-tracks@1': readonly ShuttleTrackSample[];
+  'audio-transients@1': readonly number[];
+  'contact-events@1': readonly ContactEvent[];
+  'rally-intervals@1': ActivePlayAnalysis;
 }
 
 export type FlowSchema = keyof FlowPortValues;
+
+export interface FlowNodeOption {
+  readonly contract: VersionRef;
+  readonly inputs: Readonly<Record<string, { readonly schema: FlowSchema; readonly optional?: true }>>;
+  readonly output: { readonly port: string; readonly schema: FlowSchema };
+  readonly algorithms: readonly { readonly ref: VersionRef; readonly defaults: FlowParameters }[];
+}
 
 export type FlowOutcome<T> =
   | { readonly status: 'ok'; readonly value: T }
@@ -144,6 +181,11 @@ export interface FlowRun {
   readonly trackFrames?: readonly FrameRef[];
   readonly alignment?: readonly PlayerFrameEvidence[];
   readonly replay?: FlowReplay;
+  readonly net?: FlowNet;
+  readonly shuttleCandidates?: readonly ShuttleCandidateSample[];
+  readonly shuttleTracks?: readonly ShuttleTrackSample[];
+  readonly contacts?: readonly ContactEvent[];
+  readonly rallies?: ActivePlayAnalysis;
 }
 
 export interface FlowContext {

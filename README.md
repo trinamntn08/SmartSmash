@@ -94,10 +94,9 @@ Toggle either overlay while reviewing. Person inference can slow playback. Use *
 
 ## Compare player detectors
 
-Start the development app on Windows with Chrome installed. Include the revision in exported run manifests when collecting benchmark results.
+Start the development app on Windows with Chrome installed. Exported run manifests include the source build fingerprint and the Git revision when available.
 
 ```powershell
-$env:VITE_SMARTSMASH_ANALYSIS_REVISION = git rev-parse HEAD
 npm.cmd run dev -- --host 127.0.0.1
 ```
 
@@ -110,6 +109,12 @@ node scripts/benchmark-flow.mjs --video clip.mp4 --a smartsmash-flow-a.json --b 
 ```
 
 The scorer checks the frozen graph, recording, sample list and court evidence, then reports detection matches and downstream track accuracy. The runs and scores are development evidence. [Analysis flow plan](docs/plans/analysis-flow.md)
+
+### Connect analysis stages
+
+Under **Flow graph**, start with **Near-side players** or **Full badminton**. Open **Edit steps and connections** to add a step, select its algorithm and connect its inputs to matching outputs. Edit parameters on the step and use the graph diagnostics to resolve missing inputs or cycles. **Save graph JSON** stores the topology, algorithms and parameters. **Open graph JSON** loads it on the current recording. For graphs with multiple replay steps, the first replay step in the graph determines the displayed outputs.
+
+The full preset includes court-guided net evidence, bright-motion shuttle candidates, source-linked shuttle paths, audio-supported return candidates and partial rally intervals. Try the **Projected net** algorithm when posts or tape are indistinct. Its overlay represents the fitted geometry. Choose **Shuttle candidates** or **Shuttle track** to inspect the exact samples. Rally intervals use presentation time and retain gaps. **Existing visual evidence** is available as a reference rally step for comparison with the separate graph stages.
 
 ## Automatic active-play timing
 

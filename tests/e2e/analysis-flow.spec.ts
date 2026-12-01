@@ -16,6 +16,7 @@ function createAnalysisFlow(media: PresentationReviewMedia) {
     const fullFrame = graph.nodes.some(({ algorithm }) => algorithm.id === 'efficientdet-full-frame');
     const first = media.index.frames[0];
     const missing = media.index.frames[10];
+    const full = graph.nodes.some(({ contract }) => contract.id === 'rally.segment');
     const corners = [{ x: 70, y: 318 }, { x: 575, y: 318 }, { x: 500, y: 100 }, { x: 144, y: 100 }];
     const alignment = [
       { frameId: first.id, timeUs: first.presentationUs, offset: { x: 3, y: -2 }, cutBefore: false },
@@ -37,6 +38,15 @@ function createAnalysisFlow(media: PresentationReviewMedia) {
     const common = { id, graph, source: media.index.clip, framePlan };
     const result = {
       ...common, phase: 'complete', court, alignment, detections, players,
+      ...(full && {
+        net: { kind: 'estimated', points: [{ x: 123, y: 250 }, { x: 123, y: 190 }, { x: 500, y: 190 }, { x: 500, y: 250 }], floorYM: null },
+        shuttleCandidates: [{ ...alignment[0], candidates: [{ point: { x: 278, y: 141 }, strength: .8 }] }],
+        shuttleTracks: [{ ...alignment[0], point: { x: 275, y: 138 }, segment: 0 }],
+        contacts: [{ timeUs: first.presentationUs, earliestUs: first.presentationUs, latestUs: first.presentationUs + 33_334,
+          frameId: first.id, kind: 'return', side: 'near', confidence: 'medium', evidence: [] }],
+        rallies: { reviewedThroughUs: missing.presentationUs,
+          intervals: [{ start: { timeUs: first.presentationUs }, end: { timeUs: missing.presentationUs }, completeness: 'partial' }] },
+      }),
       nodes: graph.nodes.map((node) => ({ id: node.id, status: fullFrame && node.id === 'court' ? 'reused' : 'complete' })),
     };
     publish({ ...common, phase: 'running', court, alignment, nodes: [{ id: 'people', status: 'running', done: 1, total: 2 }] });
@@ -122,6 +132,13 @@ test('compares run A and B on the exact decoded frame and exports the selected r
   await expect(page.getByText('Court alignment was unavailable for this sample.')).toBeVisible();
   await expect(page.getByRole('img', { name: 'Detected badminton court', exact: true })).toHaveCount(0);
   await expect(page.getByText('Presentation time 0.333 s')).toBeVisible();
+  await page.getByRole('button', { name: 'Run analysis' }).click();
+  await expect(page.getByRole('progressbar', { name: 'Player detection progress' })).toBeVisible();
+  await page.getByRole('combobox', { name: 'Player detector' }).selectOption({ label: 'Near-side crop' });
+  await expect(page.getByText('Ready to analyze.')).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('flow-fixture-stale')));
+  await expect(page.getByRole('button', { name: 'Run B', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Run A', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.setViewportSize({ width: 390, height: 700 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
@@ -158,4 +175,96 @@ test('plays a no-court recording and explains blocked stages', async ({ page }) 
   await expect(nodes.getByRole('listitem').filter({ hasText: 'Player detection' })).toContainText('Blocked');
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled();
   await expect(page.getByRole('img', { name: 'Detected badminton court', exact: true })).toHaveCount(0);
+});
+
+test('edits typed connections, validates the graph and reopens the exact saved graph on the same recording', async ({ page }) => {
+  await page.goto('/?analysis=flow');
+  await page.getByLabel('Local MP4', { exact: true }).setInputFiles(noCourtRecording);
+  const editor = page.getByRole('region', { name: 'Flow graph' });
+  await editor.getByRole('combobox', { name: 'Flow preset' }).selectOption({ label: 'Full badminton' });
+  await editor.getByText('Edit steps and connections', { exact: true }).press('Enter');
+
+  const people = editor.locator('[data-node-id="people"]');
+  await people.locator('summary').press('Enter');
+  await people.getByRole('combobox', { name: 'Algorithm' }).selectOption({ label: 'Full frame' });
+  const threshold = people.getByRole('spinbutton', { name: 'Person score threshold' });
+  await threshold.fill('2');
+  await expect(editor.getByRole('heading', { name: 'Graph needs attention' })).toBeVisible();
+  const run = page.getByRole('button', { name: 'Run analysis' });
+  await expect(run).toBeDisabled();
+  await threshold.fill('0.4');
+  await expect(run).toBeEnabled();
+
+  await editor.getByRole('combobox', { name: 'Step type' }).selectOption({ label: 'Court fit' });
+  await editor.getByRole('button', { name: 'Add step' }).press('Enter');
+  await expect(editor.getByText('Missing required input court-fit.frames.')).toBeVisible();
+  const secondCourt = editor.locator('[data-node-id="court-fit"]');
+  await secondCourt.locator('summary').press('Enter');
+  const framesInput = secondCourt.getByRole('combobox', { name: 'Frames input' });
+  await expect(framesInput.locator('option')).toHaveText(['Disconnected', 'samples.plan']);
+  await framesInput.selectOption('samples');
+
+  const shuttle = editor.locator('[data-node-id="shuttle"]');
+  await shuttle.locator('summary').press('Enter');
+  const courtInput = shuttle.getByRole('combobox', { name: 'Court input' });
+  await expect(courtInput.locator('option')).toHaveText(['Disconnected', 'court.fit', 'court-fit.fit']);
+  await courtInput.selectOption('court-fit');
+
+  const audio = editor.locator('[data-node-id="audio"]');
+  await audio.locator('summary').press('Enter');
+  await audio.getByRole('button', { name: 'Remove audio' }).press('Enter');
+  await expect(audio).toHaveCount(0);
+  await expect(run).toBeEnabled();
+  const savedEvent = page.waitForEvent('download');
+  await editor.getByRole('button', { name: 'Save graph JSON' }).click();
+  const saved = await savedEvent;
+  const path = (await saved.path())!;
+  const savedGraph = JSON.parse(await readFile(path, 'utf8')) as FlowGraph;
+  expect(savedGraph.edges).toContainEqual({ from: { node: 'court-fit', port: 'fit' }, to: { node: 'shuttle', port: 'court' } });
+  expect(savedGraph.edges.some(({ from, to }) => from.node === 'audio' || to.node === 'audio')).toBe(false);
+
+  const initialFrame = await page.getByTestId('review-frame').getAttribute('data-frame-id');
+  await run.click();
+  await expect(page.getByText('Analysis complete.')).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('button', { name: 'Pin as run A' }).click();
+  await editor.getByRole('combobox', { name: 'Flow preset' }).selectOption({ label: 'Near-side players' });
+  await editor.getByLabel('Graph JSON file').setInputFiles({
+    name: saved.suggestedFilename(), mimeType: 'application/json', buffer: await readFile(path),
+  });
+  await expect(shuttle).toHaveCount(1);
+  if (!await courtInput.isVisible()) await shuttle.locator('summary').press('Enter');
+  await expect(courtInput).toHaveValue('court-fit');
+  await expect(page.getByRole('combobox', { name: 'Player detector', exact: true })).toHaveValue('efficientdet-full-frame');
+  await expect(page.getByTestId('review-frame')).toHaveAttribute('data-frame-id', initialFrame!);
+
+  await run.click();
+  await expect(page.getByText('Analysis complete.')).toBeVisible({ timeout: 30_000 });
+  const resultEvent = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export run JSON' }).click();
+  const result = JSON.parse(await readFile((await (await resultEvent).path())!, 'utf8')) as FlowRun;
+  expect(result.graph).toEqual(savedGraph);
+  expect(result.framePlan?.players[0].frameId).toBe(initialFrame);
+  expect(result.nodes.some(({ id, status }) => id === 'recording' && status === 'reused')).toBe(true);
+});
+
+test('draws full-flow evidence on its exact displayed source frame', async ({ page }) => {
+  await openFlow(page);
+  await page.getByRole('combobox', { name: 'Flow preset' }).selectOption({ label: 'Full badminton' });
+  await page.getByRole('button', { name: 'Run analysis' }).click();
+  await expect(page.getByRole('progressbar', { name: 'Player detection progress' })).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('flow-fixture-finish')));
+  await expect(page.getByText('Analysis complete.')).toBeVisible();
+  const shuttle = page.getByRole('img', { name: '1 shuttle candidate and tracked shuttle' });
+  const net = page.getByRole('img', { name: 'Estimated net' });
+  const image = page.getByTestId('review-frame');
+  await expect(shuttle).toHaveAttribute('data-frame-id', (await image.getAttribute('data-frame-id'))!);
+  await expect(shuttle.locator('.flow-shuttle-track')).toHaveAttribute('cx', '275');
+  await expect(net.locator('polyline')).toHaveAttribute('points', /^126,248/);
+  const rally = page.getByRole('region', { name: 'Experimental rally evidence' });
+  await expect(rally).toContainText('Possible return contact at 0.000 s. Video window 0.000 s to 0.033 s.');
+  await expect(rally).toContainText('Partial rally from 0.000 s to 0.333 s.');
+  await goToFrame(page, 11);
+  await expect(shuttle).toHaveCount(0);
+  await expect(net).toHaveCount(0);
+  await expect(rally.getByText('Possible return', { exact: false })).toHaveCount(0);
 });

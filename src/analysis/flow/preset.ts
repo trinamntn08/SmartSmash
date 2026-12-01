@@ -39,10 +39,47 @@ export const nearSideFlow: FlowGraph = {
   ],
 };
 
+export const fullBadmintonFlow: FlowGraph = {
+  ...nearSideFlow,
+  id: 'badminton-analysis',
+  nodes: [
+    ...nearSideFlow.nodes.filter(({ id }) => id !== 'replay').map((item) => item.id === 'samples'
+      ? { ...item, params: { ...item.params, shuttlePeriodUs: 32_000 } } : item),
+    node('net', 'net.detect', 'court-guided-net'),
+    node('shuttle', 'shuttle.detect', 'bright-motion'),
+    node('flight', 'shuttle.track', 'observed-paths'),
+    node('audio', 'audio.transients', 'aac-transients'),
+    node('contacts', 'contact.detect', 'player-and-audio-turns'),
+    node('rallies', 'rally.segment', 'supported-shuttle-intervals'),
+    node('replay', 'replay.output', 'near-side-overlays'),
+  ],
+  edges: [
+    ...nearSideFlow.edges,
+    edge('court', 'fit', 'net', 'court'),
+    edge('net', 'net', 'replay', 'net'),
+    edge('net', 'net', 'people', 'net'),
+    edge('net', 'net', 'tracks', 'net'),
+    edge('samples', 'plan', 'shuttle', 'frames'),
+    edge('court', 'fit', 'shuttle', 'court'),
+    edge('shuttle', 'candidates', 'flight', 'candidates'),
+    edge('recording', 'source', 'audio', 'source'),
+    edge('flight', 'tracks', 'contacts', 'flight'),
+    edge('tracks', 'tracks', 'contacts', 'players'),
+    edge('audio', 'transients', 'contacts', 'audio'),
+    edge('flight', 'tracks', 'rallies', 'flight'),
+    edge('contacts', 'events', 'rallies', 'contacts'),
+    edge('shuttle', 'candidates', 'replay', 'shuttleCandidates'),
+    edge('flight', 'tracks', 'replay', 'shuttleTracks'),
+    edge('contacts', 'events', 'replay', 'contacts'),
+    edge('rallies', 'intervals', 'replay', 'rallies'),
+  ],
+};
+
 export function withPlayerDetector(graph: FlowGraph, id: PlayerDetectorId): FlowGraph {
+  const detector = graph.nodes.find((item) => item.contract.id === 'player.detect');
   return {
     ...graph,
-    nodes: graph.nodes.map((item) => item.contract.id === 'player.detect'
+    nodes: graph.nodes.map((item) => item === detector
       ? { ...item, algorithm: { id, version: 1 } }
       : item),
   };

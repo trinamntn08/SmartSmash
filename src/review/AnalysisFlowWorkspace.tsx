@@ -1,32 +1,31 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createAnalysisFlow } from '../analysis/flow/browser';
-import type { FlowNodeReport, FlowRun, PlayerDetectionSample, PlayerDetectorId } from '../analysis/flow/contracts';
-import { nearSideFlow, withPlayerDetector } from '../analysis/flow/preset';
+import type {
+  FlowGraph, FlowNet, FlowNodeOption, FlowNodeReport, FlowRun, PlayerDetectionSample, PlayerDetectorId,
+  ShuttleCandidateSample, ShuttleTrackSample,
+} from '../analysis/flow/contracts';
+import { nearSideFlow } from '../analysis/flow/preset';
 import { createCourtFrameAligner } from '../analysis/court/court-alignment';
 import { playerMovementAt } from '../analysis/players/player-movement';
+import type { IndexedFrame, Point } from '../measurement/contracts';
 import type { PresentationReviewMedia } from '../media/contracts';
+import { AnalysisFlowGraphEditor, flowAlgorithmLabel, flowNodeLabel, saveFlowJson } from './AnalysisFlowGraphEditor';
 import { FrameViewer } from './FrameViewer';
 import { PlayerAnalytics } from './RallyOverlays';
 import { useRecordingPlayback } from './useRecordingPlayback';
 
-const detectorLabels: Record<PlayerDetectorId, string> = {
-  'efficientdet-near-crop': 'Near-side crop',
-  'efficientdet-full-frame': 'Full frame',
-};
-
-const nodeLabels: Readonly<Record<string, string>> = {
-  recording: 'Recording', samples: 'Frame sampling', court: 'Court fit', alignment: 'Alignment and cuts',
-  people: 'Player detection', tracks: 'Player tracking', replay: 'Replay overlays',
-};
+const detectors: readonly PlayerDetectorId[] = ['efficientdet-near-crop', 'efficientdet-full-frame'];
 
 const nodeStates: Record<FlowNodeReport['status'], string> = {
   waiting: 'Waiting', running: 'Running', complete: 'Complete', reused: 'Reused',
   blocked: 'Blocked', unavailable: 'Unavailable', failed: 'Failed', cancelled: 'Cancelled',
 };
 
-function detectorName(run: FlowRun) {
-  const algorithm = run.graph.nodes.find(({ contract }) => contract.id === 'player.detect')?.algorithm.id;
-  return algorithm && Object.hasOwn(detectorLabels, algorithm) ? detectorLabels[algorithm as PlayerDetectorId] : algorithm;
+function detectorNode(graph: FlowGraph) {
+  const replay = graph.nodes.find(({ contract }) => contract.id === 'replay.output');
+  const replayDetector = graph.edges.find(({ to }) => to.node === replay?.id && to.port === 'detections')?.from.node;
+  const nodes = graph.nodes.filter(({ contract }) => contract.id === 'player.detect');
+  return nodes.find(({ id }) => id === replayDetector) ?? nodes[0];
 }
 
 function DetectionOverlay({ sample, width, height }: {
@@ -44,8 +43,70 @@ function DetectionOverlay({ sample, width, height }: {
   </svg>;
 }
 
+function NetOverlay({ net, offset, width, height }: {
+  readonly net: FlowNet;
+  readonly offset: Point | null | undefined;
+  readonly width: number;
+  readonly height: number;
+}) {
+  const points = net.points.map(({ x, y }) => `${x + (offset?.x ?? 0)},${y + (offset?.y ?? 0)}`).join(' ');
+  return <svg className="flow-net-overlay" role="img" viewBox={`0 0 ${width} ${height}`}
+    aria-label={net.kind === 'observed' ? 'Observed net' : 'Estimated net'}>
+    <polyline className={net.kind === 'estimated' ? 'flow-net-estimated' : undefined}
+      points={points} vectorEffect="non-scaling-stroke" />
+  </svg>;
+}
+
+function ShuttleOverlay({ candidates, track, width, height }: {
+  readonly candidates: ShuttleCandidateSample | undefined;
+  readonly track: ShuttleTrackSample | undefined;
+  readonly width: number;
+  readonly height: number;
+}) {
+  const point = track?.point;
+  const rows = candidates?.candidates ?? [];
+  if (!rows.length && !point) return null;
+  return <svg className="flow-shuttle-overlay" role="img" viewBox={`0 0 ${width} ${height}`}
+    data-frame-id={track?.frameId ?? candidates?.frameId}
+    aria-label={`${rows.length} shuttle ${rows.length === 1 ? 'candidate' : 'candidates'}${point ? ' and tracked shuttle' : ''}`}>
+    {rows.map(({ point: candidate, strength }, index) => <circle key={index} cx={candidate.x} cy={candidate.y} r={5}
+      vectorEffect="non-scaling-stroke"><title>Candidate score {strength.toFixed(2)}</title></circle>)}
+    {point && <circle className="flow-shuttle-track" cx={point.x} cy={point.y} r={8} vectorEffect="non-scaling-stroke" />}
+  </svg>;
+}
+
+const timeLabel = (timeUs: number) => `${(timeUs / 1_000_000).toFixed(3)} s`;
+
+function ExperimentalRallyEvidence({ run, frame, jumpTo }: {
+  readonly run: FlowRun;
+  readonly frame: IndexedFrame;
+  readonly jumpTo: (frameId: string) => void;
+}) {
+  const contacts = run.contacts;
+  const rallies = run.rallies;
+  const timeUs = frame.presentationUs;
+  const contact = contacts?.find(({ earliestUs, latestUs }) => earliestUs <= timeUs && timeUs <= latestUs);
+  const next = contacts?.find(({ timeUs: at }) => at > timeUs);
+  const currentRally = rallies?.intervals.find(({ start, end }) => start.timeUs <= timeUs && timeUs <= end.timeUs);
+  return <section className="panel flow-controls" aria-labelledby="flow-rally-title">
+    <h3 id="flow-rally-title">Experimental rally evidence</h3>
+    {contacts && <p>{contacts.length} contact {contacts.length === 1 ? 'candidate' : 'candidates'}</p>}
+    {contact && <p>Possible {contact.kind} contact at {timeLabel(contact.timeUs)}.
+      {' '}Video window {timeLabel(contact.earliestUs)} to {timeLabel(contact.latestUs)}.</p>}
+    {next && <div className="actions"><button type="button" onClick={() => jumpTo(next.frameId)}>Next contact</button></div>}
+    {rallies && <>
+      <p>{rallies.intervals.length} rally {rallies.intervals.length === 1 ? 'interval' : 'intervals'}
+        {rallies.reviewedThroughUs === null ? '' : ` · Reviewed through ${timeLabel(rallies.reviewedThroughUs)}`}</p>
+      {currentRally && <p>{currentRally.completeness === 'partial' ? 'Partial rally' : 'Rally'} from{' '}
+        {timeLabel(currentRally.start.timeUs)} to {timeLabel(currentRally.end.timeUs)}.</p>}
+      {rallies.unavailableReason && <p>{rallies.unavailableReason}</p>}
+    </>}
+  </section>;
+}
+
 export function AnalysisFlowWorkspace({ media }: { readonly media: PresentationReviewMedia }) {
-  const [detector, setDetector] = useState<PlayerDetectorId>('efficientdet-near-crop');
+  const [graph, setGraph] = useState<FlowGraph>(nearSideFlow);
+  const [catalog, setCatalog] = useState<readonly FlowNodeOption[]>([]);
   const [position, setPosition] = useState(0);
   const [latest, setLatest] = useState<FlowRun | null>(null);
   const [pinned, setPinned] = useState<FlowRun | null>(null);
@@ -56,12 +117,16 @@ export function AnalysisFlowWorkspace({ media }: { readonly media: PresentationR
   const [showCourt, setShowCourt] = useState(true);
   const [showBoxes, setShowBoxes] = useState(true);
   const [showTracks, setShowTracks] = useState(true);
+  const [showNet, setShowNet] = useState(true);
+  const [showShuttleCandidates, setShowShuttleCandidates] = useState(true);
+  const [showShuttleTrack, setShowShuttleTrack] = useState(true);
   const session = useRef<ReturnType<typeof createAnalysisFlow> | null>(null);
   const request = useRef<object | null>(null);
 
   useEffect(() => {
     const active = createAnalysisFlow(media);
     session.current = active;
+    setCatalog(active.catalog ?? []);
     return () => {
       session.current = null;
       request.current = null;
@@ -69,9 +134,25 @@ export function AnalysisFlowWorkspace({ media }: { readonly media: PresentationR
     };
   }, [media]);
 
+  const changeGraph = useCallback((next: FlowGraph) => {
+    request.current = null;
+    session.current?.cancel();
+    setGraph(next);
+    setLatest(null);
+    setView(pinned ? 'pinned' : 'latest');
+    setRunError(false);
+    setRunning(false);
+    setCancelling(false);
+  }, [pinned]);
+  const diagnostics = useMemo(() => session.current?.validate?.(graph) ?? [], [catalog, graph]);
+  const detector = detectorNode(graph);
+
   const selected = view === 'pinned' ? pinned : latest;
+  const selectedDetector = selected && detectorNode(selected.graph);
   const evidence = selected?.phase === 'cancelled' ? null : selected;
   const court = evidence?.court?.status === 'detected' ? evidence.court : null;
+  const net = evidence?.net;
+  const separateNet = evidence?.graph.nodes.some(({ contract }) => contract.id === 'net.detect');
   const tracked = evidence?.players?.status === 'tracked' ? evidence.players : null;
   const { width, height } = media.geometry;
   const { frames } = media.index;
@@ -80,11 +161,13 @@ export function AnalysisFlowWorkspace({ media }: { readonly media: PresentationR
     [alignment, width, height]);
   const detections = useMemo(() => new Map(evidence?.detections?.map((sample) => [sample.frameId, sample])), [evidence?.detections]);
   const offsets = useMemo(() => new Map(evidence?.alignment?.map(({ frameId, offset }) => [frameId, offset])), [evidence?.alignment]);
+  const shuttleCandidates = useMemo(() => new Map(evidence?.shuttleCandidates?.map((sample) => [sample.frameId, sample])), [evidence?.shuttleCandidates]);
+  const shuttleTracks = useMemo(() => new Map(evidence?.shuttleTracks?.map((sample) => [sample.frameId, sample])), [evidence?.shuttleTracks]);
   const playback = useRecordingPlayback(media, setPosition, alignCourt);
 
   async function runAnalysis() {
     const active = session.current;
-    if (!active || request.current) return;
+    if (!active || request.current || diagnostics.length) return;
     const token = {};
     request.current = token;
     const current = () => session.current === active && request.current === token;
@@ -94,7 +177,7 @@ export function AnalysisFlowWorkspace({ media }: { readonly media: PresentationR
     setRunError(false);
     setRunning(true);
     try {
-      update(await active.run(withPlayerDetector(nearSideFlow, detector), update));
+      update(await active.run(graph, update));
     } catch {
       if (current()) {
         setLatest(null);
@@ -122,13 +205,7 @@ export function AnalysisFlowWorkspace({ media }: { readonly media: PresentationR
 
   function exportRun() {
     if (selected?.phase !== 'complete') return;
-    const blob = new Blob([JSON.stringify(selected, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `smartsmash-flow-${pinned ? selected.id === pinned.id ? 'a' : 'b' : 'run'}.json`;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    saveFlowJson(`smartsmash-flow-${pinned ? selected.id === pinned.id ? 'a' : 'b' : 'run'}.json`, selected);
   }
 
   function navigate(next: number) {
@@ -154,7 +231,8 @@ export function AnalysisFlowWorkspace({ media }: { readonly media: PresentationR
   }
 
   const status = cancelling ? 'Cancelling analysis…' : running ? 'Analysis running…'
-    : runError || latest?.phase === 'failed' ? 'Analysis could not finish.'
+    : diagnostics.length ? 'Resolve the graph issues before running analysis.'
+      : runError || latest?.phase === 'failed' ? 'Analysis could not finish.'
       : latest?.phase === 'cancelled' ? 'Analysis cancelled.'
         : latest?.phase === 'complete' ? 'Analysis complete.' : 'Ready to analyze.';
   const hasRunB = latest !== null && latest.id !== pinned?.id;
@@ -162,14 +240,19 @@ export function AnalysisFlowWorkspace({ media }: { readonly media: PresentationR
   return <FrameViewer media={media} position={position} frame={frames[position]} onNavigate={navigate}
     placement={null} marks={[]} playback={playback.playing} onPlaybackChange={playback.pause}
     showNavigation reviewedCount={0} resultSpeedKmh={null} automatic={{
-      court: showCourt ? court : null, alignCourt, togglePlayback, seekAndPlay,
+      court: showCourt && court ? separateNet ? { ...court, net: undefined } : court : null, alignCourt, togglePlayback, seekAndPlay,
       courtOffsetAt: (frameId) => offsets.get(frameId),
       playersAt: (timeUs) => showTracks && tracked && timeUs >= tracked.startUs && timeUs <= tracked.endUs
         ? playerMovementAt(tracked.tracks, tracked.startUs, timeUs) : undefined,
-      renderFrameOverlay: ({ id }) => {
+      renderFrameOverlay: ({ id }, { aligned, offset }) => {
         const sample = detections.get(id);
-        return showBoxes && sample?.offset && sample.boxes.length
-          ? <DetectionOverlay sample={sample} width={width} height={height} /> : null;
+        return <>
+          {aligned && showNet && net && <NetOverlay net={net} offset={offset} width={width} height={height} />}
+          {showBoxes && sample?.offset && sample.boxes.length
+            ? <DetectionOverlay sample={sample} width={width} height={height} /> : null}
+          <ShuttleOverlay candidates={showShuttleCandidates ? shuttleCandidates.get(id) : undefined}
+            track={showShuttleTrack ? shuttleTracks.get(id) : undefined} width={width} height={height} />
+        </>;
       },
       renderWorkspace: (viewer, { players, frame, aligned }) => {
         const sample = frame ? detections.get(frame.id) : undefined;
@@ -188,31 +271,29 @@ export function AnalysisFlowWorkspace({ media }: { readonly media: PresentationR
             {playback.failure && <p className="alert" role="alert">Playback is unavailable. You can still review individual frames.</p>}
             {viewer}
             {showTracks && tracked && aligned && players && <PlayerAnalytics players={players}
-              presentation scope="recording" netY={court?.netY} />}
+              presentation scope="recording" netY={net?.floorYM ?? court?.netY} />}
+            <AnalysisFlowGraphEditor graph={graph} catalog={catalog} diagnostics={diagnostics} onChange={changeGraph} />
           </div>
           <aside className="flow-inspector" aria-labelledby="flow-workspace-title">
             <section className="panel flow-controls">
               <h2 id="flow-workspace-title">Analysis flow</h2>
-              <label className="flow-selector">Player detector
-                <select value={detector} disabled={running} onChange={(event) => setDetector(event.target.value as PlayerDetectorId)}>
-                  {Object.entries(detectorLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              {detector && <label className="flow-selector">Player detector
+                <select value={detector.algorithm.id} onChange={(event) => {
+                  const id = event.target.value as PlayerDetectorId;
+                  changeGraph({ ...graph, nodes: graph.nodes.map((node) => node === detector
+                    ? { ...node, algorithm: { id, version: 1 } } : node) });
+                }}>
+                  {!detectors.some((id) => id === detector.algorithm.id) &&
+                    <option value={detector.algorithm.id}>{flowAlgorithmLabel(detector.algorithm.id)}</option>}
+                  {detectors.map((id) => <option key={id} value={id}>{flowAlgorithmLabel(id)}</option>)}
                 </select>
-              </label>
+              </label>}
               <div className="actions">
-                <button className="primary" type="button" disabled={running} onClick={() => void runAnalysis()}>Run analysis</button>
+                <button className="primary" type="button" disabled={running || Boolean(diagnostics.length)}
+                  onClick={() => void runAnalysis()}>Run analysis</button>
                 {running && <button type="button" disabled={cancelling} onClick={cancelRun}>Cancel run</button>}
               </div>
               <p role="status">{status}</p>
-              {latest && <ol className="flow-nodes" aria-label="Analysis steps">
-                {latest.nodes.map((node) => <li key={node.id}>
-                  <span>{nodeLabels[node.id] ?? node.id}</span><strong data-status={node.status}>{nodeStates[node.status]}</strong>
-                  {node.status === 'running' && <progress aria-label={`${nodeLabels[node.id] ?? node.id} progress`}
-                    value={node.total ? node.done : undefined} max={node.total ?? undefined} />}
-                  {node.reason && <small>{node.reason}</small>}
-                  {!node.reason && node.timingMs !== undefined && node.status === 'complete' &&
-                    <small>{Math.round(node.timingMs)} ms</small>}
-                </li>)}
-              </ol>}
               {latest?.diagnostics && latest.diagnostics.length > 0 && <ul className="alert flow-diagnostics">
                 {latest.diagnostics.map((diagnostic) => <li key={diagnostic}>{diagnostic}</li>)}
               </ul>}
@@ -228,14 +309,23 @@ export function AnalysisFlowWorkspace({ media }: { readonly media: PresentationR
                 </div>}
                 <button type="button" disabled={selected?.phase !== 'complete'} onClick={exportRun}>Export run JSON</button>
               </div>
-              {selected && <p className="flow-current-result">{detectorName(selected)} <span>· Development evidence</span></p>}
+              {selected && <p className="flow-current-result">
+                {flowNodeLabel(selected.graph.id)}
+                {selectedDetector && ` · ${flowAlgorithmLabel(selectedDetector.algorithm.id)}`}
+                <span> · Development evidence</span>
+              </p>}
               <fieldset className="flow-overlay-controls">
                 <legend>Video overlays</legend>
                 <label><input type="checkbox" checked={showCourt} onChange={(event) => setShowCourt(event.target.checked)} /> Court</label>
                 <label><input type="checkbox" checked={showBoxes} onChange={(event) => setShowBoxes(event.target.checked)} /> Person boxes</label>
                 <label><input type="checkbox" checked={showTracks} onChange={(event) => setShowTracks(event.target.checked)} /> Player tracks</label>
+                {net && <label><input type="checkbox" checked={showNet} onChange={(event) => setShowNet(event.target.checked)} /> Net</label>}
+                {evidence?.shuttleCandidates && <label><input type="checkbox" checked={showShuttleCandidates}
+                  onChange={(event) => setShowShuttleCandidates(event.target.checked)} /> Shuttle candidates</label>}
+                {evidence?.shuttleTracks && <label><input type="checkbox" checked={showShuttleTrack}
+                  onChange={(event) => setShowShuttleTrack(event.target.checked)} /> Shuttle track</label>}
               </fieldset>
-              {frame && <p className="flow-frame-time">Presentation time {(frame.presentationUs / 1_000_000).toFixed(3)} s</p>}
+              {frame && <p className="flow-frame-time">Presentation time {timeLabel(frame.presentationUs)}</p>}
               {samples && showBoxes && <div className="actions">
                 <button type="button" disabled={!previousSample}
                   onClick={() => previousSample && navigate(previousSample.presentationIndex)}>Previous sample</button>
@@ -253,6 +343,25 @@ export function AnalysisFlowWorkspace({ media }: { readonly media: PresentationR
               </details> : null}
               {frame && showTracks && tracked && !hasTrack && <p>Player tracks have a gap at this frame.</p>}
             </section>
+            {frame && evidence && (evidence.contacts || evidence.rallies) && <ExperimentalRallyEvidence run={evidence} frame={frame}
+              jumpTo={(frameId) => navigate(frames.findIndex(({ id }) => id === frameId))} />}
+            {latest && <section className="panel flow-controls" aria-labelledby="flow-step-status-title">
+              <h3 id="flow-step-status-title">Step status</h3>
+              <ol className="flow-nodes" aria-label="Analysis steps">
+                {latest.nodes.map((node) => {
+                  const definition = latest.graph.nodes.find(({ id }) => id === node.id);
+                  const label = definition ? flowNodeLabel(definition.contract.id) : node.id;
+                  return <li key={node.id}>
+                    <span>{label}</span><strong data-status={node.status}>{nodeStates[node.status]}</strong>
+                    {node.status === 'running' && <progress aria-label={`${label} progress`}
+                      value={node.total ? node.done : undefined} max={node.total ?? undefined} />}
+                    {node.reason && <small>{node.reason}</small>}
+                    {!node.reason && node.timingMs !== undefined && node.status === 'complete' &&
+                      <small>{Math.round(node.timingMs)} ms</small>}
+                  </li>;
+                })}
+              </ol>
+            </section>}
           </aside>
         </div>;
       },

@@ -84,30 +84,49 @@ export function createFlowRunner(
     const plan = compileFlow(input, registry);
     const graph = plan.ok ? readFlowGraph(input) : input;
     const base = { schemaVersion: 1 as const, id: crypto.randomUUID(), graph, source: context.source, provenance };
+    const compiled = new Map(plan.ok ? plan.order.map((entry) => [entry.node.id, entry]) : []);
+    const replay = plan.ok ? plan.graph.nodes.map(({ id }) => compiled.get(id))
+      .find((entry) => entry?.definition.output.schema === 'replay@1') : undefined;
+    const samplingId = replay && compiled.get(replay.producers.get('detections') ?? replay.producers.get('shuttleCandidates') ?? '')
+      ?.producers.get('frames');
 
     function snapshot(phase: FlowRun['phase'], diagnostics?: readonly string[]): FlowRun {
       const values = new Map<FlowSchema, Artifact>();
       for (const artifact of artifacts.values()) {
         if (!values.has(artifact.schema) || artifact.outcome.status === 'ok') values.set(artifact.schema, artifact);
       }
-      function value<K extends FlowSchema>(schema: K): FlowPortValues[K] | undefined {
-        const result = values.get(schema)?.outcome;
+      function selected(schema: FlowSchema, port?: string) {
+        if (replay && port) {
+          const producer = replay.producers.get(port);
+          return producer === undefined ? undefined : artifacts.get(producer);
+        }
+        return values.get(schema);
+      }
+      function value<K extends FlowSchema>(schema: K, port?: string): FlowPortValues[K] | undefined {
+        const result = selected(schema, port)?.outcome;
         return result?.status === 'ok' ? result.value as FlowPortValues[K] : undefined;
       }
-      const courtFailure = values.get('court-fit@1')?.outcome;
-      const tracking = value('player-tracks@1');
+      const courtFailure = selected('court-fit@1', 'court')?.outcome;
+      const tracking = value('player-tracks@1', 'tracks');
+      const selectedSampling = samplingId === undefined ? undefined : artifacts.get(samplingId)?.outcome;
+      const selectedReplay = replay ? artifacts.get(replay.node.id)?.outcome : undefined;
       return {
         ...base, phase, diagnostics, nodes: [...reports.values()],
         resolvedGraph: plan.ok ? plan.graph : undefined,
-        framePlan: value('frame-plan@1'),
-        court: value('court-fit@1') ?? (courtFailure?.status === 'insufficient-evidence' ? {
+        framePlan: selectedSampling?.status === 'ok' ? selectedSampling.value as FlowPortValues['frame-plan@1'] : value('frame-plan@1'),
+        court: value('court-fit@1', 'court') ?? (courtFailure?.status === 'insufficient-evidence' ? {
           status: 'unavailable', reason: courtFailure.reason === 'ambiguous-court' ? 'ambiguous-court' : 'insufficient-evidence',
         } : undefined),
-        detections: value('player-detections@1'),
+        detections: value('player-detections@1', 'detections'),
         players: tracking?.result,
         trackFrames: tracking?.sourceFrames,
-        alignment: value('frame-evidence@1'),
-        replay: value('replay@1'),
+        alignment: value('frame-evidence@1', 'alignment'),
+        replay: selectedReplay?.status === 'ok' ? selectedReplay.value as FlowPortValues['replay@1'] : undefined,
+        net: value('net-evidence@1', 'net'),
+        shuttleCandidates: value('shuttle-candidates@1', 'shuttleCandidates'),
+        shuttleTracks: value('shuttle-tracks@1', 'shuttleTracks'),
+        contacts: value('contact-events@1', 'contacts'),
+        rallies: value('rally-intervals@1', 'rallies'),
       };
     }
 
