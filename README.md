@@ -88,6 +88,8 @@ Seek or step through the video to inspect person boxes, court lines, and the amb
 
 **Court map** shows the tracked players from above with their recent movement trails. It follows playback and paused seeks, uses the same players as the distance estimates, and leaves gaps in the trails when tracking loses a player.
 
+**Person boxes** shows the tracked player name above a box when the displayed frame supports a clear match. Boxes without a matched track show the person detector's confidence.
+
 Toggle either overlay while reviewing. Person inference can slow playback. Use **Rerun analysis** to test changes against the open video. Sampled pixels are cached in `.tmp/rd-court-cache` so a rerun can skip court-sample decoding. [Local viewer plan and checks](docs/plans/local-rd-viewer.md)
 
 ## Automatic active-play timing

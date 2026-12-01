@@ -14,7 +14,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageTk
 
-from rd_analysis import CourtFrameAligner, PersonDetector, analyze_court, analyze_replay, replay_metrics_at
+from rd_analysis import CourtFrameAligner, PersonDetector, analyze_court, analyze_replay, player_box_labels, replay_metrics_at
 
 
 @dataclass(eq=False)
@@ -115,9 +115,14 @@ def format_time(milliseconds):
     return f"{minutes:02d}:{seconds:02d}.{fraction:03d}"
 
 
+def player_color(identifier, fallback_index=0):
+    colors = ("#FF786A", "#59D6F3", "#FFCE68", "#C58AF9")
+    index = int(identifier) - 1 if identifier.isdecimal() else fallback_index
+    return colors[index % len(colors)]
+
+
 class CourtMap(tk.Frame):
     background = "#0D1D28"
-    player_colors = ("#FF786A", "#59D6F3", "#FFCE68", "#C58AF9")
 
     def __init__(self, parent):
         super().__init__(parent, bg=self.background, highlightbackground="#395463", highlightthickness=1)
@@ -174,9 +179,7 @@ class CourtMap(tk.Frame):
         court_line(net, -0.3, net, width + 0.3, "#EFF8FE", 2)
 
         for index, player in enumerate(self.payload["players"]):
-            identifier = player["id"]
-            color_index = int(identifier) - 1 if identifier.isdecimal() else index
-            color = self.player_colors[color_index % len(self.player_colors)]
+            color = player_color(player["id"], index)
             for trail in player["trails"]:
                 if len(trail) >= 2:
                     pixels = [value for x, y in trail for value in point(y, width - x)]
@@ -202,6 +205,7 @@ class Viewer:
         self.frame = None
         self.frame_image = None
         self.photo = None
+        self.video_layout = None
         self.frame_count = 0
         self.fps = 30
         self.next_index = 0
@@ -225,6 +229,7 @@ class Viewer:
         self.pending_person_frame = None
         self.person_error = None
         self.boxes = None
+        self.player_labels = {}
         self.results = Queue()
         self.court_jobs = LatestJob(court_worker, self.results)
         self.person_jobs = LatestJob(person_worker, self.results)
@@ -460,7 +465,11 @@ class Viewer:
                 self.present(frame, result)
                 self.schedule_play()
         if replay_updated:
+            previous_labels = self.player_labels
             self.update_replay_metrics()
+            if self.player_labels != previous_labels:
+                self.update_person_status()
+                self.render_person_overlay()
         self.poll_timer = self.root.after(16, self.poll_results)
 
     def read_time(self, frame_index):
@@ -494,6 +503,10 @@ class Viewer:
 
     def update_status(self):
         self.court_status.set(f"Court · {self.court_message}" if self.show_court.get() else "Court · Overlay hidden")
+        self.update_replay_metrics()
+        self.update_person_status()
+
+    def update_person_status(self):
         if not self.show_people.get():
             status = "Overlay hidden"
         elif self.person_error is not None:
@@ -504,13 +517,20 @@ class Viewer:
             status = "Analyzing frame…"
         else:
             status = f"{len(self.boxes)} detected on this frame"
+            if self.player_labels:
+                names = ", ".join(match["name"] for match in self.player_labels.values())
+                status += f" · {names} labeled"
             if self.playing:
                 status += " · Playback follows analyzed frames"
         self.person_status.set(f"Person boxes · {status}")
-        self.update_replay_metrics()
 
     def update_replay_metrics(self):
         metrics = replay_metrics_at(self.replay_snapshot, self.frame.index if self.frame is not None else 0)
+        court = self.court_result
+        self.player_labels = {}
+        if (self.show_people.get() and self.boxes and self.frame_image is not None and metrics["courtMap"]["players"]
+                and court and court["status"] == "detected" and self.frame_image.size == (court["width"], court["height"])):
+            self.player_labels = player_box_labels(self.boxes, metrics, self.court_frame_offset())
         if self.frame is None or (self.replay_error is not None and self.replay_snapshot is None):
             value = "—" if self.frame is None else "Unavailable"
             for variable in self.replay_values.values():
@@ -550,6 +570,7 @@ class Viewer:
     def render(self):
         canvas = self.canvas
         canvas.delete("all")
+        self.video_layout = None
         view_width = canvas.winfo_width()
         view_height = canvas.winfo_height()
         if self.frame_image is None:
@@ -561,6 +582,7 @@ class Viewer:
         fit_height = max(1, round(height * scale))
         x0 = (view_width - fit_width) / 2
         y0 = (view_height - fit_height) / 2
+        self.video_layout = (x0, y0, fit_width, fit_width / width, fit_height / height)
         if (fit_width, fit_height) != (width, height):
             displayed = self.frame_image.resize((fit_width, fit_height), Image.Resampling.BILINEAR)
         else:
@@ -594,19 +616,57 @@ class Viewer:
                     dash = (6, 4) if court.get("netEstimated") else ()
                     canvas.create_line(*coordinates, fill="#34251A", width=5, dash=dash, tags="net-overlay")
                     canvas.create_line(*coordinates, fill="#FFB361", width=2, dash=dash, tags="net-overlay")
-        if self.show_people.get() and self.boxes:
-            for left, top, right, bottom, score in self.boxes:
-                a = x0 + left * fit_width / width
-                b = y0 + top * fit_height / height
-                c = x0 + right * fit_width / width
-                d = y0 + bottom * fit_height / height
-                canvas.create_rectangle(a, b, c, d, outline="#131621", width=4)
-                canvas.create_rectangle(a, b, c, d, outline="#FFCD56", width=2)
-                label_y = max(y0 + 1, b - 20)
-                label = canvas.create_text(a + 5, label_y + 2, text=f"{score:.0%}", anchor="nw", fill="#131621", font=("Segoe UI", 9, "bold"))
+        self.render_person_overlay()
+
+    def render_person_overlay(self):
+        canvas = self.canvas
+        canvas.delete("person-overlay")
+        if not self.show_people.get() or not self.boxes or self.video_layout is None:
+            return
+
+        x0, y0, fit_width, scale_x, scale_y = self.video_layout
+        badges = []
+        for index, (left, top, right, bottom, score) in enumerate(self.boxes):
+            a, b = x0 + left * scale_x, y0 + top * scale_y
+            c, d = x0 + right * scale_x, y0 + bottom * scale_y
+            match = self.player_labels.get(index)
+            color = player_color(match["id"]) if match else "#FFCD56"
+            canvas.create_rectangle(a, b, c, d, outline="#131621", width=4, tags="person-overlay")
+            canvas.create_rectangle(a, b, c, d, outline=color, width=2, tags="person-overlay")
+            text = f"{match['name']} · {score:.0%}" if match else f"{score:.0%}"
+            badges.append((match is not None, a, b, color, text))
+
+        placed = []
+        for matched, left, top, color, text in sorted(badges, key=lambda badge: not badge[0]):
+            tags = ("person-overlay", "player-badge") if matched else ("person-overlay",)
+            label = canvas.create_text(left + 5, max(2, top - 18), text=text,
+                                       anchor="nw", fill="#131621", font=("Segoe UI", 9, "bold"), tags=tags)
+            bounds = canvas.bbox(label)
+            shift = min(0, x0 + fit_width - bounds[2] - 3)
+            shift = max(shift, x0 - bounds[0] + 3)
+            if shift:
+                canvas.move(label, shift, 0)
                 bounds = canvas.bbox(label)
-                tag = canvas.create_rectangle(bounds[0] - 3, bounds[1] - 1, bounds[2] + 3, bounds[3] + 1, fill="#FFCD56", outline="")
-                canvas.tag_lower(tag, label)
+            badge_left, badge_top, badge_right, badge_bottom = (
+                bounds[0] - 3, bounds[1] - 1, bounds[2] + 3, bounds[3] + 1,
+            )
+            height = badge_bottom - badge_top
+            neighbors = [(y1, y2) for x1, y1, x2, y2 in placed if x1 < badge_right and badge_left < x2]
+            candidates = {badge_top}
+            for other_top, other_bottom in neighbors:
+                candidates.update((other_top - height - 2, other_bottom + 2))
+            for candidate in sorted(candidates, key=lambda y: (y > badge_top, abs(y - badge_top))):
+                if 0 <= candidate <= canvas.winfo_height() - height and all(
+                    candidate + height <= y1 - 2 or candidate >= y2 + 2 for y1, y2 in neighbors
+                ):
+                    canvas.move(label, 0, candidate - badge_top)
+                    badge_top, badge_bottom = candidate, candidate + height
+                    break
+            placed.append((badge_left, badge_top, badge_right, badge_bottom))
+            tag = canvas.create_rectangle(badge_left, badge_top, badge_right, badge_bottom,
+                                          fill=color, outline="", tags=tags)
+            canvas.tag_lower(tag, label)
+        canvas.tag_raise("player-badge")
 
     def cancel_seek(self):
         if self.seek_timer is not None:

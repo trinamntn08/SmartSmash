@@ -1,6 +1,6 @@
 import type { CourtAlignment } from '../../src/analysis/court/court-alignment';
 import { courtMidpointY, doublesCourt } from '../../src/analysis/court/court-geometry';
-import { mapQuad, type Quad } from '../../src/geometry/projective';
+import { mapQuad, type Point, type Quad } from '../../src/geometry/projective';
 import { trackPlayers } from '../../src/analysis/players/track-players';
 import type { TrackedPlayers } from '../../src/analysis/players/track-players';
 import { playerTrailDurationUs } from '../../src/analysis/players/player-movement';
@@ -65,12 +65,13 @@ function shotMetric(active: ActivePlayAnalysis, timeUs: number): Metric {
 }
 
 function movementSeries(preview: TrackedPlayers) {
+  const coordinates = ({ x, y }: Point) => [x, y];
   return {
     startUs: preview.startUs, endUs: preview.endUs, trailDurationUs: playerTrailDurationUs,
     tracks: preview.tracks.tracks.map(({ id, name, marks, edges }) => ({
-      id, name, marks: marks.map(({ time, pointM }) => [time, pointM && [pointM.x, pointM.y]]),
-      edges: edges.map(({ fromTime, toTime, distanceM, earlierDistanceM, earlierTimeUs, from, to }) =>
-        [fromTime, toTime, distanceM, earlierDistanceM, earlierTimeUs, [from.x, from.y], [to.x, to.y]]),
+      id, name, marks: marks.map(({ time, pointM, headPx }) => [time, pointM && coordinates(pointM), headPx && coordinates(headPx)]),
+      edges: edges.map(({ fromTime, toTime, distanceM, earlierDistanceM, earlierTimeUs, from, to, heads }) =>
+        [fromTime, toTime, distanceM, earlierDistanceM, earlierTimeUs, coordinates(from), coordinates(to), heads?.map(coordinates)]),
     })),
   };
 }

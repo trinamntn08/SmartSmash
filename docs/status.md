@@ -2,6 +2,7 @@
 
 ## Current baseline
 
+- The native R&D viewer labels matched person boxes with the same player names as the court map and distance estimates. The first frame of `video1.mp4` matched both tracked players and left the third detection with its confidence label. [Native viewer verification](plans/local-rd-viewer.md#verification)
 - The native R&D viewer includes a top-down **Court map** beside the replay. Player markers and recent trails follow the same tracks as the distance estimates, with gaps preserved when positions are unavailable. [Native viewer verification](plans/local-rd-viewer.md#verification)
 - The native R&D viewer shows frame-synchronized active-play time, experimental shot counts, smash-speed availability, and near-side player distances with coverage. The amber net follows the fitted court on seeks and resize, with a dashed line for the geometry estimate. Native playback and bridge cancellation were verified. [Native viewer verification](plans/local-rd-viewer.md#verification)
 - The player benchmark scores source-linked positions, sampled coverage and track changes, and compares replay distance with a measured route. A first-pass pilot on `50b55c2` matched six of seven near-side labels across four frames, with 15.5 px median error. The no-court control produced no detected player positions. Real measured-route accuracy remains open. [Pilot player benchmark](plans/algorithm-benchmarks.md#pilot-player-movement-score)

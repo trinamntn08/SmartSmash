@@ -101,8 +101,9 @@ def analyze_replay(video: Path, court: dict, publish, cancelled):
             process.stdout.close()
 
 
-def point_on_edge(edge, time_us):
-    start, end, _, _, _, (from_x, from_y), (to_x, to_y) = edge
+def point_on_edge(edge, time_us, points=None):
+    start, end = edge[:2]
+    (from_x, from_y), (to_x, to_y) = edge[5:7] if points is None else points
     fraction = (time_us - start) / (end - start)
     return from_x + fraction * (to_x - from_x), from_y + fraction * (to_y - from_y)
 
@@ -111,10 +112,16 @@ def court_player_at(track, time_us, previous, trail_duration_us):
     """Use the same marks, connected edges and trail cutoff as the web replay."""
     marks, edges = track["marks"], track["edges"]
     index = bisect_left(marks, time_us, key=itemgetter(0))
+    head = None
     if index < len(marks) and marks[index][0] == time_us:
-        point = marks[index][1]
+        _, point, *heads = marks[index]
+        if point is not None and heads:
+            head = heads[0]
     elif previous >= 0 and time_us <= edges[previous][1]:
-        point = point_on_edge(edges[previous], time_us)
+        edge = edges[previous]
+        point = point_on_edge(edge, time_us)
+        if len(edge) > 7 and edge[7] is not None:
+            head = point_on_edge(edge, time_us, edge[7])
     else:
         point = None
 
@@ -128,7 +135,45 @@ def court_player_at(track, time_us, previous, trail_duration_us):
             trails.append([point_on_edge(edge, start)])
         trails[-1].append(point_on_edge(edge, end))
         prior_end = end
-    return {"id": track["id"], "name": track["name"], "point": point, "trails": trails}
+    return {"id": track["id"], "name": track["name"], "point": point, "trails": trails, "headPx": head}
+
+
+def player_box_labels(boxes, metrics, offset):
+    """Label a detection only when it and a synchronized tracked head agree uniquely."""
+    if offset is None or not boxes:
+        return {}
+    by_player = []
+    by_box = [[] for _ in boxes]
+    for player in metrics["courtMap"]["players"]:
+        head = player.get("headPx")
+        if head is None:
+            continue
+        x, y = head[0] + offset[0], head[1] + offset[1]
+        options = []
+        for index, (left, top, right, bottom, _) in enumerate(boxes):
+            width, height = right - left, bottom - top
+            if width <= 0 or height <= 0:
+                continue
+            dx = abs(x - (left + right) / 2) / width
+            dy = abs(y - top) / height
+            if dx <= 0.5 and dy <= 0.3:
+                score = math.hypot(dx, 2 * dy)
+                options.append((score, index))
+                by_box[index].append((score, player["id"]))
+        by_player.append((player, options))
+
+    def clear_match(options):
+        if not options:
+            return None
+        ranked = sorted(options)
+        return ranked[0][1] if len(ranked) == 1 or ranked[1][0] - ranked[0][0] >= 0.12 else None
+
+    labels = {}
+    for player, options in by_player:
+        index = clear_match(options)
+        if index is not None and clear_match(by_box[index]) == player["id"]:
+            labels[index] = {"id": player["id"], "name": player["name"]}
+    return labels
 
 
 def replay_metrics_at(snapshot, index):
