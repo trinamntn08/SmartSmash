@@ -1,14 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { PresentationReviewMedia } from '../media/contracts';
 import { createCourtFrameAligner } from '../analysis/court/court-alignment';
-import { detectCourt } from '../analysis/court/detect-court';
 import type { AutomaticCourtResult } from '../analysis/court/detect-court';
+import { startAutomaticReplay, type AutomaticReplayUpdate } from '../analysis/flow/browser/automatic';
 import { playerMovementAt } from '../analysis/players/player-movement';
-import { trackPlayers } from '../analysis/players/track-players';
-import type { AutomaticPlayersResult, PlayerTrackingProgress, TrackedPlayers } from '../analysis/players/track-players';
+import type { AutomaticPlayersResult, TrackedPlayers } from '../analysis/players/track-players';
 import { activePlayAt } from '../analysis/rally/active-play';
 import type { ActivePlayAnalysis } from '../analysis/rally/active-play';
-import { analyzeActivePlay } from '../analysis/rally/analyze-active-play';
 import { recordingSpeedIndex, shotCountAt, speedAt } from '../analysis/rally/replay-measurements';
 import { FrameViewer } from './FrameViewer';
 import { PlayerAnalytics } from './RallyOverlays';
@@ -42,67 +40,48 @@ export function AutomaticCourtWorkspace({ media, yoloPreview }: {
   const tracking = playerAnalysis.status === 'tracking' ? playerAnalysis : null;
   const tracked = playerAnalysis.status === 'tracked' ? playerAnalysis : tracking?.preview;
 
-  // Step 1. Detect the court when a recording opens.
-  function startCourtDetection() {
-    const request = new AbortController();
-
-    function handleResult(result: CourtAnalysis) {
-      if (!request.signal.aborted) setAnalysis(result);
-    }
-
-    function handleError() {
-      if (!request.signal.aborted) setAnalysis({ status: 'failed' });
-    }
-
-    void detectCourt(media, request.signal).then(handleResult).catch(handleError);
-
-    return function cancelCourtDetection() {
-      request.abort();
-    };
-  }
-
-  useEffect(startCourtDetection, [media]);
-
-  // Step 2. Once the court is detected, track near-side players and report progress.
   useEffect(() => {
-    if (!court) return;
     const request = new AbortController();
+    const { signal } = request;
 
-    function onProgress({ fraction, preview }: PlayerTrackingProgress) {
-      if (request.signal.aborted) return;
-      setPlayerAnalysis((current) => {
-        if (current.status !== 'tracking') {
-          return current;
+    function publish(update: AutomaticReplayUpdate) {
+      if (signal.aborted) return;
+      switch (update.kind) {
+        case 'court':
+          setAnalysis(update.result);
+          return;
+        case 'court-error':
+          setAnalysis({ status: 'failed' });
+          return;
+        case 'players-progress': {
+          const { fraction, preview } = update.progress;
+          setPlayerAnalysis((current) => current.status === 'tracking'
+            ? { status: 'tracking', fraction, preview: preview ?? current.preview }
+            : current);
+          return;
         }
-
-        return {
-          status: 'tracking',
-          fraction,
-          preview: preview ?? current.preview,
-        };
-      });
+        case 'players':
+          setPlayerAnalysis(update.result);
+          return;
+        case 'players-error':
+          setPlayerAnalysis({ status: 'failed' });
+          return;
+        case 'active-play':
+          setActivePlay(update.analysis);
+          return;
+        case 'active-play-error':
+          setActivePlayFailed(true);
+      }
     }
 
-    void trackPlayers(media, court, onProgress, request.signal).then((result) => {
-      if (!request.signal.aborted) setPlayerAnalysis(result);
-    }).catch(() => {
-      if (!request.signal.aborted) setPlayerAnalysis({ status: 'failed' });
+    void startAutomaticReplay(media, publish, signal).catch(() => {
+      if (signal.aborted) return;
+      setAnalysis((current) => current ?? { status: 'failed' });
+      setPlayerAnalysis((current) => current.status === 'tracking' ? { status: 'failed' } : current);
+      setActivePlayFailed(true);
     });
     return () => request.abort();
-  }, [court, media]);
-
-  // Step 3. Once the court is detected, analyze rallies in parallel with player tracking.
-  // Update the replay as snapshots arrive.
-  useEffect(() => {
-    if (!court) return;
-    const request = new AbortController();
-    void analyzeActivePlay(media, court, (snapshot) => {
-      if (!request.signal.aborted) setActivePlay(snapshot);
-    }, request.signal).catch(() => {
-      if (!request.signal.aborted) setActivePlayFailed(true);
-    });
-    return () => request.abort();
-  }, [court, media]);
+  }, [media]);
 
   function replayStatsAt(timeUs: number): AutomaticReplayStats {
     const speed = speedAt(replaySpeed, timeUs);

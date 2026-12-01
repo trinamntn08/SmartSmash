@@ -71,7 +71,7 @@ async function analyze({
 
 self.onmessage = ({ data }: MessageEvent<PlayerTrackingRequest>) => {
   void analyze(data).then((result) => send({ type: 'result', result })).catch((error: unknown) => {
-    console.warn('Player tracking could not finish.', error);
+    console.warn('Player tracking could not finish.', error instanceof Error ? `${error.name}: ${error.message}` : error);
     send({ type: 'result', result: { status: 'unavailable', reason: 'model-unavailable' } });
   });
 };

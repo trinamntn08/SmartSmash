@@ -256,7 +256,7 @@ export function AnalysisFlowWorkspace({ media }: { readonly media: PresentationR
       },
       renderWorkspace: (viewer, { players, frame, aligned }) => {
         const sample = frame ? detections.get(frame.id) : undefined;
-        const samples = evidence?.framePlan?.players;
+        const samples = evidence?.detections?.length ? evidence.framePlan?.players : undefined;
         const previousSample = samples?.findLast((sample) => sample.presentationIndex < position);
         const nextSample = samples?.find((sample) => sample.presentationIndex > position);
         const frameNote = !evidence || !frame || !showBoxes ? null

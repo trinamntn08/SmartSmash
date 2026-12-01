@@ -16,9 +16,10 @@ flowchart TD
     Workflows --> Ranking[Shot ranking]
     Workflows --> Rally[Rally analysis]
     Workflows --> Reference[Reference rally]
-    Workflows --> CourtDetection[Court detection]
-    Workflows --> PlayerTracking[Player tracking]
-    Workflows --> ActivePlay[Active play and contacts]
+    Workflows --> Flow[Recording analysis flow]
+    Flow --> CourtDetection[Court detection]
+    Flow --> PlayerTracking[Player tracking]
+    Flow --> ActivePlay[Active play and contacts]
     Media --> Timing[Capture timing]
     Media --> Projective[Projective geometry]
     Shot --> Timing
@@ -46,11 +47,15 @@ The review layer coordinates user actions, recording lifecycle, and presentation
 2. A capture source supplies a verified `FrameIndex`. A presentation source supplies stable frame IDs and video time for rally review. The presentation adapter reads all fragment headers before indexing a fragmented MP4. `FrameViewer` requests an image by frame ID, closes the bitmap after use, and reports decoded-frame readiness. Mark coordinates use oriented source pixels. [Media contract](../src/media/contracts.ts) · [AVC source](../src/media/avc-source.ts) · [Frame viewer](../src/review/FrameViewer.tsx)
 3. `useSmashReview` owns calibration and candidate drafts, their revisions, and result export. It builds typed inputs through the review model, evaluates each shot, and ranks the reviews. `useSmashPlayback` owns frame position, readiness, and replay timers. Ranking supplies the replay frame IDs. [Smash workflow](../src/review/useSmashReview.ts) · [Review model](../src/review/model.ts) · [Playback](../src/review/useSmashPlayback.ts)
 4. App holds the rally session across view switches. `RallyWorkspace` edits the draft and calls the rally analysis facade for the current frame. The video link dialog holds YouTube marks and bookmarks by video ID. Its reference panel displays duration and stroke count from the entered video times. An attached MP4 opens frame review and retains the source link. [Rally workspace](../src/review/RallyWorkspace.tsx) · [Link dialog](../src/review/VideoLinkDialog.tsx) · [Reference panel](../src/review/ReferenceRallyPanel.tsx)
-5. Presentation-time recordings open `AutomaticCourtWorkspace`. It calls `detectCourt` to sample oriented frames and fit the active court in a worker. With a court result, it starts player tracking and active-play analysis. The player tracking worker decodes frames sequentially, calls `detectPlayers` on selected frames, and publishes near-side tracks during processing. A native video element plays the source file and reports the presentation time of each displayed frame. The workspace uses that time to select overlays. The indexed reader handles paused frame inspection. Closing or replacing the recording cancels analysis and releases the video source. [Automatic workspace](../src/review/AutomaticCourtWorkspace.tsx) · [Playback decision](decisions/0008-use-native-video-for-recording-playback.md) · [Player tracking worker](../src/analysis/players/player-tracking.worker.ts) · [Active-play analysis](../src/analysis/rally/analyze-active-play.ts)
+5. Presentation-time recordings open `AutomaticCourtWorkspace`, which starts the trusted automatic analysis flow. The court worker samples oriented frames and fits the active court. Once court geometry is available, the flow starts the existing player and active-play workers and forwards their progressive results. The desktop browser runs those branches independently. The packaged Android host schedules one analysis worker at a time to leave capacity for playback and seeking. A native video element plays the source file and reports the presentation time of each displayed frame. The workspace uses that time to select overlays. The indexed reader handles paused frame inspection. Closing or replacing the recording cancels the flow and releases its workers and the playback source. [Automatic workspace](../src/review/AutomaticCourtWorkspace.tsx) · [Trusted flow](../src/analysis/flow/browser/automatic.ts) · [Playback decision](decisions/0008-use-native-video-for-recording-playback.md)
+
+6. The optional desktop development workspace uses the same graph validator and runner with a separate algorithm registry and a per-recording artifact cache. The graph JSON stores semantic connections and algorithm settings. Frame and media handles stay with the host. A paired run export records the source identity, frame plan, algorithm versions and code fingerprint. Product replay uses its bundled preset and its existing measurement eligibility checks. [Graph decision](decisions/0012-use-versioned-recording-analysis-flows.md) · [Experiment workflow](../README.md#compare-player-detectors)
 
 ## Browser and Android preview
 
 Both previews use the React entry point and the local AVC adapter and worker. The Android preview activity serves the production bundle from WebView assets and loads it with `preview=android`. That route opens files from the device through the system picker and sends review JSON to the host export bridge. The browser exports the same payload as a download. [React entry point](../src/main.tsx) · [Android activity](../android/app/src/main/java/com/smartsmash/preview/MainActivity.java) · [Android preview decision](decisions/0003-package-the-android-preview.md)
+
+In the packaged app, the document reads the bundled model and WebAssembly files from the app origin and supplies local blob URLs to the analysis workers. This supports WebView builds that serve bundled assets to the document but fail a worker’s dynamic model import. The recording session owns the URLs and releases them after the workers finish or cancel. [Packaged player assets](../src/analysis/players/player-assets.ts)
 
 ## Extension guides
 

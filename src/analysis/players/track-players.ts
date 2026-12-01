@@ -3,6 +3,7 @@ import type { ReviewMedia } from '../../media/contracts';
 import type { CourtAlignment } from '../court/court-alignment';
 import type { AutomaticCourtResult } from '../court/detect-court';
 import type { AutomaticPlayersResult, TrackedPlayers } from './assemble-player-tracks';
+import { playerAssetDirectory, type PlayerAssets } from './player-assets';
 
 export type { AutomaticPlayersResult, TrackedPlayers } from './assemble-player-tracks';
 
@@ -11,7 +12,7 @@ export interface PlayerTrackingRequest {
   readonly corners: Quad<Point>;
   readonly width: number;
   readonly height: number;
-  readonly assets: string;
+  readonly assets: PlayerAssets;
   readonly startUs: number;
   readonly endUs: number;
   readonly alignment?: CourtAlignment;
@@ -30,6 +31,7 @@ export type PlayerTrackingMessage =
 export async function trackPlayers(
   media: ReviewMedia, { corners, alignment, netY }: Extract<AutomaticCourtResult, { status: 'detected' }>,
   onProgress: (progress: PlayerTrackingProgress) => void, signal: AbortSignal,
+  packagedAssets?: PlayerAssets,
 ): Promise<AutomaticPlayersResult> {
   signal.throwIfAborted();
   if (media.timeline !== 'presentation') return { status: 'unavailable', reason: 'insufficient-evidence' };
@@ -40,7 +42,7 @@ export async function trackPlayers(
     return { status: 'unavailable', reason: 'insufficient-evidence' };
   }
   const { width, height } = media.geometry;
-  const assets = new URL(`${import.meta.env.BASE_URL}player-model/`, location.href).href;
+  const assets = packagedAssets ?? playerAssetDirectory();
   const worker = new Worker(new URL('./player-tracking.worker.ts', import.meta.url), { type: 'module' });
   let abort: (() => void) | undefined;
   return new Promise<AutomaticPlayersResult>((resolve, reject) => {

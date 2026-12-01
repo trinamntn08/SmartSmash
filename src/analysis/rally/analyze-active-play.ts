@@ -3,6 +3,7 @@ import type { PresentationReviewMedia } from '../../media/contracts';
 import type { ActivePlayAnalysis } from './active-play';
 import type { AutomaticCourtResult } from '../court/detect-court';
 import type { CourtAlignment } from '../court/court-alignment';
+import { playerAssetDirectory, type PlayerAssets } from '../players/player-assets';
 
 export interface ActivePlayRequest {
   readonly recording: File;
@@ -10,7 +11,7 @@ export interface ActivePlayRequest {
   readonly height: number;
   readonly corners: Quad<Point>;
   readonly alignment?: CourtAlignment;
-  readonly assets: string;
+  readonly assets: PlayerAssets;
 }
 
 export type ActivePlayMessage =
@@ -22,6 +23,7 @@ export async function analyzeActivePlay(
   court: Extract<AutomaticCourtResult, { status: 'detected' }>,
   publish: (analysis: ActivePlayAnalysis) => void,
   signal: AbortSignal,
+  packagedAssets?: PlayerAssets,
 ): Promise<void> {
   signal.throwIfAborted();
   const worker = new Worker(new URL('./active-play.worker.ts', import.meta.url), { type: 'module' });
@@ -45,7 +47,7 @@ export async function analyzeActivePlay(
       const request: ActivePlayRequest = {
         recording: media.recording, width: media.geometry.width, height: media.geometry.height,
         corners: court.corners, alignment: court.alignment,
-        assets: new URL(`${import.meta.env.BASE_URL}player-model/`, location.href).href,
+        assets: packagedAssets ?? playerAssetDirectory(),
       };
       worker.postMessage(request);
     });

@@ -161,6 +161,62 @@ test('opens a fragmented local recording and seeks to its final presentation fra
   await expect(page.getByText('60 / 60', { exact: true })).toBeVisible();
 });
 
+test('starts ordinary single-file replay in Android preview mode', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?preview=android&analysis=flow');
+  await page.getByLabel('Local MP4', { exact: true }).setInputFiles(fragmentedRecording);
+  await expect(page.getByRole('heading', { name: 'Automatic court analysis', exact: true })).toBeVisible();
+  await expect(page.getByText('Court unavailable', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('heading', { name: 'Analysis flow', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Open link', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Replay stats' })).toBeVisible();
+
+  const frame = page.getByTestId('review-frame');
+  await expect(frame).toHaveAttribute('data-frame-id', /:\d+$/);
+  const firstFrameId = await frame.getAttribute('data-frame-id');
+  const number = page.getByRole('spinbutton', { name: 'Frame number' });
+  await number.fill('60');
+  await number.press('Enter');
+  await expect(page.getByText('60 / 60', { exact: true })).toBeVisible();
+  await expect(frame).not.toHaveAttribute('data-frame-id', firstFrameId!);
+});
+
+test('cancels the automatic tracking worker when clearing and reopening a recording', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.Worker = class extends Worker {
+      readonly tracking: boolean;
+      constructor(scriptURL: string | URL, options?: WorkerOptions) {
+        super(scriptURL, options);
+        this.tracking = String(scriptURL).includes('player-tracking.worker');
+      }
+      terminate() {
+        if (this.tracking) document.documentElement.dataset.trackingTerminated = 'true';
+        super.terminate();
+      }
+    };
+  });
+  const courtWorker = '**/src/analysis/court/court-detection.worker.ts*';
+  const corners = [{ x: 150, y: 318 }, { x: 500, y: 318 }, { x: 450, y: 110 }, { x: 190, y: 110 }];
+  await page.route(courtWorker, (route) => route.fulfill({ contentType: 'text/javascript',
+    body: `self.onmessage = () => self.postMessage(${JSON.stringify({ status: 'detected', corners, lines: [] })});`,
+  }));
+  await page.route('**/src/analysis/players/player-tracking.worker.ts*', (route) => route.fulfill({ contentType: 'text/javascript',
+    body: 'self.onmessage = () => self.postMessage({ type: "progress", fraction: 0.25 });',
+  }));
+  await page.goto('/');
+  const local = page.getByLabel('Local MP4', { exact: true });
+  await local.setInputFiles(fragmentedRecording);
+  const tracking = page.getByRole('progressbar', { name: 'Player tracking progress' });
+  await expect(tracking).toHaveAttribute('value', '0.25');
+
+  await page.getByRole('button', { name: 'Clear session', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-tracking-terminated', 'true');
+  await page.unroute(courtWorker);
+  await local.setInputFiles(recordingWithoutCourt);
+  await expect(page.getByText('Court unavailable', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(tracking).toHaveCount(0);
+});
+
 test('keeps the displayed picture and analysis in place during paused frame requests', async ({ page }) => {
   await page.addInitScript(() => {
     const postMessage = Worker.prototype.postMessage;

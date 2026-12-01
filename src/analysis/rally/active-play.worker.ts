@@ -1,4 +1,3 @@
-import { FilesetResolver, ObjectDetector } from '@mediapipe/tasks-vision';
 import type { Point, Quad } from '../../geometry/projective';
 import { projectPoint } from '../../geometry/projective';
 import { hasAudioTransient, readAudioTransients } from '../../media/audio-transients';
@@ -11,6 +10,7 @@ import type { ContactEvent } from './replay-measurements';
 import { createCourtFrameAligner, readCourtLuminance } from '../court/court-alignment';
 import { calibrateCourt, doublesCourt } from '../court/court-geometry';
 import { detectVideoCuts } from '../players/player-image-evidence';
+import { createPersonDetector } from '../players/player-pixels';
 import { createShuttleEvidence, type ShuttlePlayer } from './shuttle-flight';
 
 self.fetch = sameOriginFetch(self.fetch.bind(self), self.location.href);
@@ -90,11 +90,7 @@ async function analyze({ recording, width, height, corners, alignment, assets }:
   let offset: Point | null = align ? null : { x: 0, y: 0 };
   let players: readonly ShuttlePlayer[] = [];
 
-  const runtime = await FilesetResolver.forVisionTasks(assets, true);
-  const detector = await ObjectDetector.createFromOptions(runtime, {
-    runningMode: 'IMAGE', baseOptions: { modelAssetPath: new URL('efficientdet_lite0_int8.tflite', assets).href },
-    canvas: new OffscreenCanvas(1, 1), scoreThreshold: 0.28, maxResults: 12, categoryAllowlist: ['person'],
-  });
+  const detector = await createPersonDetector(assets, 0.28, 12);
   try {
     audioEvents = await audio;
     await scanAvc(recording, 32_000, (frame, index, progress) => {
@@ -158,7 +154,7 @@ async function analyze({ recording, width, height, corners, alignment, assets }:
 
 self.onmessage = ({ data }: MessageEvent<ActivePlayRequest>) => {
   void analyze(data).catch((error: unknown) => {
-    console.warn('Active-play analysis could not finish.', error);
+    console.warn('Active-play analysis could not finish.', error instanceof Error ? `${error.name}: ${error.message}` : error);
     send({ type: 'failed' });
   });
 };

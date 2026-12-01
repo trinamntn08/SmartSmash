@@ -214,6 +214,9 @@ test('edits typed connections, validates the graph and reopens the exact saved g
   await audio.locator('summary').press('Enter');
   await audio.getByRole('button', { name: 'Remove audio' }).press('Enter');
   await expect(audio).toHaveCount(0);
+  const replay = editor.locator('[data-node-id="replay"]');
+  await replay.locator('summary').press('Enter');
+  await replay.getByRole('combobox', { name: 'Detections input' }).selectOption('');
   await expect(run).toBeEnabled();
   const savedEvent = page.waitForEvent('download');
   await editor.getByRole('button', { name: 'Save graph JSON' }).click();
@@ -239,11 +242,14 @@ test('edits typed connections, validates the graph and reopens the exact saved g
 
   await run.click();
   await expect(page.getByText('Analysis complete.')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('button', { name: 'Previous sample', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Next sample', exact: true })).toHaveCount(0);
   const resultEvent = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export run JSON' }).click();
   const result = JSON.parse(await readFile((await (await resultEvent).path())!, 'utf8')) as FlowRun;
   expect(result.graph).toEqual(savedGraph);
   expect(result.framePlan?.players[0].frameId).toBe(initialFrame);
+  expect(result.detections).toBeUndefined();
   expect(result.nodes.some(({ id, status }) => id === 'recording' && status === 'reused')).toBe(true);
 });
 

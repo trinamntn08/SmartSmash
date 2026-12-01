@@ -1,4 +1,5 @@
 import { FilesetResolver, ObjectDetector, type BoundingBox } from '@mediapipe/tasks-vision';
+import type { PlayerAssets } from './player-assets';
 import { projectPoint, type Matrix3, type Point, type Quad } from '../../geometry/projective';
 import { createCourtFrameAligner, type CourtAlignment } from '../court/court-alignment';
 import { doublesCourt } from '../court/court-geometry';
@@ -51,10 +52,13 @@ export function projectPlayerDetection(
   return { groundPx, headPx, confidence, ...appearance };
 }
 
-export async function createPersonDetector(assets: string, scoreThreshold: number, maxResults: number) {
-  const runtime = await FilesetResolver.forVisionTasks(assets, true);
+export async function createPersonDetector(assets: PlayerAssets, scoreThreshold: number, maxResults: number) {
+  // The resolver adds its own slash. Android's asset loader uses the exact path.
+  const runtime = typeof assets === 'string' ? await FilesetResolver.forVisionTasks(assets.replace(/\/$/, ''), true)
+    : { wasmLoaderPath: assets.wasmLoaderPath, wasmBinaryPath: assets.wasmBinaryPath };
+  const modelAssetPath = typeof assets === 'string' ? new URL('efficientdet_lite0_int8.tflite', assets).href : assets.modelAssetPath;
   return ObjectDetector.createFromOptions(runtime, {
-    runningMode: 'IMAGE', baseOptions: { modelAssetPath: new URL('efficientdet_lite0_int8.tflite', assets).href },
+    runningMode: 'IMAGE', baseOptions: { modelAssetPath },
     canvas: new OffscreenCanvas(1, 1), scoreThreshold, maxResults, categoryAllowlist: ['person'],
   });
 }

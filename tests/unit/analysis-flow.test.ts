@@ -67,6 +67,30 @@ describe('analysis flow validation', () => {
 });
 
 describe('analysis flow execution', () => {
+  it('keeps independent development nodes serial unless concurrency is requested', async () => {
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const second = vi.fn(() => ({ status: 'ok', value: source } as const));
+    const work = defineNode({ id: 'work', version: 1, inputs: {}, output: { port: 'source', schema: 'recording@1' }, algorithms: {
+      first: { version: 1, settings: numberSettings(), async run() {
+        entered.resolve();
+        await release.promise;
+        return { status: 'ok', value: source };
+      } },
+      second: { version: 1, settings: numberSettings(), run: second },
+    } });
+    const graph: FlowGraph = { id: 'independent', schemaVersion: 1, edges: [], nodes: ['first', 'second'].map((id) => ({
+      id, contract: { id: 'work', version: 1 }, algorithm: { id, version: 1 }, params: {},
+    })) };
+    const runner = createFlowRunner(new Map([[work.id, work]]), { source, frames: [] }, {});
+    const result = runner.run(graph, () => {});
+    await entered.promise;
+    try { expect(second).not.toHaveBeenCalled(); }
+    finally { release.resolve(); }
+    expect((await result).phase).toBe('complete');
+    expect(second).toHaveBeenCalledOnce();
+  });
+
   it('reuses unchanged upstream work and invalidates exactly the variant and consumers', async () => {
     const { registry, graph, useVariant, record, first, second, replay } = fixture();
     const runner = createFlowRunner(registry, { source, frames: [] }, {});
