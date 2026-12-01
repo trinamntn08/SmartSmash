@@ -1,4 +1,5 @@
 import type { ReviewMedia } from '../../media/contracts';
+import type { IndexedFrame } from '../../measurement/contracts';
 import { mapQuad, type Point } from '../../geometry/projective';
 import { readCourtLuminance } from './court-alignment';
 import type { CourtEvidence } from './court-image-evidence';
@@ -6,20 +7,26 @@ import type { AutomaticCourtResult } from './find-active-court';
 
 export type { AutomaticCourtResult } from './find-active-court';
 
-export async function detectCourt(media: ReviewMedia, signal?: AbortSignal): Promise<AutomaticCourtResult> {
+export function selectCourtFrames(frames: readonly IndexedFrame[]): readonly IndexedFrame[] {
+  const count = Math.min(frames.length, 13);
+  return Array.from({ length: count }, (_, index) => frames[Math.floor((index + 0.5) * frames.length / count)]);
+}
+
+export async function detectCourt(
+  media: ReviewMedia, signal?: AbortSignal, frames = selectCourtFrames(media.index.frames),
+): Promise<AutomaticCourtResult> {
   const { width, height } = media.geometry;
   const scale = Math.min(1, 720 / Math.max(width, height));
   const canvas = new OffscreenCanvas(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
   const context = canvas.getContext('2d', { willReadFrequently: true });
   if (!context) throw new Error('The browser could not read video pixels.');
 
-  const frames = media.index.frames;
-  const sampleCount = Math.min(frames.length, 13);
+  const sampleCount = frames.length;
   const samples: Uint8Array[] = [];
   let color: Uint8ClampedArray | undefined;
   for (let index = 0; index < sampleCount; index++) {
     signal?.throwIfAborted();
-    const frame = frames[Math.floor((index + 0.5) * frames.length / sampleCount)];
+    const frame = frames[index];
     const bitmap = await media.readFrame(frame.id, signal);
     try {
       context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);

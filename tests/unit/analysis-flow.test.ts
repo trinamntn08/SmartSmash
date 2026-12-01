@@ -1,0 +1,128 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { FlowGraph, FlowRun, FlowSource } from '../../src/analysis/flow/contracts';
+import { defineNode, numberSettings } from '../../src/analysis/flow/registry';
+import { createFlowRunner } from '../../src/analysis/flow/run-flow';
+import { compileFlow } from '../../src/analysis/flow/validate-flow';
+
+const source: FlowSource = {
+  sourceSha256: 'a'.repeat(64), trackId: 1, byteLength: 100, framingId: 'framing', codec: 'avc1.640028',
+  width: 320, height: 240, playbackOffsetUs: 33_333, timeBase: { numerator: 1, denominator: 30 },
+};
+
+function fixture() {
+  const record = vi.fn(() => ({ status: 'ok', value: source } as const));
+  const first = vi.fn(() => ({ status: 'ok', value: source } as const));
+  const second = vi.fn(() => ({ status: 'ok', value: source } as const));
+  const replay = vi.fn(() => ({ status: 'ok', value: source } as const));
+  const noParams = numberSettings();
+  const definitions = [
+    defineNode({ id: 'record', version: 1, inputs: {}, output: { port: 'source', schema: 'recording@1' },
+      algorithms: { default: { version: 1, settings: noParams, run: record } } }),
+    defineNode({ id: 'analysis', version: 1, inputs: { source: { schema: 'recording@1' } },
+      output: { port: 'source', schema: 'recording@1' }, algorithms: {
+        first: { version: 1, settings: noParams, run: first }, second: { version: 1, settings: noParams, run: second },
+        empty: { version: 1, settings: noParams, run: () => ({ status: 'insufficient-evidence', reason: 'occluded' }) },
+        fail: { version: 1, settings: noParams, run: () => { throw new Error('inference failed'); } },
+      } }),
+    defineNode({ id: 'replay', version: 1, inputs: { source: { schema: 'recording@1', optional: true } },
+      output: { port: 'source', schema: 'recording@1' }, algorithms: { default: { version: 1, settings: noParams, run: replay } } }),
+  ];
+  const registry = new Map(definitions.map((node) => [node.id, node]));
+  const graph: FlowGraph = {
+    schemaVersion: 1, id: 'fixture', nodes: [
+      { id: 'source', contract: { id: 'record', version: 1 }, algorithm: { id: 'default', version: 1 }, params: {} },
+      { id: 'middle', contract: { id: 'analysis', version: 1 }, algorithm: { id: 'first', version: 1 }, params: {} },
+      { id: 'last', contract: { id: 'replay', version: 1 }, algorithm: { id: 'default', version: 1 }, params: {} },
+    ], edges: [
+      { from: { node: 'source', port: 'source' }, to: { node: 'middle', port: 'source' } },
+      { from: { node: 'middle', port: 'source' }, to: { node: 'last', port: 'source' } },
+    ],
+  };
+  const useVariant = (id: string): FlowGraph => ({ ...graph, nodes: graph.nodes.map((node) => node.id === 'middle'
+    ? { ...node, algorithm: { id, version: 1 } } : node) });
+  return { registry, graph, useVariant, record, first, second, replay };
+}
+
+describe('analysis flow validation', () => {
+  it('finds unknown algorithms, missing ports, conflicts and cycles', () => {
+    const { registry, graph, useVariant } = fixture();
+    expect(compileFlow(graph, registry)).toMatchObject({ ok: true });
+    expect(compileFlow(useVariant('missing'), registry)).toMatchObject({ ok: false,
+      diagnostics: ['middle: unsupported algorithm missing@1.'] });
+    expect(compileFlow({ ...graph, edges: graph.edges.slice(1) }, registry)).toMatchObject({ ok: false,
+      diagnostics: ['Missing required input middle.source.'] });
+    expect(compileFlow({ ...graph, edges: [...graph.edges, graph.edges[0]] }, registry)).toMatchObject({ ok: false,
+      diagnostics: ['Multiple producers for middle.source.'] });
+    expect(compileFlow({ ...graph, edges: [{ ...graph.edges[0], from: { node: 'last', port: 'source' } }, graph.edges[1]] },
+      registry)).toMatchObject({ ok: false, diagnostics: ['Graph connections form a cycle.'] });
+  });
+
+  it('rejects invalid numbers and out-of-contract parameters', () => {
+    const settings = numberSettings({ limit: { defaultValue: 3, min: 1, max: 5, integer: true } });
+    expect(settings({})).toEqual({ limit: 3 });
+    expect(() => settings({ limit: NaN })).toThrow(/integer/);
+    expect(() => settings({ limit: 2.5 })).toThrow(/integer/);
+    expect(() => settings({ typo: 4 })).toThrow(/Unknown parameter/);
+  });
+});
+
+describe('analysis flow execution', () => {
+  it('reuses unchanged upstream work and invalidates exactly the variant and consumers', async () => {
+    const { registry, graph, useVariant, record, first, second, replay } = fixture();
+    const runner = createFlowRunner(registry, { source, frames: [] }, {});
+    const a = await runner.run(graph, () => {});
+    const b = await runner.run(useVariant('second'), () => {});
+    const repeat = await runner.run(graph, () => {});
+    expect(a.nodes.map(({ status }) => status)).toEqual(['complete', 'complete', 'complete']);
+    expect(b.nodes.map(({ status }) => status)).toEqual(['reused', 'complete', 'complete']);
+    expect(repeat.nodes.map(({ status }) => status)).toEqual(['reused', 'reused', 'reused']);
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(replay).toHaveBeenCalledTimes(2);
+  });
+
+  it('runs optional consumers while blocking required consumers with unavailable inputs', async () => {
+    const { registry, graph, useVariant } = fixture();
+    const optional = graph.nodes[2];
+    const dependent = { ...graph.nodes[1], id: 'required' };
+    const runner = createFlowRunner(registry, { source, frames: [] }, {});
+    const missing = await runner.run({ ...useVariant('empty'), nodes: [...useVariant('empty').nodes, dependent],
+      edges: [...graph.edges, { ...graph.edges[1], to: { node: dependent.id, port: 'source' } }] }, () => {});
+    expect(missing.phase).toBe('complete');
+    expect(missing.nodes.find(({ id }) => id === optional.id)?.status).toBe('complete');
+    expect(missing.nodes.find(({ id }) => id === dependent.id)).toMatchObject({ status: 'blocked', reason: expect.stringContaining('occluded') });
+    const failed = await runner.run(useVariant('fail'), () => {});
+    expect(failed.phase).toBe('failed');
+    expect(failed.nodes.at(-1)?.status).toBe('complete');
+    const retried = await runner.run(useVariant('fail'), () => {});
+    expect(retried.nodes[1].status).toBe('failed');
+  });
+
+  it('drops progress and artifacts from a superseded run', async () => {
+    let release!: () => void;
+    let entered!: () => void;
+    const started = new Promise<void>((resolve) => { entered = resolve; });
+    const waiting = new Promise<void>((resolve) => { release = resolve; });
+    const { registry, graph, useVariant } = fixture();
+    const record = registry.get('analysis')!;
+    const algorithms = new Map(record.algorithms);
+    algorithms.set('slow', { version: 1, settings: numberSettings(), async run(_input, _params, context) {
+      entered();
+      await waiting;
+      context.onProgress(1, 1);
+      return { status: 'ok', value: source };
+    } });
+    registry.set('analysis', { ...record, algorithms });
+    const runner = createFlowRunner(registry, { source, frames: [] }, {});
+    const updates: FlowRun[] = [];
+    const prior = runner.run(useVariant('slow'), (snapshot) => updates.push(snapshot));
+    await started;
+    const present = await runner.run(graph, (snapshot) => updates.push(snapshot));
+    const count = updates.length;
+    release();
+    expect((await prior).phase).toBe('cancelled');
+    expect(updates).toHaveLength(count);
+    expect(updates.at(-1)).toBe(present);
+  });
+});

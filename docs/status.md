@@ -2,6 +2,7 @@
 
 ## Current baseline
 
+- The desktop development workspace compares near-side and full-frame EfficientDet on the same local recording and reuses the frame plan, court fit, and alignment when swapping detectors. The analysis plan records the real-footage checks and the remaining work for additional nodes and product replay. [Comparison workflow](../README.md#compare-player-detectors) · [Analysis flow](plans/analysis-flow.md)
 - The native R&D viewer labels matched person boxes with the same player names as the court map and distance estimates. The first frame of `video1.mp4` matched both tracked players and left the third detection with its confidence label. [Native viewer verification](plans/local-rd-viewer.md#verification)
 - The native R&D viewer includes a top-down **Court map** beside the replay. Player markers and recent trails follow the same tracks as the distance estimates, with gaps preserved when positions are unavailable. [Native viewer verification](plans/local-rd-viewer.md#verification)
 - The native R&D viewer shows frame-synchronized active-play time, experimental shot counts, smash-speed availability, and near-side player distances with coverage. The amber net follows the fitted court on seeks and resize, with a dashed line for the geometry estimate. Native playback and bridge cancellation were verified. [Native viewer verification](plans/local-rd-viewer.md#verification)

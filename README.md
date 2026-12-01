@@ -92,6 +92,25 @@ Seek or step through the video to inspect person boxes, court lines, and the amb
 
 Toggle either overlay while reviewing. Person inference can slow playback. Use **Rerun analysis** to test changes against the open video. Sampled pixels are cached in `.tmp/rd-court-cache` so a rerun can skip court-sample decoding. [Local viewer plan and checks](docs/plans/local-rd-viewer.md)
 
+## Compare player detectors
+
+Start the development app on Windows with Chrome installed. Include the revision in exported run manifests when collecting benchmark results.
+
+```powershell
+$env:VITE_SMARTSMASH_ANALYSIS_REVISION = git rev-parse HEAD
+npm.cmd run dev -- --host 127.0.0.1
+```
+
+Open `http://127.0.0.1:5173/?analysis=flow` and use **Load local file** with a supported AVC recording. Run **Near-side crop**, pin it as **Run A**, select **Full frame**, and run again. Both variants use the same EfficientDet model. Use **Previous sample** and **Next sample** to inspect detector boxes at the exact source frames. Switch runs at the same playhead and export each completed run with **Export run JSON**.
+
+Use the source-linked foot-position labels described in the [benchmark plan](docs/plans/algorithm-benchmarks.md#score-player-movement). Prepare box labels on the original video with overlays hidden. Each labeled frame names its `frameId` and `timeUs` from the saved player sample plan and contains up to two near-side `boxes`. Each box has `x`, `y`, `width` and `height` in full source pixels. Use an empty array for a reviewed negative frame and add an optional `ignore` array for regions such as ambiguous occlusions. The label file also includes `schemaVersion: 1`, `sourceSha256`, `width` and `height`. Keep the recording, labels and reports outside Git.
+
+```powershell
+node scripts/benchmark-flow.mjs --video clip.mp4 --a smartsmash-flow-a.json --b smartsmash-flow-b.json --player-labels player-labels.json --box-labels box-labels.json
+```
+
+The scorer checks the frozen graph, recording, sample list and court evidence, then reports detection matches and downstream track accuracy. The runs and scores are development evidence. [Analysis flow plan](docs/plans/analysis-flow.md)
+
 ## Automatic active-play timing
 
 Open an AVC recording through **Load local file** or a direct MP4 link. The replay's **Elapsed time** estimates supported active play at the displayed frame. Rally analysis runs locally and publishes a reviewed prefix. **Export rally intervals** saves source-linked timestamps, frame IDs, evidence and excluded gaps as JSON.

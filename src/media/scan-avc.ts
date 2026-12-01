@@ -1,5 +1,21 @@
-import { openPresentationAvcSource } from './avc-source';
+import { openPresentationAvcSource, type AvcSource } from './avc-source';
 import type { IndexedFrame } from '../measurement/contracts';
+
+export type AvcFrameSelection = Pick<IndexedFrame, 'id' | 'ordinal' | 'presentationUs'>;
+
+export function selectAvcFrames(frames: readonly IndexedFrame[], periodUs: number): readonly IndexedFrame[] {
+  if (!Number.isSafeInteger(periodUs) || periodUs <= 0) throw new RangeError('The sampling period must be positive microseconds.');
+  if (!frames.length) return [];
+  const selected: IndexedFrame[] = [];
+  let nextUs = frames[0].presentationUs;
+  for (const [position, frame] of frames.entries()) {
+    if (frame.presentationUs >= nextUs || position === frames.length - 1) {
+      selected.push(frame);
+      nextUs += periodUs * (1 + Math.floor((frame.presentationUs - nextUs) / periodUs));
+    }
+  }
+  return selected;
+}
 
 export async function scanAvc(
   recording: File,
@@ -9,14 +25,31 @@ export async function scanAvc(
   inspectFrame?: (frame: VideoFrame, selected: boolean) => void,
 ): Promise<void> {
   const source = await openPresentationAvcSource(recording, signal);
-  const { frames } = source.metadata.index;
+  return scanOpenedAvc(recording, source, selectAvcFrames(source.metadata.index.frames, samplePeriodUs), receive, signal, inspectFrame);
+}
+
+export async function scanOpenedAvc(
+  recording: File,
+  source: AvcSource,
+  selection: readonly AvcFrameSelection[],
+  receive: (frame: VideoFrame, index: IndexedFrame, progress: number) => void,
+  signal: AbortSignal,
+  inspectFrame?: (frame: VideoFrame, selected: boolean) => void,
+): Promise<void> {
+  signal.throwIfAborted();
+  if (!selection.length) return;
+  const visible = new Map(source.metadata.index.frames.map((frame) => [frame.ordinal, frame]));
   const selected = new Map<number, IndexedFrame>();
-  let nextUs = frames[0].presentationUs;
-  for (const [position, frame] of frames.entries()) {
-    if (frame.presentationUs >= nextUs || position === frames.length - 1) {
-      selected.set(source.samples[frame.ordinal].timestamp, frame);
-      nextUs += samplePeriodUs * (1 + Math.floor((frame.presentationUs - nextUs) / samplePeriodUs));
+  let previousUs = -1;
+  for (const requested of selection) {
+    const frame = visible.get(requested.ordinal);
+    const sample = source.samples[requested.ordinal];
+    if (!frame || !sample || frame.id !== requested.id || frame.presentationUs !== requested.presentationUs
+      || frame.presentationUs <= previousUs) {
+      throw new Error('Analysis frame selection does not match the recording timeline.');
     }
+    selected.set(sample.timestamp, frame);
+    previousUs = frame.presentationUs;
   }
 
   let failure: unknown;

@@ -1,0 +1,154 @@
+import type { Point } from '../../geometry/projective';
+import type { IndexedFrame } from '../../measurement/contracts';
+import type { AutomaticCourtResult } from '../court/detect-court';
+import type { AutomaticPlayersResult, PlayerDetection } from '../players/assemble-player-tracks';
+
+export type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
+export type FlowParameters = Readonly<Record<string, Json>>;
+export type FlowProgress = (done: number, total: number | null) => void;
+
+export interface VersionRef {
+  readonly id: string;
+  readonly version: number;
+}
+
+export interface FlowNode {
+  readonly id: string;
+  readonly contract: VersionRef;
+  readonly algorithm: VersionRef;
+  readonly params: FlowParameters;
+}
+
+export interface Endpoint {
+  readonly node: string;
+  readonly port: string;
+}
+
+export interface FlowGraph {
+  readonly schemaVersion: 1;
+  readonly id: string;
+  readonly nodes: readonly FlowNode[];
+  readonly edges: readonly { readonly from: Endpoint; readonly to: Endpoint }[];
+}
+
+export interface FlowSource {
+  readonly sourceSha256: string;
+  readonly trackId: number;
+  readonly byteLength: number;
+  readonly framingId: string;
+  readonly width: number;
+  readonly height: number;
+  readonly codec: string;
+  readonly playbackOffsetUs: number;
+  readonly timeBase: { readonly numerator: number; readonly denominator: number };
+}
+
+export interface FrameRef {
+  readonly frameId: string;
+  readonly ordinal: number;
+  readonly presentationIndex: number;
+  readonly presentationUs: number;
+  readonly ptsTicks: number;
+}
+
+export interface FramePlan {
+  readonly court: readonly FrameRef[];
+  readonly players: readonly FrameRef[];
+}
+
+export type PlayerDetectorId = 'efficientdet-near-crop' | 'efficientdet-full-frame';
+export type DetectedCourt = Extract<AutomaticCourtResult, { status: 'detected' }>;
+
+export interface PlayerDetectorSettings {
+  readonly id: PlayerDetectorId;
+  readonly scoreThreshold: number;
+  readonly maxResults: number;
+}
+
+export interface PlayerFrameEvidence {
+  readonly frameId: string;
+  readonly timeUs: number;
+  readonly offset: Point | null;
+  readonly cutBefore: boolean;
+}
+
+export interface PersonBox {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly score: number;
+  readonly eligible: boolean;
+}
+
+export interface PlayerDetectionSample extends PlayerFrameEvidence {
+  /** Boxes use oriented source pixels. The tracker consumes fitted reference-image points. */
+  readonly boxes: readonly PersonBox[];
+  readonly players: readonly PlayerDetection[];
+}
+
+export interface TrackResult {
+  readonly result: AutomaticPlayersResult;
+  readonly sourceFrames: readonly FrameRef[];
+}
+
+export interface FlowReplay {
+  readonly hasCourt: boolean;
+  readonly sampledThroughUs: number | null;
+  readonly trackedThroughUs: number | null;
+}
+
+export interface FlowPortValues {
+  'recording@1': FlowSource;
+  'frame-plan@1': FramePlan;
+  'court-fit@1': DetectedCourt;
+  'frame-evidence@1': readonly PlayerFrameEvidence[];
+  'player-detections@1': readonly PlayerDetectionSample[];
+  'player-tracks@1': TrackResult;
+  'replay@1': FlowReplay;
+}
+
+export type FlowSchema = keyof FlowPortValues;
+
+export type FlowOutcome<T> =
+  | { readonly status: 'ok'; readonly value: T }
+  | { readonly status: 'insufficient-evidence' | 'unsupported-input'; readonly reason: string }
+  | { readonly status: 'execution-error'; readonly reason: string };
+
+export interface FlowNodeReport {
+  readonly id: string;
+  readonly status: 'waiting' | 'running' | 'complete' | 'reused' | 'blocked' | 'unavailable' | 'failed' | 'cancelled';
+  readonly reason?: string;
+  readonly outcome?: FlowOutcome<unknown>['status'];
+  readonly done?: number;
+  readonly total?: number | null;
+  readonly timingMs?: number;
+  readonly artifactKey?: string;
+  readonly inputKeys?: Readonly<Record<string, string>>;
+}
+
+export interface FlowRun {
+  readonly schemaVersion: 1;
+  readonly id: string;
+  readonly graph: FlowGraph;
+  readonly resolvedGraph?: FlowGraph;
+  readonly source: FlowSource;
+  readonly provenance: FlowParameters;
+  readonly phase: 'running' | 'complete' | 'cancelled' | 'failed';
+  readonly nodes: readonly FlowNodeReport[];
+  readonly diagnostics?: readonly string[];
+  readonly framePlan?: FramePlan;
+  readonly court?: AutomaticCourtResult;
+  readonly detections?: readonly PlayerDetectionSample[];
+  readonly players?: AutomaticPlayersResult;
+  readonly trackFrames?: readonly FrameRef[];
+  readonly alignment?: readonly PlayerFrameEvidence[];
+  readonly replay?: FlowReplay;
+}
+
+export interface FlowContext {
+  readonly source: FlowSource;
+  readonly frames: readonly IndexedFrame[];
+  readonly signal: AbortSignal;
+  readonly onProgress: FlowProgress;
+}

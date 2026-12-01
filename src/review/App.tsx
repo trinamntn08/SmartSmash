@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import type { MouseEvent } from 'react';
 import type { RecordingImport } from '../media/recording';
 import { youtubeWatchUrl } from '../media/video-link';
@@ -15,6 +15,10 @@ import { useRecordingImport } from './useRecordingImport';
 import { useSmashReview } from './useSmashReview';
 import { VideoLinkDialog } from './VideoLinkDialog';
 
+const FlowWorkspace = import.meta.env.DEV
+  ? lazy(() => import('./AnalysisFlowWorkspace').then(({ AnalysisFlowWorkspace }) => ({ default: AnalysisFlowWorkspace })))
+  : null;
+
 const markLabels: Record<CalibrationSlot | typeof shotLandmarks[number], string> = {
   'Bottom-left corner': 'BL', 'Bottom-right corner': 'BR', 'Top-right corner': 'TR', 'Top-left corner': 'TL',
   'Check length start': 'S1', 'Check length end': 'S2', 'Target landmark 1': 'L1', 'Target landmark 2': 'L2',
@@ -29,7 +33,10 @@ export function App() {
   const [rallyPosition, setRallyPosition] = useState<number | null>(null);
   const [rallySession, setRallySession] = useState(createRallySession);
   const [yoloRecording, setYoloRecording] = useState(false);
-  const offline = new URLSearchParams(window.location.search).get('preview') === 'android';
+  const [flowRecording, setFlowRecording] = useState(false);
+  const query = new URLSearchParams(window.location.search);
+  const offline = query.get('preview') === 'android';
+  const flowPreview = import.meta.env.DEV && query.get('analysis') === 'flow' && !offline;
   const yoloPreview = import.meta.env.DEV && import.meta.env.VITE_SMARTSMASH_YOLO === '1' && !offline;
   const {
     media, loading, importIssue, linkIssue, clipReference, openRecording: openMedia, cancelImport,
@@ -50,16 +57,17 @@ export function App() {
   useEffect(() => {
     if (!media) return;
     const focusTarget = document.getElementById(
-      automaticOpen ? 'automatic-replay' : rallyOpen ? 'rally-title'
+      automaticOpen ? flowRecording ? 'analysis-flow-workspace' : 'automatic-replay' : rallyOpen ? 'rally-title'
         : phase === 'calibration' ? 'calibration-title' : phase === 'shots' ? 'review-title' : 'result-title',
     );
     focusTarget?.focus({ preventScroll: true });
-  }, [media, phase, rallyOpen, automaticOpen]);
+  }, [media, phase, rallyOpen, automaticOpen, flowRecording]);
 
   function openRecording(input: RecordingImport) {
     return openMedia(input, (loaded) => {
       resetReview();
       setYoloRecording(yoloPreview && loaded.timeline === 'presentation' && input.kind !== 'link');
+      setFlowRecording(flowPreview && loaded.timeline === 'presentation' && input.kind === 'local');
       if (input.kind === 'link' || input.kind === 'reference-file') setLinkOpen(false);
     });
   }
@@ -82,6 +90,7 @@ export function App() {
     clearRecording();
     resetReview();
     setYoloRecording(false);
+    setFlowRecording(false);
     setLinkOpen(false);
     setLinkSessionKey((key) => key + 1);
   }
@@ -156,7 +165,7 @@ export function App() {
     {media && frame && <main className="review-layout">
       <div className="recording-bar">
         <div className="recording-title">
-          <span className="fixture-status">{media.timeline === 'presentation' ? 'Video-time review' :
+          <span className="fixture-status">{media.timeline === 'presentation' ? flowRecording ? 'Analysis flow' : 'Video-time review' :
             media.index.map.route === 'synthetic' ? 'Synthetic practice fixture' : 'Practice recording'}</span>
           <p title={media.label}>{media.label}</p>
           {media.timeline === 'capture' && media.index.map.route === 'synthetic' && <small>Pixel 6 qualification pending</small>}
@@ -175,7 +184,13 @@ export function App() {
             disabled={rallyOpen}>Rally analysis</button>
         </nav>}
       </div>
-      {media.timeline === 'presentation' ? <AutomaticCourtWorkspace key={formKey} media={media} yoloPreview={yoloRecording} />
+      {media.timeline === 'presentation' ? FlowWorkspace && flowRecording
+        ? <section id="analysis-flow-workspace" aria-label="Analysis flow workspace" tabIndex={-1}>
+            <Suspense fallback={<p role="status">Loading analysis workspace…</p>}>
+              <FlowWorkspace key={formKey} media={media} />
+            </Suspense>
+          </section>
+        : <AutomaticCourtWorkspace key={formKey} media={media} yoloPreview={yoloRecording} />
         : rallyOpen ? <RallyWorkspace key={formKey} media={media} reviews={reviews} session={rallySession} onChange={setRallySession}
         position={rallyPosition ?? position} onNavigate={setRallyPosition} /> : <div className="workspace-grid">
         <div className="workspace-column">

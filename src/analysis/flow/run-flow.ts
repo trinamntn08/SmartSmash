@@ -1,0 +1,204 @@
+import type {
+  FlowContext, FlowGraph, FlowNodeReport, FlowOutcome, FlowParameters, FlowPortValues, FlowRun, FlowSchema,
+} from './contracts';
+import type { NodeDefinition } from './registry';
+import { compileFlow, readFlowGraph } from './validate-flow';
+
+type Value = FlowPortValues[FlowSchema];
+type Outcome = FlowOutcome<Value>;
+type Settled = Outcome | { readonly status: 'blocked'; readonly reason: string };
+
+interface Artifact {
+  readonly key: string;
+  readonly schema: FlowSchema;
+  readonly outcome: Settled;
+}
+
+interface CacheEntry {
+  readonly artifact: Artifact;
+  readonly size: number;
+}
+
+const cacheByteLimit = 12 * 1024 * 1024;
+const cacheEntryLimit = 48;
+const progressIntervalMs = 100;
+
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (value !== null && typeof value === 'object') {
+    return `{${Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+      .map(([key, item]) => `${JSON.stringify(key)}:${canonical(item)}`).join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+async function digest(value: unknown): Promise<string> {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical(value)));
+  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export function createFlowRunner(
+  registry: ReadonlyMap<string, NodeDefinition>,
+  context: Omit<FlowContext, 'signal' | 'onProgress'>,
+  provenance: FlowParameters,
+) {
+  const scope = digest([context.source, provenance]);
+  const cache = new Map<string, CacheEntry>();
+  let bytes = 0;
+  let active: AbortController | undefined;
+  let disposed = false;
+
+  function remember(artifact: Artifact) {
+    const size = JSON.stringify(artifact.outcome).length * 2;
+    if (size > cacheByteLimit) return;
+    const prior = cache.get(artifact.key);
+    if (prior) {
+      bytes -= prior.size;
+      cache.delete(artifact.key);
+    }
+    cache.set(artifact.key, { artifact, size });
+    bytes += size;
+    while (bytes > cacheByteLimit || cache.size > cacheEntryLimit) {
+      const key = cache.keys().next().value!;
+      bytes -= cache.get(key)!.size;
+      cache.delete(key);
+    }
+  }
+
+  function recall(key: string) {
+    const entry = cache.get(key);
+    if (!entry) return undefined;
+    cache.delete(key);
+    cache.set(key, entry);
+    return entry.artifact;
+  }
+
+  async function run(input: FlowGraph, update: (snapshot: FlowRun) => void): Promise<FlowRun> {
+    if (disposed) throw new Error('This recording session has closed.');
+    active?.abort();
+    const controller = new AbortController();
+    active = controller;
+    const { signal } = controller;
+    const reports = new Map<string, FlowNodeReport>();
+    const artifacts = new Map<string, Artifact>();
+    const plan = compileFlow(input, registry);
+    const graph = plan.ok ? readFlowGraph(input) : input;
+    const base = { schemaVersion: 1 as const, id: crypto.randomUUID(), graph, source: context.source, provenance };
+
+    function snapshot(phase: FlowRun['phase'], diagnostics?: readonly string[]): FlowRun {
+      const values = new Map<FlowSchema, Artifact>();
+      for (const artifact of artifacts.values()) {
+        if (!values.has(artifact.schema) || artifact.outcome.status === 'ok') values.set(artifact.schema, artifact);
+      }
+      function value<K extends FlowSchema>(schema: K): FlowPortValues[K] | undefined {
+        const result = values.get(schema)?.outcome;
+        return result?.status === 'ok' ? result.value as FlowPortValues[K] : undefined;
+      }
+      const courtFailure = values.get('court-fit@1')?.outcome;
+      const tracking = value('player-tracks@1');
+      return {
+        ...base, phase, diagnostics, nodes: [...reports.values()],
+        resolvedGraph: plan.ok ? plan.graph : undefined,
+        framePlan: value('frame-plan@1'),
+        court: value('court-fit@1') ?? (courtFailure?.status === 'insufficient-evidence' ? {
+          status: 'unavailable', reason: courtFailure.reason === 'ambiguous-court' ? 'ambiguous-court' : 'insufficient-evidence',
+        } : undefined),
+        detections: value('player-detections@1'),
+        players: tracking?.result,
+        trackFrames: tracking?.sourceFrames,
+        alignment: value('frame-evidence@1'),
+        replay: value('replay@1'),
+      };
+    }
+
+    function publish(state: FlowRun) {
+      if (active === controller && !disposed) update(state);
+      return state;
+    }
+
+    try {
+      if (!plan.ok) return publish(snapshot('failed', plan.diagnostics));
+      for (const { id } of plan.graph.nodes) reports.set(id, { id, status: 'waiting' });
+      publish(snapshot('running'));
+      const sourceKey = await scope;
+      for (const { node, definition, algorithm, producers } of plan.order) {
+        signal.throwIfAborted();
+        const values: Record<string, Value | undefined> = Object.create(null);
+        const inputKeys: Record<string, string> = Object.create(null);
+        let blocked: string | undefined;
+        for (const [port, spec] of Object.entries(definition.inputs)) {
+          const producer = producers.get(port);
+          const artifact = producer === undefined ? undefined : artifacts.get(producer);
+          values[port] = artifact?.outcome.status === 'ok' ? artifact.outcome.value : undefined;
+          inputKeys[port] = artifact ? `${artifact.outcome.status}:${artifact.key}` : 'unbound';
+          if (!spec.optional && artifact?.outcome.status !== 'ok') {
+            blocked ??= `${port} needs ${producer ?? 'a connection'}${artifact ? ` (${artifact.outcome.reason})` : ''}.`;
+          }
+        }
+        const key = await digest([sourceKey, node.contract, definition.output.schema, node.algorithm, node.params, inputKeys]);
+        signal.throwIfAborted();
+        const report = { id: node.id, artifactKey: key, inputKeys };
+        let artifact = blocked ? undefined : recall(key);
+        const reused = artifact !== undefined;
+        const start = performance.now();
+        if (!artifact) {
+          let outcome: Settled;
+          if (blocked) {
+            outcome = { status: 'blocked', reason: blocked };
+          } else {
+            reports.set(node.id, { ...report, status: 'running' });
+            publish(snapshot('running'));
+            let lastProgressMs = -Infinity;
+            try {
+              outcome = await algorithm.run(values, node.params, {
+                ...context, signal, onProgress(done, total) {
+                  const now = performance.now();
+                  if (signal.aborted || now - lastProgressMs < progressIntervalMs && done !== total) return;
+                  lastProgressMs = now;
+                  reports.set(node.id, { ...report, status: 'running', done, total, timingMs: now - start });
+                  publish(snapshot('running'));
+                },
+              });
+            } catch (error) {
+              outcome = { status: 'execution-error', reason: error instanceof Error ? error.message : 'Analysis could not finish.' };
+            }
+            signal.throwIfAborted();
+          }
+          artifact = { key, schema: definition.output.schema, outcome };
+          if (outcome.status === 'ok' || outcome.status === 'insufficient-evidence') remember(artifact);
+        }
+        const { outcome } = artifact;
+        artifacts.set(node.id, artifact);
+        const status = outcome.status === 'execution-error' ? 'failed' : outcome.status === 'blocked' ? 'blocked'
+          : reused ? 'reused' : outcome.status === 'ok' ? 'complete' : 'unavailable';
+        reports.set(node.id, {
+          ...report, status, timingMs: performance.now() - start,
+          outcome: outcome.status === 'blocked' ? undefined : outcome.status,
+          reason: outcome.status === 'ok' ? undefined : outcome.reason,
+        });
+        publish(snapshot('running'));
+      }
+      signal.throwIfAborted();
+      return publish(snapshot([...reports.values()].some(({ status }) => status === 'failed') ? 'failed' : 'complete'));
+    } catch (error) {
+      if (!signal.aborted) return publish(snapshot('failed', [error instanceof Error ? error.message : 'Analysis could not finish.']));
+      for (const [id, report] of reports) {
+        if (report.status === 'waiting' || report.status === 'running') reports.set(id, { ...report, status: 'cancelled' });
+      }
+      return publish(snapshot('cancelled'));
+    } finally {
+      if (active === controller) active = undefined;
+    }
+  }
+
+  return {
+    run,
+    cancel() { active?.abort(); },
+    dispose() {
+      disposed = true;
+      active?.abort();
+      cache.clear();
+      bytes = 0;
+    },
+  };
+}

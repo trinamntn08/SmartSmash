@@ -33,11 +33,15 @@ interface FrameViewerProps {
   readonly rally?: RallyFrameView;
   readonly automatic?: {
     readonly court: Extract<AutomaticCourtResult, { status: 'detected' }> | null;
-    readonly replayStatsAt: (timeUs: number) => AutomaticReplayStats;
+    readonly replayStatsAt?: (timeUs: number) => AutomaticReplayStats;
     readonly playersAt: (timeUs: number) => readonly RallyPlayerView[] | undefined;
+    readonly courtOffsetAt?: (frameId: string) => Point | null | undefined;
+    readonly renderFrameOverlay?: (frame: IndexedFrame) => ReactNode;
     readonly renderWorkspace: (viewer: ReactNode, displayed: {
       readonly players: readonly RallyPlayerView[] | undefined;
       readonly hasImage: boolean;
+      readonly frame: IndexedFrame | null;
+      readonly aligned: boolean;
     }) => ReactNode;
     readonly alignCourt?: ReturnType<typeof createCourtFrameAligner>;
     readonly togglePlayback: () => void;
@@ -95,13 +99,16 @@ export function FrameViewer({
   const displayedPosition = nativeVisible ? nativePosition : loadedFrame?.position ?? null;
   const hasImage = displayedPosition !== null;
   const displayedFrame = displayedPosition === null ? null : media.index.frames[displayedPosition];
-  const replayStats = automatic && displayedFrame && (ready || (nativePlaying && nativeVisible))
+  const replayStats = automatic?.replayStatsAt && displayedFrame && (ready || (nativePlaying && nativeVisible))
     ? automatic.replayStatsAt(displayedFrame.presentationUs)
     : null;
   const alignCourt = automatic?.alignCourt;
-  const courtOffset = nativeVisible ? automatic?.video.courtOffset
+  const sampledOffset = displayedFrame ? automatic?.courtOffsetAt?.(displayedFrame.id) : undefined;
+  const playbackOffset = nativeVisible ? automatic?.video.courtOffset
     : pausedAlignment?.frame === loadedFrame ? pausedAlignment.offset : null;
-  const showOverlays = (hasNativePlayback ? hasImage : ready) && (!alignCourt || courtOffset != null);
+  const courtOffset = sampledOffset === undefined ? playbackOffset : sampledOffset;
+  const showOverlays = (hasNativePlayback ? hasImage : ready) &&
+    ((!alignCourt && sampledOffset === undefined) || courtOffset != null);
   const players = displayedFrame ? automatic?.playersAt(displayedFrame.presentationUs) : undefined;
   const playerMarkers = players ?? rally?.players;
   const alignedMarkers = courtOffset && playerMarkers ? playerMarkers.map((player) => {
@@ -272,6 +279,7 @@ export function FrameViewer({
               data-testid="recording-video" data-frame-id={nativeVisible ? displayedFrame?.id : undefined} />}
             {showOverlays && automatic?.court && <DetectedCourtOverlay court={automatic.court}
               offset={courtOffset ?? undefined} width={media.geometry.width} height={media.geometry.height} />}
+            {displayedFrame && automatic?.renderFrameOverlay?.(displayedFrame)}
             <div className="marker-layer" aria-hidden="true">
               {ready && marks.map(({ point, label, kind }) => (
                 <span className={`marker marker-${kind}`} key={label}
@@ -284,7 +292,7 @@ export function FrameViewer({
               width={media.geometry.width} height={media.geometry.height} />}
           </div>
         </div>
-        {automatic && displayedFrame && <AutomaticReplayMetrics view={replayStats} frameFailed={failure} />}
+        {automatic?.replayStatsAt && displayedFrame && <AutomaticReplayMetrics view={replayStats} frameFailed={failure} />}
         {!ready && (!hasNativePlayback || !hasImage) && <div className="frame-wait" role="status">
           {failure ? <>
             <p>This frame could not be decoded.</p>
@@ -346,5 +354,5 @@ export function FrameViewer({
       </form>}
     </section>
   );
-  return automatic ? automatic.renderWorkspace(viewer, { players, hasImage }) : viewer;
+  return automatic ? automatic.renderWorkspace(viewer, { players, hasImage, frame: displayedFrame, aligned: showOverlays }) : viewer;
 }
