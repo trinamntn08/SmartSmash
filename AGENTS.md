@@ -13,12 +13,14 @@ Codex, Gemini (Antigravity) and Claude Code share these instructions. [Codex set
 | Path | Contents | Role |
 | --- | --- | --- |
 | `src/review/` | React components, hooks, `styles.css`, recording import and playback workflows | `ui-builder` |
-| `src/analysis/` | Court detection, player tracking and rally analysis, including their workers | `domain-builder` |
+| `src/rd-pipeline/` | Local Pipeline Builder workspace, served from `rd-pipeline.html` | `ui-builder` |
+| `src/analysis/` | Court detection, player tracking and rally analysis, including their workers, and the analysis graph in `flow/` | `domain-builder` |
 | `src/measurement/`, `src/geometry/` | Timing, flight geometry, smash speed, ranking, projective math | `domain-builder` |
 | `src/media/` | Recording sources, frame readers, media worker and contracts | `domain-builder` |
 | `tests/unit/`, `tests/reference/` | Vitest suites | Owner of the code under test |
 | `tests/e2e/` | Playwright Chrome specs | Owner of the journey under test |
-| `scripts/` | Fixtures, model preparation, benchmarks, Android and R&D tooling | Primary agent |
+| `scripts/` | Fixtures, model preparation, benchmarks and the Android build. `scripts/rd/` holds the native R&D viewer and the Pipeline Builder launcher | Primary agent |
+| `android/` | Gradle project for the offline Android preview | Primary agent |
 | `integrations/project-starter/`, `tools/` | Optional [local workflows and document tooling](docs/local-setup.md) | Primary agent |
 | `docs/` | [Architecture](docs/architecture.md), [algorithm contracts](docs/algorithms.md), decisions, plans, status | Primary agent |
 
@@ -34,7 +36,7 @@ Node 24 is required. Install with `npm ci`. The checks used to verify milestones
 | Production build | `npm run build` | Before merging any app change |
 | Public reference | `npx vitest run tests/reference` | Measurement or timing changes |
 
-Run, preview, Android, R&D viewer and benchmark commands are in the [README](README.md#development). Keep the README current when commands change.
+Run, preview, Android, Pipeline Builder, R&D viewer and benchmark commands are in the [README](README.md#development). `python tools/project.py check` combines the Git whitespace, type and unit checks. [Local workflows](docs/local-setup.md#verify-a-change) Keep the README current when commands change.
 
 ## Implementation and verification
 

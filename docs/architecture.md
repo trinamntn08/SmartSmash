@@ -17,6 +17,11 @@ flowchart TD
     Workflows --> Rally[Rally analysis]
     Workflows --> Reference[Reference rally]
     Workflows --> Flow[Recording analysis flow]
+    Pipeline[Pipeline Builder page] --> Flow
+    Pipeline --> Media
+    Viewer["Native R&D viewer"] --> CourtDetection
+    Viewer --> PlayerTracking
+    Viewer --> ActivePlay
     Flow --> CourtDetection[Court detection]
     Flow --> PlayerTracking[Player tracking]
     Flow --> ActivePlay[Active play and contacts]
@@ -39,7 +44,7 @@ flowchart TD
     Court --> Projective
 ```
 
-The review layer coordinates user actions, recording lifecycle, and presentation. Media adapters use the shared frame and timing contracts and implement browser I/O. The `src/analysis/` modules group court detection and calibration, player tracking and movement, and rally metrics. Flight-plane and court-floor calibration share projective math and apply their own calibration rules. [Review boundary decision](decisions/0006-separate-algorithms-from-review.md) · [Recording analysis module decision](decisions/0010-organize-recording-analysis.md)
+The review layer coordinates user actions, recording lifecycle, and presentation. Media adapters use the shared frame and timing contracts and implement browser I/O. The `src/analysis/` modules group court detection and calibration, player tracking and movement, and rally metrics. `src/analysis/flow/` connects those stages as a typed graph for product replay and the browser-based development workspaces. Flight-plane and court-floor calibration share projective math and apply their own calibration rules. The Pipeline Builder and the native viewer are development hosts and stay out of the web and Android bundles. [Review boundary decision](decisions/0006-separate-algorithms-from-review.md) · [Recording analysis module decision](decisions/0010-organize-recording-analysis.md) · [Local R&D hosts](#local-rd-hosts)
 
 ## From recording to result
 
@@ -49,13 +54,21 @@ The review layer coordinates user actions, recording lifecycle, and presentation
 4. App holds the rally session across view switches. `RallyWorkspace` edits the draft and calls the rally analysis facade for the current frame. The video link dialog holds YouTube marks and bookmarks by video ID. Its reference panel displays duration and stroke count from the entered video times. An attached MP4 opens frame review and retains the source link. [Rally workspace](../src/review/RallyWorkspace.tsx) · [Link dialog](../src/review/VideoLinkDialog.tsx) · [Reference panel](../src/review/ReferenceRallyPanel.tsx)
 5. Presentation-time recordings open `AutomaticCourtWorkspace`, which starts the trusted automatic analysis flow. The court worker samples oriented frames and fits the active court. Once court geometry is available, the flow starts the existing player and active-play workers and forwards their progressive results. The desktop browser runs those branches independently. The packaged Android host schedules one analysis worker at a time to leave capacity for playback and seeking. A native video element plays the source file and reports the presentation time of each displayed frame. The workspace uses that time to select overlays. The indexed reader handles paused frame inspection. Closing or replacing the recording cancels the flow and releases its workers and the playback source. [Automatic workspace](../src/review/AutomaticCourtWorkspace.tsx) · [Trusted flow](../src/analysis/flow/browser/automatic.ts) · [Playback decision](decisions/0008-use-native-video-for-recording-playback.md)
 
-6. The optional desktop development workspace uses the same graph validator and runner with a separate algorithm registry and a per-recording artifact cache. The graph JSON stores semantic connections and algorithm settings. Frame and media handles stay with the host. A paired run export records the source identity, frame plan, algorithm versions and code fingerprint. Product replay uses its bundled preset and its existing measurement eligibility checks. [Graph decision](decisions/0012-use-versioned-recording-analysis-flows.md) · [Experiment workflow](../README.md#compare-player-detectors)
+6. The optional desktop development workspace uses the same graph validator and runner with a separate algorithm registry and a per-recording artifact cache. The development server loads it for `?analysis=flow`, and production builds leave it out. The graph JSON stores semantic connections and algorithm settings. Frame and media handles stay with the host. A paired run export records the source identity, frame plan, algorithm versions and code fingerprint. Product replay uses its bundled preset and its existing measurement eligibility checks. [Flow workspace](../src/review/AnalysisFlowWorkspace.tsx) · [Development registry](../src/analysis/flow/browser/index.ts) · [Graph contract](algorithms.md#recording-analysis-flow) · [Graph decision](decisions/0012-use-versioned-recording-analysis-flows.md) · [Experiment workflow](../README.md#compare-player-detectors)
 
 ## Browser and Android preview
 
 Both previews use the React entry point and the local AVC adapter and worker. The Android preview activity serves the production bundle from WebView assets and loads it with `preview=android`. That route opens files from the device through the system picker and sends review JSON to the host export bridge. The browser exports the same payload as a download. [React entry point](../src/main.tsx) · [Android activity](../android/app/src/main/java/com/smartsmash/preview/MainActivity.java) · [Android preview decision](decisions/0003-package-the-android-preview.md)
 
 In the packaged app, the document reads the bundled model and WebAssembly files from the app origin and supplies local blob URLs to the analysis workers. This supports WebView builds that serve bundled assets to the document but fail a worker’s dynamic model import. The recording session owns the URLs and releases them after the workers finish or cancel. [Packaged player assets](../src/analysis/players/player-assets.ts)
+
+## Local R&D hosts
+
+Both hosts run on Windows for algorithm inspection.
+
+The Pipeline Builder is a second React entry, `rd-pipeline.html`, built with Vite's `rd-pipeline` mode. Its launcher prepares the player model, builds the page into a temporary folder, serves it on loopback and opens Chrome in app mode with a temporary profile. Closing the window stops the server and removes the session folder. The page opens recordings through the same local media adapter and creates the development flow with inspection on, which adds each step's output and run-relative timings to the run. The workspace document stores the graph, node positions and panel layout. Run records stay in memory until exported. [Builder](../src/rd-pipeline/PipelineBuilder.tsx) · [Workspace document](../src/rd-pipeline/workspace-document.ts) · [Launcher](../scripts/rd/launch-pipeline.mjs) · [Host decision](decisions/0013-use-a-local-chrome-pipeline-workspace.md)
+
+The native viewer is a Python desktop window that decodes and plays the recording itself. It starts two Node helpers. The court helper samples frames with FFmpeg and runs the shared TypeScript court fitter. The replay helper opens headless Chrome on a loopback Vite server and runs the app's indexer, player tracker and active-play analysis against the native court fit. The viewer looks up those results at the displayed frame, and its person boxes come from the same EfficientDet model through the Python runtime. [Viewer](../scripts/rd/viewer.py) · [Analysis bridge](../scripts/rd/rd_analysis.py) · [Court helper](../scripts/rd/court-cli.mjs) · [Replay helper](../scripts/rd/replay-cli.mjs) · [Runtime decision](decisions/0011-use-a-native-rd-viewer.md)
 
 ## Extension guides
 
@@ -70,3 +83,10 @@ In the packaged app, the document reads the bundled model and WebAssembly files 
 1. A stroke rate needs cumulative strokes and elapsed time. Add its calculation and typed result to `strokeMetricsAt`. Convert microseconds explicitly and define the result for an unavailable or zero elapsed time. Add position-based metrics in the player movement module, where projected positions and coverage are available. [Stroke metrics](../src/analysis/rally/stroke-metrics.ts) · [Player movement](../src/analysis/players/player-movement.ts)
 2. Expose the result through `rallyFrame` and render it through `RallyOverlays`. For a metric offered on manual YouTube references, use the reference module's millisecond contract. [Rally composition](../src/analysis/rally/analyze-rally.ts) · [Rally display](../src/review/RallyOverlays.tsx) · [Reference rallies](../src/analysis/rally/reference-rally.ts)
 3. Add an independently calculated expectation and an unavailable-data case. Verify any displayed result through the reviewer. [Rally unit tests](../tests/unit/rally.test.ts) · [Reviewer scenarios](../tests/e2e/reviewer.spec.ts)
+
+### Add an analysis graph step
+
+1. Add the output type to `FlowPortValues` under a versioned schema name when the step produces a new kind of evidence. Keep the value compact and JSON-serializable, with frame IDs and presentation microseconds for anything tied to a frame. [Flow contracts](../src/analysis/flow/contracts.ts)
+2. Define the step with `defineNode` in the development registry. Declare its typed inputs, mark optional ones, and give each algorithm a version, validated settings and a `run` function that returns an outcome. Return `insufficient-evidence` or `unsupported-input` with a reason when the step cannot produce a result. [Node definitions](../src/analysis/flow/registry.ts) · [Badminton stages](../src/analysis/flow/browser/badminton-stages.ts)
+3. Connect the step in a preset when it belongs in the default graphs, and add its output to the replay step's inputs when the workspace should display it. Product replay changes go through the trusted preset and its existing measurement checks. [Presets](../src/analysis/flow/preset.ts) · [Trusted flow](../src/analysis/flow/browser/automatic.ts)
+4. Cover validation, caching and cancellation with runner fixtures, then run the step through the flow workspace and the Pipeline Builder. [Flow unit tests](../tests/unit/analysis-flow.test.ts) · [Flow workspace scenarios](../tests/e2e/analysis-flow.spec.ts) · [Pipeline Builder scenarios](../tests/e2e/rd-pipeline.spec.ts)

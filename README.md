@@ -1,12 +1,13 @@
 # SmartSmash
 
-SmartSmash analyzes badminton from one phone or pocket-camera recording. The desktop browser prototype detects the court and estimates movement for players on the half nearest the camera.
+SmartSmash analyzes badminton from one phone or pocket-camera recording. The desktop browser prototype detects the court and net, estimates movement for players on the half nearest the camera, and estimates active-play time. Contact counts are experimental, and smash speed stays unavailable until a recording supplies verified capture timing and flight geometry. The same replay runs offline in the Android preview. A local Pipeline Builder and a native viewer support algorithm R&D on Windows.
 
 ## Start here
 
 - [Project goals](GOALS.md) captures the app brief and initial success criteria.
 - [Current status](docs/status.md) records the verified baseline and next milestone.
 - [Automatic analysis plan](docs/plans/automatic-court-analysis.md) covers the active-court milestone and the steps toward player tracking, rally analysis and validated speed.
+- [Algorithm and workflow improvement plan](docs/plans/algorithm-improvements.md) sets the phased order for upcoming algorithm work. It starts with the labeled baseline in the [algorithm benchmark plan](docs/plans/algorithm-benchmarks.md).
 - [Development plan](PLANS.md) describes how to plan and verify later work.
 - Trace the recording and review workflows and look up the calculation inputs, outputs, and fixtures. [Architecture](docs/architecture.md) · [Algorithm contracts](docs/algorithms.md)
 - Find the repository instructions, custom agents and shared skills for your client. [Codex setup](docs/codex-setup.md) · [Gemini setup](docs/gemini-setup.md) · [Claude Code setup](docs/claude-setup.md)
@@ -40,7 +41,7 @@ For development of the speed calculation, expand **Synthetic measurement tools**
 
 For a fixture rehearsal, use frame 1 to mark the target's four corners and the two ends of the blue check length. Enter 5.28 m for width, 2.48 m for height, and 2.00 m for the check length. Mark both orange landmarks on the target at frame 1 and again at frame 100. At frame 17, add the first shot and recheck the orange landmarks near it. Use frames 17 and 18 as the pre-contact and departure bounds, then mark the white cork centre on frames 18–24. Evaluate the shot and finish the review to see about 252 km/h. The [fixture coordinates](tests/fixtures/browser-v1.json) also describe the other shots.
 
-The original manual rally reviewer is available after opening a synthetic fixture with its timing manifest. The [rally review guide](docs/plans/rally-analysis-ui.md#review-sequence) covers those annotation tools. Automatic stroke and rally event detection are later milestones.
+The original manual rally reviewer is available after opening a synthetic fixture with its timing manifest. The [rally review guide](docs/plans/rally-analysis-ui.md#review-sequence) covers those annotation tools. Automatic rally intervals and contact events are experimental and still need validation on labeled match footage. [Automatic active-play timing](#automatic-active-play-timing)
 
 Choose **Open link** to analyze a direct HTTPS MP4 or add a YouTube reference. A reference can hold bookmarks and an authorized local MP4 for automatic analysis. **Development annotations** holds the reference labeling tools. Direct video links accept AVC MP4 files up to 16 MiB. The optional timing manifest is for synthetic fixtures. [Video link import](docs/plans/video-link-import.md)
 
@@ -53,7 +54,9 @@ npm run test:e2e
 npm run build
 ```
 
-The browser suite generates its own recording and starts its own local server. Generated media in `.tmp/browser-fixtures/` stays out of Git. The [first measurement plan](docs/plans/first-measurement.md#exact-calculation-and-adapter-fixtures) describes the expected results.
+The browser suite generates its own recording and starts its own local server on port 4173. It covers the app and the Pipeline Builder page. Once the fixture exists, `npx playwright test --workers=1` reruns the suite without regenerating it. Generated media in `.tmp/browser-fixtures/` stays out of Git. The [first measurement plan](docs/plans/first-measurement.md#exact-calculation-and-adapter-fixtures) describes the expected results. [When to run each check](AGENTS.md#commands)
+
+The Git remote `origin` points to the [SmartSmash GitHub repository](https://github.com/trinamntn08/SmartSmash). After verification, push the completed topic branch, merge it directly into `main`, and push `main` to `origin`. See the [commit and push workflow](AGENTS.md#git-and-delegation) for the trailer and verification steps.
 
 ## Browser and Android previews
 
@@ -89,7 +92,7 @@ Run the graph and select a step in the canvas or **Execution Gantt**. The inspec
 
 ## Local R&D viewer
 
-From a Windows checkout with Node.js 24, Python 3.10, FFmpeg and FFprobe on PATH, install the project dependencies and launch the viewer. Desktop Google Chrome is used in the background for replay analysis.
+From a Windows checkout with Node.js 24, FFmpeg and FFprobe on PATH and Python 3.10 available through the `py` launcher, install the project dependencies and launch the viewer. Desktop Google Chrome is used in the background for replay analysis.
 
 ```powershell
 npm ci
@@ -115,7 +118,7 @@ Start the development app on Windows with Chrome installed. Exported run manifes
 npm.cmd run dev -- --host 127.0.0.1
 ```
 
-Open `http://127.0.0.1:5173/?analysis=flow` and use **Load local file** with a supported AVC recording. Run **Near-side crop**, pin it as **Run A**, select **Full frame**, and run again. Both variants use the same EfficientDet model. Use **Previous sample** and **Next sample** to inspect detector boxes at the exact source frames. Switch runs at the same playhead and export each completed run with **Export run JSON**.
+Open `http://127.0.0.1:5173/?analysis=flow` and use **Load local file** with a supported AVC recording. The workspace is part of the development server only. Production and Android builds ignore the query parameter. Run **Near-side crop**, pin it as **Run A**, select **Full frame**, and run again. Both variants use the same EfficientDet model. Use **Previous sample** and **Next sample** to inspect detector boxes at the exact source frames. Switch runs at the same playhead and export each completed run with **Export run JSON**.
 
 Use the source-linked foot-position labels described in the [benchmark plan](docs/plans/algorithm-benchmarks.md#score-player-movement). Prepare box labels on the original video with overlays hidden. Each labeled frame names its `frameId` and `timeUs` from the saved player sample plan and contains up to two near-side `boxes`. Each box has `x`, `y`, `width` and `height` in full source pixels. Use an empty array for a reviewed negative frame and add an optional `ignore` array for regions such as ambiguous occlusions. The label file also includes `schemaVersion: 1`, `sourceSha256`, `width` and `height`. Keep the recording, labels and reports outside Git.
 
@@ -185,8 +188,6 @@ npm run benchmark:strokes -- --video path/to/recording.mp4 --reference path/to/l
 ```
 
 The optional `--trajectory` input runs the experimental direction-change baseline on CSV observations with zero-based `frame`, `x`, `y` and `confidence` columns. Use `--start-ms` and `--end-ms` to report results over the detector’s evaluated interval. Keep the video, annotations and generated reports local. [Automatic analysis verification](docs/plans/automatic-court-analysis.md#verification-and-handoff)
-
-The Git remote `origin` points to the [SmartSmash GitHub repository](https://github.com/trinamntn08/SmartSmash). After verification, push the completed topic branch, merge it directly into `main`, and push `main` to `origin`. See the [commit and push workflow](AGENTS.md#git-and-delegation) for the trailer and verification steps.
 
 ### Independent contact and rally labels
 
