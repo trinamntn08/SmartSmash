@@ -82,7 +82,7 @@ Tune `defaultPlayerIdentityTuning` in the identity module. To try another algori
 
 Product replay runs the trusted `automatic-replay-v1` graph, which wraps the existing court, player and active-play workers and forwards their progressive results unchanged. It runs two steps at a time on desktop and one in the packaged Android app, without caching. [Trusted flow](../src/analysis/flow/browser/automatic.ts) · [Replay flow tests](../tests/unit/automatic-replay-flow.test.ts)
 
-The development registry provides these steps for the flow workspace and the Pipeline Builder. The `nearSideFlow` preset connects the first seven rows, and `fullBadmintonFlow` adds the net, shuttle, audio, contact and rally steps. [Development registry](../src/analysis/flow/browser/index.ts) · [Badminton stages](../src/analysis/flow/browser/badminton-stages.ts) · [Presets](../src/analysis/flow/preset.ts)
+The development registry provides these steps for the flow workspace and the Pipeline Builder. The `nearSideFlow` preset connects the first seven rows, and `fullBadmintonFlow` adds the net, shuttle, audio, contact and rally steps. [Development registry](../src/analysis/flow/stages/index.ts) · [Stage modules](architecture.md#add-an-analysis-graph-step) · [Presets](../src/analysis/flow/preset.ts)
 
 | Contract | Algorithms | Inputs | Output |
 | --- | --- | --- | --- |
