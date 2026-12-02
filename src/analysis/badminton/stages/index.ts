@@ -16,12 +16,12 @@ const contracts: readonly NodeContract<FlowPortValues>[] = [
 const contractRegistry = new Map(contracts.map((contract) => [contract.id, contract]));
 
 /** Bind each stage to a recording. The provider is called when a stage runs. */
-export function createStageRegistry(recording: RecordingProvider, { progressivePlayers = false } = {}) {
+export function createStageRegistry(recording: RecordingProvider, { progressivePlayers = false, progressiveTracking = false } = {}) {
   const definitions = [
     ...recordingStages(recording),
     courtFitStage(recording),
     frameAlignmentStage(recording),
-    ...playerStages(recording, progressivePlayers),
+    ...playerStages(recording, progressivePlayers, progressiveTracking),
     netStage(recording),
     ...shuttleStages(recording),
     ...rallyStages(recording),

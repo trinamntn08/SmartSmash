@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { createFlowRunner, createNodeFactory, noSettings, type FlowGraph, type FlowOutcome } from '../../src/flow';
+import { describe, expect, it, vi } from 'vitest';
+import { createFlowRunner, createNodeFactory, noSettings, type FlowGraph, type FlowOutcome, type RunSnapshot } from '../../src/flow';
 
 type Samples = readonly number[];
 const define = createNodeFactory<{ samples: Samples }, { source: string }>();
@@ -44,9 +44,45 @@ function fixture() {
   const summary = define({ id: 'summary', version: 1, inputs: input, output: port, algorithms: {
     run: { ...contract, run: ({ samples }) => ({ status: 'ok', value: samples }) },
   } });
-  const runner = createFlowRunner(new Map([source, detector, summary].map((node) => [node.id, node])),
+  const registry = new Map([source, detector, summary].map((node) => [node.id, node]));
+  const runner = createFlowRunner(registry,
     { source: 'recording' }, {}, { streaming: true, inspection: true });
-  return { runner, consumed, finish };
+  return { runner, consumed, finish, registry };
+}
+
+function trackingFixture() {
+  const { registry, finish } = fixture();
+  let pulse = () => {};
+  const tracker = define.contract({
+    id: 'tracker', version: 1, inputs: input, output: port, algorithms: { run: contract },
+  }).implement({
+    async run({ samples }, _params, { inputUpdates, publishPartial, onProgress }) {
+      pulse = () => onProgress(1, 1);
+      let result = samples;
+      if (inputUpdates) for await (const rows of inputUpdates('samples')) {
+        result = rows;
+        publishPartial?.(rows);
+      }
+      return { status: 'ok', value: result };
+    },
+  }, { streamInput: 'samples', lightweight: true });
+  const preview = vi.fn(({ tracks }: { tracks: Samples | undefined }) => tracks);
+  const settle = vi.fn(({ tracks }: { tracks: Samples | undefined }) => ({ status: 'ok' as const, value: tracks ?? [] }));
+  const replay = define.contract({
+    id: 'replay', version: 1, inputs: { tracks: { schema: 'samples', optional: true } }, output: port, algorithms: { run: contract },
+  }).implement({ run: settle }, { preview });
+  registry.set(tracker.id, tracker);
+  registry.set(replay.id, replay);
+  const node = (id: string, type = id) => ({ id, contract: { id: type, version: 1 }, algorithm: { id: 'run', version: 1 }, params: {} });
+  const wire = (from: string, to: string, inputPort = 'samples') =>
+    ({ from: { node: from, port: 'samples' }, to: { node: to, port: inputPort } });
+  const chain = { ...graph, nodes: [node('source'), node('detector'), node('tracker'), node('replay'), node('other', 'detector')],
+    edges: [wire('source', 'detector'), wire('detector', 'tracker'), wire('tracker', 'replay', 'tracks'), wire('source', 'other')] };
+  const runner = createFlowRunner(registry, { source: 'recording' }, {}, { streaming: true, inspection: true });
+  const snapshots: RunSnapshot<{ samples: Samples }, string>[] = [];
+  const run = () => runner.run(chain, (state) => snapshots.push(state));
+  const live = () => snapshots.some(({ artifacts }) => artifacts?.some(({ nodeId }) => nodeId === 'replay'));
+  return { runner, snapshots, preview, settle, finish, run, live, pulse: () => pulse() };
 }
 
 describe('streaming a required graph input', () => {
@@ -93,5 +129,53 @@ describe('streaming a required graph input', () => {
     const run = await result;
     expect(run.nodes.map(({ status }) => status)).toEqual(['cancelled', 'cancelled', 'cancelled']);
     expect(run.artifacts).toEqual([]);
+  });
+
+  it('updates tracking and pure replay while both media stages run, leaving a second heavyweight detector queued', async () => {
+    const { run, live, finish, snapshots, pulse, preview, settle } = trackingFixture();
+    const result = run();
+    try {
+      await expect.poll(live).toBe(true);
+      expect(snapshots.at(-1)?.nodes.map(({ status }) => status)).toEqual(['running', 'running', 'running', 'running', 'waiting']);
+      const count = preview.mock.calls.length;
+      pulse();
+      expect(preview).toHaveBeenCalledTimes(count);
+      expect(settle).not.toHaveBeenCalled();
+    } finally { finish.resolve({ status: 'ok', value: [1, 2] }); }
+    const final = await result;
+    expect(final.artifacts?.find(({ nodeId }) => nodeId === 'replay')?.outcome).toEqual({ status: 'ok', value: [2, 4] });
+    expect(final.nodes[3].startedMs).toBeLessThan(final.nodes[0].finishedMs!);
+    expect(settle).toHaveBeenCalledTimes(1);
+    preview.mockClear();
+    snapshots.length = 0;
+    expect((await run()).nodes.every(({ status, startedMs }) => status === 'reused' && startedMs === undefined)).toBe(true);
+    expect(snapshots.every(({ nodes }) => nodes[3].status !== 'running')).toBe(true);
+    expect(preview).not.toHaveBeenCalled();
+    expect(settle).toHaveBeenCalledTimes(1);
+  });
+
+  it('retracts a whole speculative chain on producer failure before finalizing its optional replay input', async () => {
+    const { run, live, finish, snapshots } = trackingFixture();
+    const result = run();
+    try { await expect.poll(live).toBe(true); }
+    finally { finish.resolve({ status: 'execution-error', reason: 'decoder lost' }); }
+    const final = await result;
+    expect(final.nodes.map(({ status }) => status)).toEqual(['failed', 'blocked', 'blocked', 'complete', 'blocked']);
+    for (const snapshot of snapshots.filter(({ nodes }) => nodes[0].status === 'failed')) {
+      for (const artifact of snapshot.artifacts ?? []) {
+        if (['detector', 'tracker', 'replay'].includes(artifact.nodeId) && artifact.outcome.status === 'ok') {
+          expect(artifact.outcome.value).toEqual([]);
+        }
+      }
+    }
+  });
+
+  it('removes partial tracking and replay from the cancelled run', async () => {
+    const { runner, run, live } = trackingFixture();
+    const result = run();
+    try { await expect.poll(live).toBe(true); } finally { await runner.cancel(); }
+    const final = await result;
+    expect(final.nodes.every(({ status }) => status === 'cancelled')).toBe(true);
+    expect(final.artifacts).toEqual([]);
   });
 });

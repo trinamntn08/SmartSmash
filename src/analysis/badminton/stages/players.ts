@@ -1,5 +1,5 @@
 import { defineNode, noSettings, numberSettings } from '../define-node.js';
-import { indexedFrames, referencedTracks, type RecordingProvider } from '../host.js';
+import { indexedFrames, referencedTracks, trackFrameIndex, type RecordingProvider } from '../host.js';
 import type {
   DetectedCourt, FlowContext, FlowNet, FlowParameters, FramePlan, PlayerDetectionSample, PlayerDetectorId, PlayerFrameEvidence,
 } from '../ports.js';
@@ -50,7 +50,7 @@ const mismatchedEvidence = {
   reason: 'The alignment evidence covers different frames. Connect it and the detector to the same frame plan.',
 } as const;
 
-export function playerStages(recording: RecordingProvider, progressivePlayers: boolean) {
+export function playerStages(recording: RecordingProvider, progressivePlayers: boolean, progressiveTracking: boolean) {
   const detect = (id: PlayerDetectorId) => async (
     { frames: plan, court, evidence, net }: DetectorInputs, params: FlowParameters,
     { signal, onProgress, publishPartial, inputUpdates }: FlowContext<readonly PlayerDetectionSample[], DetectorInputs>,
@@ -97,17 +97,47 @@ export function playerStages(recording: RecordingProvider, progressivePlayers: b
       'efficientdet-full-frame': detect('efficientdet-full-frame'),
     }, progressivePlayers ? { streamInput: 'evidence' } : undefined),
     playerTrack.implement({
-      'near-side-identity'({ detections, court, net }) {
+      async 'near-side-identity'({ detections, court, net }, _params, { inputUpdates, publishPartial }) {
         const host = recording();
         const startUs = host.frames[0].presentationUs;
         const endUs = host.frames.at(-1)!.presentationUs;
         if (endUs - startUs < 750_000) return {
           status: 'insufficient-evidence', code: 'insufficient-evidence', reason: 'The recording is too short to track players.',
         };
-        const result = host.trackPlayers(courtWithNet(court, net), detections.filter(({ offset }) => offset !== null), startUs, endUs);
+        const trackingCourt = courtWithNet(court, net);
+        let result;
+        if (inputUpdates && host.openPlayerTracker) {
+          const tracker = host.openPlayerTracker(trackingCourt, startUs);
+          if (!tracker) return { status: 'insufficient-evidence', reason: 'insufficient-evidence', code: 'insufficient-evidence' };
+          const references = trackFrameIndex(host.frames);
+          let consumed = 0;
+          let hasPreview = false;
+          for await (const prefix of inputUpdates('detections')) {
+            if (prefix.length < consumed) throw new Error('The player detection stream lost previously published samples.');
+            if (prefix.length === consumed) continue;
+            let throughUs: number | undefined;
+            for (; consumed < prefix.length; consumed++) {
+              const sample = prefix[consumed];
+              if (sample.offset !== null) {
+                tracker.addFrame(sample);
+                throughUs = sample.timeUs;
+              }
+            }
+            if (!publishPartial || throughUs === undefined || throughUs - startUs < 750_000) continue;
+            // The tracker can stop short of throughUs while it resolves a lineup change after a cut.
+            const preview = tracker.snapshot(throughUs);
+            if (preview.status === 'tracked' || hasPreview) publishPartial(referencedTracks(host.frames, preview, references));
+            hasPreview = preview.status === 'tracked';
+          }
+          result = tracker.snapshot(endUs, true);
+        } else {
+          // A portable host can opt into streamed detections while using its existing batch tracker.
+          if (inputUpdates) for await (const prefix of inputUpdates('detections')) detections = prefix;
+          result = host.trackPlayers(trackingCourt, detections.filter(({ offset }) => offset !== null), startUs, endUs);
+        }
         if (result.status !== 'tracked') return { status: 'insufficient-evidence', reason: result.reason, code: result.reason };
         return { status: 'ok', value: referencedTracks(host.frames, result) };
       },
-    }),
+    }, progressiveTracking ? { streamInput: 'detections', lightweight: true } : undefined),
   ];
 }

@@ -33,7 +33,9 @@ export function partialOutputs<Ports>(final: ReadonlyMap<string, FlowNodeArtifac
       notify();
     },
     finish(id: string) {
-      if (latest.delete(id)) notify();
+      latest.delete(id);
+      // A prefix may already have been retracted when an ancestor failed. Wake consumers for the terminal outcome too.
+      notify();
     },
     dispose() { signal.removeEventListener('abort', notify); },
   };

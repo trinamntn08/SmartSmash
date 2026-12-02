@@ -1,6 +1,7 @@
 import { createArtifactCache, estimateJsonBytes } from './artifact-cache.js';
 import type { FlowGraph, FlowNodeArtifact, FlowNodeReport, FlowParameters, RunSnapshot, Schema } from './contracts.js';
 import { digest } from './digest.js';
+import { createFlowPreviews } from './flow-previews.js';
 import { partialOutputs } from './partial-outputs.js';
 import type { NodeDefinition, RegisteredAlgorithm } from './registry.js';
 import { compileFlow, type CompiledNode } from './validate-flow.js';
@@ -9,7 +10,7 @@ export interface RunnerOptions {
   readonly concurrency?: 1 | 2;
   readonly cacheResults?: boolean;
   readonly inspection?: boolean;
-  /** Allow one consumer to overlap its active producer on an explicitly streamed input. */
+  /** Enable streaming consumers, lightweight computation and provisional inspection views. */
   readonly streaming?: boolean;
   /**
    * Receives an exception thrown by a run's update callback, so a failing subscriber cannot fail the run.
@@ -95,6 +96,8 @@ export function createProjectedFlowRunner<Ports, Context extends { readonly sour
     const compiled = new Map(plan.ok ? plan.order.map((entry) => [entry.node.id, entry]) : []);
     let projectionFailure: { error: unknown } | undefined;
     const partial = partialOutputs(artifacts, signal);
+    const previews = createFlowPreviews(streaming ? [...compiled.values()] : [], context, base.id,
+      artifacts, partial.latest, reports, inspection, elapsed);
     let firstPrefix = Promise.withResolvers<void>();
 
     function ready(step: RunnableNode<Ports, Context>) {
@@ -127,7 +130,8 @@ export function createProjectedFlowRunner<Ports, Context extends { readonly sour
     }
 
     function snapshot(phase: RunSnapshot<Ports, Context['source']>['phase'], diagnostics?: readonly string[]): Result {
-      const visible = phase === 'running' && partial.latest.size ? new Map([...artifacts, ...partial.latest]) : artifacts;
+      const visible = phase === 'running' && (partial.latest.size || previews.latest.size)
+        ? new Map([...artifacts, ...partial.latest, ...previews.latest]) : artifacts;
       return project({
         ...base, phase, diagnostics, nodes: [...reports.values()],
         ...(inspection && {
@@ -180,8 +184,9 @@ export function createProjectedFlowRunner<Ports, Context extends { readonly sour
         if (blocked) {
           outcome = { status: 'blocked', reason: blocked };
         } else {
-          if (inspection) invocation = { startedMs: elapsed() };
+          if (inspection) invocation = { startedMs: reports.get(node.id)?.startedMs ?? elapsed() };
           reports.set(node.id, { ...report, ...invocation, status: 'running' });
+          previews.refresh(new Set(), node.id);
           publishRunning();
           signal.throwIfAborted();
           let lastProgressMs = -Infinity;
@@ -190,11 +195,11 @@ export function createProjectedFlowRunner<Ports, Context extends { readonly sour
               ...context, signal,
               ...(streaming && { publishPartial(value: Ports[Schema<Ports>]) {
                 if (signal.aborted || reports.get(node.id)?.status !== 'running') return;
-                const upstream = prefix && artifacts.get(prefix.nodeId);
-                if (upstream && upstream.outcome.status !== 'ok') return;
+                if (prefix && (artifacts.get(prefix.nodeId) ?? partial.latest.get(prefix.nodeId))?.outcome.status !== 'ok') return;
                 const first = !partial.latest.has(node.id);
                 partial.publish({ nodeId: node.id, port: definition.output.port, key, schema: definition.output.schema,
                   outcome: { status: 'ok', value } });
+                previews.refresh(new Set([node.id]));
                 if (first) {
                   markReady();
                   firstPrefix.resolve();
@@ -240,10 +245,16 @@ export function createProjectedFlowRunner<Ports, Context extends { readonly sour
       const { outcome } = artifact;
       artifacts.set(node.id, { ...artifact, nodeId: node.id, port: definition.output.port });
       partial.finish(node.id);
+      const changed = new Set([node.id]);
       if (outcome.status !== 'ok') {
-        for (const id of partial.latest.keys()) {
-          const consumer = compiled.get(id)!;
-          if (consumer.algorithm.streamInput && consumer.producers.get(consumer.algorithm.streamInput) === node.id) partial.finish(id);
+        // Retract descendants before publishing the failed node, even if a consumer is still unwinding.
+        for (const [id, consumer] of compiled) {
+          const port = consumer.algorithm.streamInput;
+          const producer = port && consumer.producers.get(port);
+          if (producer && changed.has(producer) && partial.latest.has(id)) {
+            partial.finish(id);
+            changed.add(id);
+          }
         }
       }
       const status = outcome.status === 'execution-error' ? 'failed' : outcome.status === 'blocked' ? 'blocked'
@@ -256,11 +267,13 @@ export function createProjectedFlowRunner<Ports, Context extends { readonly sour
         reason: outcome.status === 'ok' ? undefined : outcome.reason,
         ...(code !== undefined && { code }),
       });
+      previews.refresh(changed);
       markReady();
       publishRunning();
     }
 
     const jobs = new Map<string, Promise<string>>();
+    const heavyweight = new Set<string>();
     try {
       if (!plan.ok) return publish(snapshot('failed', plan.diagnostics));
       for (const { id } of plan.graph.nodes) reports.set(id, { id, status: 'waiting' });
@@ -278,14 +291,20 @@ export function createProjectedFlowRunner<Ports, Context extends { readonly sour
           if (!ready(step)) continue;
           const producer = step.algorithm.streamInput && step.producers.get(step.algorithm.streamInput);
           const prefix = producer ? partial.latest.get(producer) : undefined;
-          if (jobs.size >= concurrency && !(jobs.size === 1 && prefix && jobs.has(prefix.nodeId))) continue;
+          const lightweight = streaming && step.algorithm.lightweight;
+          if (!lightweight && heavyweight.size >= concurrency
+            && !(heavyweight.size === 1 && prefix && heavyweight.has(prefix.nodeId))) continue;
           pending.delete(step);
           const { id } = step.node;
+          if (!lightweight) heavyweight.add(id);
           jobs.set(id, runNode(step, sourceKey, prefix).then(() => id));
         }
         if (!jobs.size) throw new Error('The graph has no ready nodes.');
         const finished = await Promise.race([...jobs.values(), published]);
-        if (finished !== undefined) jobs.delete(finished);
+        if (finished !== undefined) {
+          jobs.delete(finished);
+          heavyweight.delete(finished);
+        }
       }
       signal.throwIfAborted();
     } catch (error) {

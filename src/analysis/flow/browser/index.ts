@@ -9,7 +9,9 @@ export { analysisFlowCatalog, validateAnalysisFlow };
 
 export function createAnalysisFlow(media: PresentationReviewMedia, { inspection = false } = {}) {
   const host = openBrowserStageHost(media);
-  const registry = createStageRegistry(() => host, { progressivePlayers: Boolean(host.detectPlayersStream) });
+  const registry = createStageRegistry(() => host, {
+    progressivePlayers: Boolean(host.detectPlayersStream), progressiveTracking: Boolean(host.openPlayerTracker),
+  });
   const { source, frames } = host;
   const runner = createBadmintonRunner(registry, { source, frames }, {
     qualification: 'development', runtime: 'browser-webcodecs', browser: navigator.userAgent,
