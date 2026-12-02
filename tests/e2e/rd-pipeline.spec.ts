@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { FlowGraph } from '../../src/flow';
-import { nearSideFlow, type FlowRun } from '../../src/analysis/badminton';
+import { fullBadmintonFlow, nearSideFlow, type FlowRun } from '../../src/analysis/badminton';
 
 const recording = fileURLToPath(new URL('../../.tmp/browser-fixtures/fragmented-avc.mp4', import.meta.url));
 const noCourt = fileURLToPath(new URL('../../.tmp/browser-fixtures/unverified-retimed.mp4', import.meta.url));
@@ -29,6 +29,33 @@ async function downloadJson(page: Page, button: Locator) {
   await button.click();
   return JSON.parse(await readFile((await (await pending).path())!, 'utf8'));
 }
+
+test('shows the active preset after switching, editing and restoring the graph', async ({ page }) => {
+  await page.goto('/rd-pipeline.html');
+  const presets = page.getByRole('combobox', { name: 'Graph preset' });
+  const selected = presets.locator('option:checked');
+  await expect(selected).toHaveText('Near-side players');
+  await presets.focus();
+  await presets.press('End');
+  await expect(selected).toHaveText('Full badminton');
+  const nodes = page.getByRole('region', { name: 'Pipeline graph', exact: true }).locator('[data-node-id]');
+  await expect(nodes).toHaveCount(fullBadmintonFlow.nodes.length);
+
+  await page.getByRole('button', { name: 'Remove node', exact: true }).click();
+  await expect(selected).toHaveText('Custom graph');
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(selected).toHaveText('Full badminton');
+  await page.reload();
+  await expect(selected).toHaveText('Full badminton');
+  await presets.selectOption({ label: 'Near-side players' });
+  await expect(selected).toHaveText('Near-side players');
+  await expect(nodes).toHaveCount(nearSideFlow.nodes.length);
+
+  await openWorkspace(page, { ...nearSideFlow, edges: nearSideFlow.edges.slice(1) });
+  await expect(selected).toHaveText('Custom graph');
+  await page.reload();
+  await expect(selected).toHaveText('Custom graph');
+});
 
 test('shows and edits graph connections before loading a recording, then runs the saved workspace', async ({ page }) => {
   await page.goto('/rd-pipeline.html');

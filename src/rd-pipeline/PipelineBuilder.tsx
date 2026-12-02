@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { createAnalysisFlow } from '../analysis/flow/browser';
 import type { Endpoint, FlowGraph, FlowNode } from '../flow';
+import { canonical } from '../flow/digest';
 import { analysisFlowCatalog as catalog, fullBadmintonFlow, nearSideFlow, validateAnalysisFlow, type FlowRun } from '../analysis/badminton';
 import type { PresentationReviewMedia } from '../media/contracts';
 import { flowNodeLabel, saveFlowJson } from '../review/AnalysisFlowGraphEditor';
@@ -17,6 +18,11 @@ import type { Display, GraphLayout, Position, WorkspaceDocument } from './worksp
 type Session = { readonly media: PresentationReviewMedia; readonly flow: ReturnType<typeof createAnalysisFlow> };
 type History = { past: GraphLayout[]; future: GraphLayout[] };
 const panelSlots = ['graph-slot', 'viewer-slot', 'gantt-slot', 'inspector-slot'];
+const presets = [
+  { value: 'near', label: 'Near-side players', graph: nearSideFlow },
+  { value: 'full', label: 'Full badminton', graph: fullBadmintonFlow },
+];
+const presetByContent = new Map(presets.map(({ graph, value }) => [canonical(graph), value]));
 
 export function PipelineBuilder() {
   const { workspace, setWorkspace, storageIssue } = useRememberedWorkspace();
@@ -47,6 +53,7 @@ export function PipelineBuilder() {
 
   const active = session?.media === media ? session.flow : null;
   const { graph, positions, selection } = workspace;
+  const activePreset = useMemo(() => presetByContent.get(canonical(graph)), [graph]);
   const diagnostics = useMemo(() => validateAnalysisFlow(graph), [graph]);
 
   function invalidateRun() {
@@ -258,9 +265,13 @@ export function PipelineBuilder() {
         onClick={() => void runAnalysis()}>Run analysis</button>
       <button type="button" disabled={!running || cancelling} onClick={() => { setCancelling(true); active?.cancel(); }}>Cancel run</button>
       <button type="button" disabled={!run || running} onClick={() => run && saveFlowJson(`${graph.id}.run.json`, run)}>Export diagnostics</button>
-      <label className="pipeline-preset"><span>Preset</span><select aria-label="Graph preset" value="" onChange={(event) => {
-        if (event.target.value) loadWorkspace(defaultDocument(event.target.value === 'full' ? fullBadmintonFlow : nearSideFlow));
-      }}><option value="">Choose preset</option><option value="near">Near-side players</option><option value="full">Full badminton</option></select></label>
+      <label className="pipeline-preset"><span>Preset</span><select aria-label="Graph preset" value={activePreset ?? ''} onChange={(event) => {
+        const preset = presets.find(({ value }) => value === event.target.value);
+        if (preset) loadWorkspace(defaultDocument(preset.graph));
+      }}>
+        {!activePreset && <option value="" disabled>Custom graph</option>}
+        {presets.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+      </select></label>
       <div className="pipeline-run-status" role="status">
         <span>{recording.loading ? 'Checking recording…' : status}</span>
         {media && <span className="pipeline-recording-name" title={media.label}>{media.label}</span>}
