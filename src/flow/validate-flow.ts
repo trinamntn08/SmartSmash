@@ -1,17 +1,26 @@
 import type { Endpoint, FlowGraph, FlowNode, FlowParameters, Json, VersionRef } from './contracts.js';
-import type { NodeDefinition } from './registry.js';
+import type { AlgorithmContract, NodeContract } from './registry.js';
 
-export interface CompiledNode<Ports, Context> {
+export interface CompiledNode<Ports, A extends AlgorithmContract = AlgorithmContract> {
   readonly node: FlowNode;
-  readonly definition: NodeDefinition<Ports, Context>;
-  readonly algorithm: NonNullable<ReturnType<NodeDefinition<Ports, Context>['algorithms']['get']>>;
+  readonly definition: NodeContract<Ports, A>;
+  readonly algorithm: A;
+  /** Input port to the ID of the node connected to it. */
   readonly producers: ReadonlyMap<string, string>;
 }
 
-export type CompiledFlow<Ports, Context> =
-  | { readonly ok: true; readonly graph: FlowGraph; readonly order: readonly CompiledNode<Ports, Context>[] }
-  | { readonly ok: false; readonly diagnostics: readonly string[] };
+/** `parsed` is the graph as read. `graph` has every algorithm's default parameters filled in. */
+export type CompiledFlow<Ports, A extends AlgorithmContract = AlgorithmContract> =
+  | { readonly ok: true; readonly parsed: FlowGraph; readonly graph: FlowGraph; readonly order: readonly CompiledNode<Ports, A>[] }
+  | { readonly ok: false; readonly parsed?: FlowGraph; readonly diagnostics: readonly string[] };
 
+interface DraftNode<Ports, A extends AlgorithmContract> extends CompiledNode<Ports, A> {
+  readonly producers: Map<string, string>;
+  readonly rejectedInputs: Set<string>;
+}
+
+const maxNodes = 64;
+const maxEdges = 256;
 const idPattern = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}$/;
 const identifier = (value: unknown): value is string => typeof value === 'string' && idPattern.test(value);
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object'
@@ -32,11 +41,15 @@ function parameters(value: unknown): value is FlowParameters {
   return record(value) && json(value);
 }
 
+/** Parse untrusted JSON into a graph, copying only the known fields. Throws with the first problem found. */
 export function readFlowGraph(value: unknown): FlowGraph {
-  if (!record(value) || value.schemaVersion !== 1 || !identifier(value.id)
-    || !Array.isArray(value.nodes) || value.nodes.length < 1 || value.nodes.length > 64
-    || !Array.isArray(value.edges) || value.edges.length > 256) {
-    throw new Error('Choose a graph with schema version 1 and 1 to 64 nodes.');
+  if (!record(value) || value.schemaVersion !== 1) throw new Error('Choose a graph with schema version 1.');
+  if (!identifier(value.id)) throw new Error('The graph needs an ID of letters, digits, dots, hyphens or underscores.');
+  if (!Array.isArray(value.nodes) || value.nodes.length < 1 || value.nodes.length > maxNodes) {
+    throw new Error(`A graph needs 1 to ${maxNodes} nodes.`);
+  }
+  if (!Array.isArray(value.edges) || value.edges.length > maxEdges) {
+    throw new Error(`A graph can have at most ${maxEdges} connections.`);
   }
   const nodes = value.nodes.map((item: unknown): FlowNode => {
     if (!record(item) || !identifier(item.id) || !version(item.contract) || !version(item.algorithm) || !parameters(item.params)) {
@@ -58,7 +71,30 @@ export function readFlowGraph(value: unknown): FlowGraph {
   return { schemaVersion: 1, id: value.id, nodes, edges };
 }
 
-export function compileFlow<Ports, Context>(input: unknown, registry: ReadonlyMap<string, NodeDefinition<Ports, Context>>): CompiledFlow<Ports, Context> {
+/** Nodes in a cyclic component can reach one another along at least one edge. */
+function cycleDiagnostics(unordered: string[], outgoing: ReadonlyMap<string, readonly string[]>): string[] {
+  const reachable = new Map(unordered.map((id) => {
+    const seen = new Set(outgoing.get(id));
+    for (const next of seen) {
+      for (const child of outgoing.get(next)!) seen.add(child);
+    }
+    return [id, seen] as const;
+  }));
+  const reported = new Set<string>();
+  const diagnostics: string[] = [];
+  for (const [id, downstream] of reachable) {
+    if (reported.has(id) || !downstream.has(id)) continue;
+    const group = unordered.filter((other) => downstream.has(other) && reachable.get(other)!.has(id));
+    for (const member of group) reported.add(member);
+    diagnostics.push(`Graph connections form a cycle through ${group.join(', ')}.`);
+  }
+  return diagnostics;
+}
+
+/** Check a graph against node contracts. Compiling never runs an algorithm. */
+export function compileFlow<Ports, A extends AlgorithmContract>(
+  input: unknown, registry: ReadonlyMap<string, NodeContract<Ports, A>>,
+): CompiledFlow<Ports, A> {
   let graph: FlowGraph;
   try {
     graph = readFlowGraph(input);
@@ -67,7 +103,7 @@ export function compileFlow<Ports, Context>(input: unknown, registry: ReadonlyMa
   }
 
   const diagnostics: string[] = [];
-  const nodes = new Map<string, CompiledNode<Ports, Context> & { producers: Map<string, string> }>();
+  const nodes = new Map<string, DraftNode<Ports, A>>();
   const seen = new Set<string>();
   for (const node of graph.nodes) {
     if (seen.has(node.id)) {
@@ -86,18 +122,21 @@ export function compileFlow<Ports, Context>(input: unknown, registry: ReadonlyMa
       continue;
     }
     try {
-      nodes.set(node.id, { node: { ...node, params: algorithm.settings(node.params) }, definition, algorithm, producers: new Map() });
+      nodes.set(node.id, { node: { ...node, params: algorithm.settings(node.params) }, definition, algorithm,
+        producers: new Map(), rejectedInputs: new Set() });
     } catch (error) {
       diagnostics.push(`${node.id}: ${error instanceof Error ? error.message : 'invalid parameters'}`);
     }
   }
 
   const outgoing = new Map([...nodes.keys()].map((id) => [id, [] as string[]]));
+  // An input wired to a node that was already reported needs no second diagnostic of its own.
   for (const { from, to } of graph.edges) {
     const source = nodes.get(from.node);
     const target = nodes.get(to.node);
     if (!source || !target) {
       if (!seen.has(from.node) || !seen.has(to.node)) diagnostics.push(`Unknown endpoint in ${from.node} → ${to.node}.`);
+      target?.rejectedInputs.add(to.port);
       continue;
     }
     const inputSpec = Object.hasOwn(target.definition.inputs, to.port) ? target.definition.inputs[to.port] : undefined;
@@ -113,12 +152,14 @@ export function compileFlow<Ports, Context>(input: unknown, registry: ReadonlyMa
     outgoing.get(from.node)!.push(to.node);
   }
 
-  for (const { node, definition, producers } of nodes.values()) {
+  for (const { node, definition, producers, rejectedInputs } of nodes.values()) {
     for (const [port, spec] of Object.entries(definition.inputs)) {
-      if (!spec.optional && !producers.has(port)) diagnostics.push(`Missing required input ${node.id}.${port}.`);
+      if (!spec.optional && !producers.has(port) && !rejectedInputs.has(port)) {
+        diagnostics.push(`Missing required input ${node.id}.${port}.`);
+      }
     }
   }
-  if (diagnostics.length) return { ok: false, diagnostics };
+  if (diagnostics.length) return { ok: false, parsed: graph, diagnostics };
 
   const pending = new Map([...nodes].map(([id, entry]) => [id, entry.producers.size]));
   const queue = [...nodes.keys()].filter((id) => pending.get(id) === 0);
@@ -129,9 +170,14 @@ export function compileFlow<Ports, Context>(input: unknown, registry: ReadonlyMa
       if (remaining === 0) queue.push(downstream);
     }
   }
-  if (queue.length !== nodes.size) return { ok: false, diagnostics: ['Graph connections form a cycle.'] };
+  if (queue.length !== nodes.size) {
+    const ordered = new Set(queue);
+    const unordered = [...nodes.keys()].filter((id) => !ordered.has(id));
+    return { ok: false, parsed: graph, diagnostics: cycleDiagnostics(unordered, outgoing) };
+  }
   return {
     ok: true,
+    parsed: graph,
     graph: { ...graph, nodes: graph.nodes.map(({ id }) => nodes.get(id)!.node) },
     order: queue.map((id) => nodes.get(id)!),
   };

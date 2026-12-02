@@ -1,13 +1,5 @@
-import type { Endpoint, FlowGraph, FlowNode, FlowParameters, PlayerDetectorId } from './contracts.js';
-
-const node = (id: string, contract: string, algorithm: string, params: FlowParameters = {}): FlowNode => ({
-  id, contract: { id: contract, version: 1 }, algorithm: { id: algorithm, version: 1 }, params,
-});
-
-const endpoint = (node: string, port: string): Endpoint => ({ node, port });
-const edge = (from: string, output: string, to: string, input: string) => ({
-  from: endpoint(from, output), to: endpoint(to, input),
-});
+import { edge, node } from './graph.js';
+import type { FlowGraph } from './ports.js';
 
 export const nearSideFlow: FlowGraph = {
   schemaVersion: 1,
@@ -74,13 +66,3 @@ export const fullBadmintonFlow: FlowGraph = {
     edge('rallies', 'intervals', 'replay', 'rallies'),
   ],
 };
-
-export function withPlayerDetector(graph: FlowGraph, id: PlayerDetectorId): FlowGraph {
-  const detector = graph.nodes.find((item) => item.contract.id === 'player.detect');
-  return {
-    ...graph,
-    nodes: graph.nodes.map((item) => item === detector
-      ? { ...item, algorithm: { id, version: 1 } }
-      : item),
-  };
-}

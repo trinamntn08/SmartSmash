@@ -1,22 +1,22 @@
-import type { FlowGraph } from './contracts.js';
-
-const stages = {
-  recording: 'local-avc', court: 'detect-court', players: 'track-players',
-  'active-play': 'analyze-active-play', replay: 'automatic-overlays',
-};
+import { edge, node } from './graph.js';
+import type { FlowGraph } from './ports.js';
 
 export const automaticReplay: FlowGraph = {
   id: 'automatic-replay-v1', schemaVersion: 1,
-  nodes: /* @__PURE__ */ Object.entries(stages).map(([id, algorithm]) => ({
-    id, contract: { id: `automatic.${id}`, version: 1 }, algorithm: { id: algorithm, version: 1 }, params: {},
-  })),
+  nodes: [
+    node('recording', 'automatic.recording', 'local-avc'),
+    node('court', 'automatic.court', 'detect-court'),
+    node('players', 'automatic.players', 'track-players'),
+    node('active-play', 'automatic.active-play', 'analyze-active-play'),
+    node('replay', 'automatic.replay', 'automatic-overlays'),
+  ],
   edges: [
-    { from: { node: 'recording', port: 'source' }, to: { node: 'court', port: 'source' } },
-    { from: { node: 'court', port: 'fit' }, to: { node: 'players', port: 'court' } },
-    { from: { node: 'court', port: 'fit' }, to: { node: 'active-play', port: 'court' } },
-    { from: { node: 'recording', port: 'source' }, to: { node: 'replay', port: 'source' } },
-    { from: { node: 'court', port: 'fit' }, to: { node: 'replay', port: 'court' } },
-    { from: { node: 'players', port: 'tracks' }, to: { node: 'replay', port: 'tracks' } },
-    { from: { node: 'active-play', port: 'rallies' }, to: { node: 'replay', port: 'rallies' } },
+    edge('recording', 'source', 'court', 'source'),
+    edge('court', 'fit', 'players', 'court'),
+    edge('court', 'fit', 'active-play', 'court'),
+    edge('recording', 'source', 'replay', 'source'),
+    edge('court', 'fit', 'replay', 'court'),
+    edge('players', 'tracks', 'replay', 'tracks'),
+    edge('active-play', 'rallies', 'replay', 'rallies'),
   ],
 };

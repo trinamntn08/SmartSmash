@@ -1,13 +1,13 @@
 import type {
   ActivePlayAnalysis, AutomaticCourtResult, AutomaticPlayersResult, DetectedCourt, FlowOutcome, PlayerTrackingProgress, TrackResult,
-} from '../contracts.js';
+} from '../ports.js';
+import { defineNode, noSettings as settings } from '../define-node.js';
 import { referencedTracks, type AutomaticReplayHost } from '../host.js';
-import { defineNode, numberSettings } from '../registry.js';
+import { replayInputs, replayOutput } from '../replay-ports.js';
 
-type ReplayFailure =
-  | { readonly kind: 'court-error' }
-  | { readonly kind: 'players-error' }
-  | { readonly kind: 'active-play-error' };
+interface ReplayFailure {
+  readonly kind: 'court-error' | 'players-error' | 'active-play-error';
+}
 
 export type AutomaticReplayUpdate =
   | { readonly kind: 'court'; readonly result: AutomaticCourtResult }
@@ -15,8 +15,6 @@ export type AutomaticReplayUpdate =
   | { readonly kind: 'players'; readonly result: AutomaticPlayersResult }
   | { readonly kind: 'active-play'; readonly analysis: ActivePlayAnalysis }
   | ReplayFailure;
-
-const settings = numberSettings();
 
 export function automaticReplayStages(
   host: AutomaticReplayHost,
@@ -41,7 +39,7 @@ export function automaticReplayStages(
             const result = await host.detectCourt(stageSignal);
             send({ kind: 'court', result }, stageSignal);
             return result.status === 'detected' ? { status: 'ok', value: result }
-              : { status: 'insufficient-evidence', reason: result.reason };
+              : { status: 'insufficient-evidence', reason: result.reason, code: result.reason };
           },
         ),
       } } }),
@@ -73,9 +71,8 @@ export function automaticReplayStages(
         ),
       } } }),
     defineNode({ id: 'automatic.replay', version: 1, inputs: {
-      source: { schema: 'recording@1' }, court: { schema: 'court-fit@1', optional: true },
-      tracks: { schema: 'player-tracks@1', optional: true }, rallies: { schema: 'rally-intervals@1', optional: true },
-    }, output: { port: 'replay', schema: 'replay@1' }, algorithms: { 'automatic-overlays': {
+      source: replayInputs.source, court: replayInputs.court, tracks: replayInputs.tracks, rallies: replayInputs.rallies,
+    }, output: replayOutput, algorithms: { 'automatic-overlays': {
       version: 1, settings, run: ({ court, tracks, rallies }) => ({ status: 'ok', value: {
         hasCourt: Boolean(court), sampledThroughUs: rallies?.reviewedThroughUs ?? null,
         trackedThroughUs: tracks?.result.status === 'tracked' ? tracks.result.endUs : null,

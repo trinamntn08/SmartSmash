@@ -1,0 +1,199 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  analysisFlowCatalog, createBadmintonRunner, createStageRegistry, fullBadmintonFlow, nearSideFlow, validateAnalysisFlow,
+  type ActivePlayAnalysis, type AutomaticCourtResult, type BadmintonStageHost, type DetectedCourt, type FlowGraph, type FlowSource,
+  type FrameRef,
+  type IndexedFrame, type PlayerDetectionSample, type PlayerFrameEvidence, type ShuttleCandidateSample,
+} from '../../src/flow/badminton';
+import { indexedFrames } from '../../src/flow/badminton/host';
+import { sameFrames, verifyBoxes, verifyFrameEvidence, verifyShuttleCandidates } from '../../src/flow/badminton/stages/verify';
+
+const source: FlowSource = {
+  sourceSha256: 'b'.repeat(64), trackId: 1, byteLength: 1000, framingId: 'framing', codec: 'avc1.640028',
+  width: 320, height: 240, playbackOffsetUs: 0, timeBase: { numerator: 1, denominator: 10 },
+};
+// Eleven frames, 100 ms apart, cover the one second that player tracking needs.
+const frames: readonly IndexedFrame[] = Array.from({ length: 11 }, (_, ordinal) => ({
+  id: `frame-${ordinal}`, ordinal, ptsTicks: ordinal, dtsTicks: ordinal, durationTicks: 1, presentationUs: ordinal * 100_000,
+  sync: ordinal === 0, exposure: 'distinct', captureUs: null, segmentId: null, issues: [],
+}));
+const reference = ({ id, ordinal, presentationUs, ptsTicks }: IndexedFrame): FrameRef =>
+  ({ frameId: id, ordinal, presentationIndex: ordinal, presentationUs, ptsTicks });
+const evidenceFor = (selected: readonly IndexedFrame[]): PlayerFrameEvidence[] =>
+  selected.map(({ id, presentationUs }) => ({ frameId: id, timeUs: presentationUs, offset: { x: 0, y: 0 }, cutBefore: false }));
+const detected: DetectedCourt = {
+  status: 'detected', corners: [{ x: 10, y: 230 }, { x: 310, y: 230 }, { x: 250, y: 60 }, { x: 70, y: 60 }], lines: [],
+  netY: 6.7, net: [{ x: 40, y: 150 }, { x: 40, y: 110 }, { x: 280, y: 110 }, { x: 280, y: 150 }],
+};
+const rallies: ActivePlayAnalysis = {
+  schemaVersion: 1, complete: true, reviewedThroughUs: 1_000_000, gaps: [], timeBasis: 'presentation-only',
+  intervals: [{
+    start: { timeUs: 0, frameId: 'frame-0', confidence: 'medium', evidence: [] },
+    end: { timeUs: 900_000, frameId: 'frame-9', confidence: 'medium', evidence: [] },
+    durationSeconds: 0.9, realDurationSeconds: null, completeness: 'partial', gaps: [],
+  }],
+};
+
+function fakeHost(court: AutomaticCourtResult = detected) {
+  const host = {
+    source, frames,
+    sampleCourtFrames: () => [frames[0], frames[5], frames[10]].map(reference),
+    sampleFrames: (periodUs: number) => frames.filter((_, index) => index % Math.max(1, Math.round(periodUs / 100_000)) === 0).map(reference),
+    fitCourt: vi.fn(async () => court),
+    projectNet: () => detected.net,
+    prepareFrames: vi.fn(async (_court: DetectedCourt, selected: readonly IndexedFrame[]) => ({ status: 'ok' as const, value: evidenceFor(selected) })),
+    detectPlayers: vi.fn(async (_court: DetectedCourt, selected: readonly IndexedFrame[]) => ({
+      status: 'ok' as const,
+      value: evidenceFor(selected).map((row): PlayerDetectionSample => ({
+        ...row, boxes: [{ x: 100, y: 80, width: 40, height: 120, score: 0.9, eligible: true }],
+        players: [{ groundPx: { x: 120, y: 200 }, confidence: 0.9, shirt: null }],
+      })),
+    })),
+    trackPlayers: vi.fn((_court: DetectedCourt, detections: readonly PlayerDetectionSample[], startUs: number, endUs: number) => ({
+      status: 'tracked' as const, startUs, endUs,
+      tracks: { toSource: null, tracks: [{ id: 'p1', name: 'Player 1', edges: [],
+        marks: detections.map(({ timeUs }) => ({ time: timeUs, pointPx: { x: 120, y: 200 }, pointM: { x: 3, y: 3 } })) }] },
+    })),
+    detectShuttle: vi.fn(async (_court: DetectedCourt, selected: readonly IndexedFrame[]) => ({
+      status: 'ok' as const,
+      value: evidenceFor(selected).map((row): ShuttleCandidateSample => ({ ...row, candidates: [{ point: { x: 160, y: 90 }, strength: 3 }] })),
+    })),
+    trackShuttle: (candidates: readonly ShuttleCandidateSample[]) =>
+      candidates.map(({ candidates: found, ...row }) => ({ ...row, point: found[0].point, segment: 0 })),
+    readAudioTransients: async () => [300_000],
+    detectContacts: vi.fn(() => []),
+    segmentRallies: () => rallies,
+    analyzeActivePlay: async () => {},
+  } satisfies BadmintonStageHost;
+  return host;
+}
+
+function open(court?: AutomaticCourtResult) {
+  const host = fakeHost(court);
+  const runner = createBadmintonRunner(createStageRegistry(() => host), { source, frames }, {}, { inspection: true });
+  return { host, runner };
+}
+
+describe('stage catalog', () => {
+  it('lists every stage the registry can run, in the same order', () => {
+    const registry = createStageRegistry(() => { throw new Error('Listing stages must not open a recording.'); });
+    expect(analysisFlowCatalog.map(({ contract }) => contract.id)).toEqual([...registry.keys()]);
+    for (const { contract, algorithms, inputs, output } of analysisFlowCatalog) {
+      const definition = registry.get(contract.id)!;
+      expect([definition.version, definition.inputs, definition.output]).toEqual([contract.version, inputs, output]);
+      expect([...definition.algorithms].map(([id, { version }]) => ({ id, version }))).toEqual(algorithms.map(({ ref }) => ref));
+    }
+    expect(validateAnalysisFlow(nearSideFlow)).toEqual([]);
+    expect(validateAnalysisFlow(fullBadmintonFlow)).toEqual([]);
+  });
+});
+
+describe('running the presets with a deterministic host', () => {
+  it('completes the near-side preset and projects the replay branch', async () => {
+    const { host, runner } = open();
+    const run = await runner.run(nearSideFlow, () => {});
+    expect(run.phase).toBe('complete');
+    expect(run.nodes.map(({ id, status }) => [id, status])).toEqual(nearSideFlow.nodes.map(({ id }) => [id, 'complete']));
+    expect(run.framePlan?.players.map(({ presentationIndex }) => presentationIndex)).toEqual([0, 2, 4, 6, 8, 10]);
+    expect(run.court).toEqual(detected);
+    expect(run.alignment).toHaveLength(6);
+    expect(run.detections).toHaveLength(6);
+    expect(run.players).toMatchObject({ status: 'tracked', startUs: 0, endUs: 1_000_000 });
+    expect(run.trackFrames?.map(({ frameId }) => frameId)).toEqual(['frame-0', 'frame-2', 'frame-4', 'frame-6', 'frame-8', 'frame-10']);
+    expect(run.replay).toEqual({ hasCourt: true, sampledThroughUs: 1_000_000, trackedThroughUs: 1_000_000 });
+    // Without a connected net step, the court fit's own observation sets the near-side cutoff.
+    expect(host.detectPlayers.mock.calls[0][0]).toMatchObject({ netY: 6.7 });
+  });
+
+  it('completes the full preset and takes the cutoff from the connected net', async () => {
+    const { host, runner } = open();
+    const run = await runner.run(fullBadmintonFlow, () => {});
+    expect(run.phase).toBe('complete');
+    expect(run.nodes.map(({ status }) => status)).toEqual(fullBadmintonFlow.nodes.map(() => 'complete'));
+    expect(run.net).toMatchObject({ kind: 'observed', floorYM: 6.7 });
+    expect(run.shuttleCandidates).toHaveLength(11);
+    expect(run.shuttleTracks?.every(({ segment }) => segment === 0)).toBe(true);
+    expect(run.contacts).toEqual([]);
+    expect(run.rallies).toEqual(rallies);
+    expect(run.replay).toMatchObject({ supportedRallies: 1 });
+    expect(host.detectContacts.mock.calls[0]).toHaveLength(3);
+
+    const estimated: FlowGraph = { ...fullBadmintonFlow, nodes: fullBadmintonFlow.nodes.map((node) => node.id === 'net'
+      ? { ...node, algorithm: { id: 'projected-net', version: 1 } } : node) };
+    const projected = await runner.run(estimated, () => {});
+    expect(projected.net).toMatchObject({ kind: 'estimated', floorYM: null });
+    // An estimated net is for display, so tracking falls back to the court midpoint.
+    expect(host.trackPlayers.mock.calls.at(-1)![0].netY).toBeUndefined();
+  });
+
+  it('maps an ambiguous court to the replay court state through its code', async () => {
+    const { runner } = open({ status: 'unavailable', reason: 'ambiguous-court' });
+    const run = await runner.run(nearSideFlow, () => {});
+    expect(run.court).toEqual({ status: 'unavailable', reason: 'ambiguous-court' });
+    expect(run.nodes.find(({ id }) => id === 'court')).toMatchObject({ status: 'unavailable', code: 'ambiguous-court' });
+    expect(run.nodes.find(({ id }) => id === 'people')?.status).toBe('blocked');
+    expect(run.replay).toMatchObject({ hasCourt: false });
+  });
+
+  it('refuses detection when the alignment evidence was prepared for another frame plan', async () => {
+    const { host, runner } = open();
+    const dense = { ...nearSideFlow.nodes.find(({ id }) => id === 'samples')!, id: 'dense', params: { periodUs: 100_000 } };
+    const graph: FlowGraph = {
+      ...nearSideFlow, nodes: [...nearSideFlow.nodes, dense],
+      edges: [
+        ...nearSideFlow.edges.filter(({ from, to }) => !(from.node === 'samples' && to.node === 'people')),
+        { from: { node: 'recording', port: 'source' }, to: { node: 'dense', port: 'source' } },
+        { from: { node: 'dense', port: 'plan' }, to: { node: 'people', port: 'frames' } },
+      ],
+    };
+    expect(validateAnalysisFlow(graph)).toEqual([]);
+    const run = await runner.run(graph, () => {});
+    expect(run.nodes.find(({ id }) => id === 'people')).toMatchObject({ status: 'unavailable', code: 'mismatched-frame-evidence' });
+    expect(host.detectPlayers).not.toHaveBeenCalled();
+    expect(run.nodes.find(({ id }) => id === 'tracks')?.status).toBe('blocked');
+  });
+});
+
+describe('host evidence checks', () => {
+  const selected = [frames[0], frames[2]];
+  const rows = evidenceFor(selected);
+
+  it('rejects a frame reference from another recording', () => {
+    expect(indexedFrames(frames, [reference(frames[3])])).toEqual([frames[3]]);
+    expect(() => indexedFrames(frames, [{ ...reference(frames[3]), frameId: 'other-3' }])).toThrow('does not match the open recording');
+    expect(() => indexedFrames(frames, [{ ...reference(frames[3]), presentationIndex: 99 }])).toThrow('does not match the open recording');
+  });
+
+  it('requires one well-formed row per requested frame, in order', () => {
+    expect(verifyFrameEvidence(rows, selected)).toBe(rows);
+    expect(sameFrames(rows, selected)).toBe(true);
+    expect(sameFrames(rows, [frames[0], frames[1]])).toBe(false);
+    expect(sameFrames(rows.slice(1), selected)).toBe(false);
+    expect(() => verifyFrameEvidence(rows.slice(1), selected)).toThrow('incomplete sample list');
+    expect(() => verifyFrameEvidence([rows[1], rows[0]], selected)).toThrow('invalid source-frame evidence');
+    expect(() => verifyFrameEvidence([rows[0], { ...rows[1], offset: { x: NaN, y: 0 } }], selected)).toThrow('invalid source-frame evidence');
+    expect(verifyFrameEvidence([rows[0], { ...rows[1], offset: null }], selected)).toHaveLength(2);
+  });
+
+  it('keeps detector boxes inside the frame and on the prepared alignment', () => {
+    const box = { x: 10, y: 10, width: 20, height: 40, score: 0.5, eligible: true };
+    const sample = (change: Partial<PlayerDetectionSample> = {}): PlayerDetectionSample[] =>
+      [{ ...rows[0], boxes: [box], players: [{ groundPx: { x: 20, y: 50 }, confidence: 0.5, shirt: null }], ...change }];
+    expect(verifyBoxes(sample(), rows, source)).toHaveLength(1);
+    expect(() => verifyBoxes(sample({ boxes: [{ ...box, x: 310 }] }), rows, source)).toThrow('invalid person-box evidence');
+    expect(() => verifyBoxes(sample({ boxes: [{ ...box, score: 1.2 }] }), rows, source)).toThrow('invalid person-box evidence');
+    expect(() => verifyBoxes(sample({ offset: { x: 1, y: 0 } }), rows, source)).toThrow('different alignment');
+    expect(() => verifyBoxes(sample(), [], source)).toThrow('different alignment');
+  });
+
+  it('bounds shuttle candidates by count and by the frame', () => {
+    const sample = (candidates: ShuttleCandidateSample['candidates']): ShuttleCandidateSample[] =>
+      rows.map((row) => ({ ...row, candidates }));
+    const point = { point: { x: 5, y: 5 }, strength: 1 };
+    expect(verifyShuttleCandidates(sample([point]), selected, 1, source)).toHaveLength(2);
+    expect(() => verifyShuttleCandidates(sample([point, point]), selected, 1, source)).toThrow('Invalid shuttle candidate evidence');
+    expect(() => verifyShuttleCandidates(sample([{ ...point, point: { x: 320, y: 5 } }]), selected, 1, source))
+      .toThrow('Invalid shuttle candidate evidence');
+    expect(() => verifyShuttleCandidates(sample([point]).slice(1), selected, 1, source)).toThrow('incomplete sample list');
+  });
+});

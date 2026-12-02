@@ -1,6 +1,6 @@
 import { createFlowRunner, createNodeFactory, numberSettings, type FlowGraph } from '../../src/flow/index.js';
 import {
-  automaticReplay, automaticReplayStages, createFlowRunner as runBadminton,
+  automaticReplay, automaticReplayStages, createBadmintonRunner,
   fullBadmintonFlow, nearSideFlow, validateAnalysisFlow, type AutomaticReplayHost,
 } from '../../src/flow/badminton/index.js';
 
@@ -41,7 +41,7 @@ const host: AutomaticReplayHost = {
   async analyzeActivePlay() { throw new Error('Requires a court.'); },
 };
 const stages = automaticReplayStages(host, () => {});
-const replay = runBadminton(new Map(stages.map(node => [node.id, node])), host, {});
+const replay = createBadmintonRunner(new Map(stages.map(node => [node.id, node])), host, {});
 const analysis = await replay.run(automaticReplay, () => {});
 if (fits !== 1 || analysis.phase !== 'complete' || analysis.court?.status !== 'unavailable'
   || analysis.court.reason !== 'ambiguous-court' || analysis.replay?.hasCourt !== false) throw new Error('Badminton replay failed.');

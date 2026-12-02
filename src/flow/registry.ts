@@ -5,36 +5,57 @@ export interface PortSpec<S extends string> {
   readonly optional?: true;
 }
 
-type PortSpecs<Ports> = Readonly<Record<string, PortSpec<Schema<Ports>>>>;
+export type PortSpecs<Ports> = Readonly<Record<string, PortSpec<Schema<Ports>>>>;
 type Inputs<Ports> = Readonly<Record<string, Ports[Schema<Ports>] | undefined>>;
 type PortValues<Ports, P extends PortSpecs<Ports>> = {
   readonly [K in keyof P]: Ports[P[K]['schema']] | (P[K]['optional'] extends true ? undefined : never);
 };
 
-export interface Algorithm<In, Out, Context> {
+/** What a graph is validated against: an algorithm's version and its parameter rules, without its code. */
+export interface AlgorithmContract {
   readonly version: number;
   readonly settings: (input: FlowParameters) => FlowParameters;
-  readonly run: (input: In, params: FlowParameters, context: Context & ExecutionContext) => Promise<FlowOutcome<Out>> | FlowOutcome<Out>;
 }
 
-export interface NodeDefinition<Ports, Context> {
+type Run<In, Out, Context> =
+  (input: In, params: FlowParameters, context: Context & ExecutionContext) => Promise<FlowOutcome<Out>> | FlowOutcome<Out>;
+
+export interface Algorithm<In, Out, Context> extends AlgorithmContract {
+  readonly run: Run<In, Out, Context>;
+}
+
+/** An algorithm as the runner sees it, after its typed ports have been erased. */
+export type RegisteredAlgorithm<Ports, Context> = Algorithm<Inputs<Ports>, Ports[Schema<Ports>], Context>;
+
+/** A node's ID, version, ports and algorithms. Enough to list it in an editor and to validate a graph. */
+export interface NodeContract<Ports, A extends AlgorithmContract = AlgorithmContract> {
   readonly id: string;
   readonly version: number;
   readonly inputs: PortSpecs<Ports>;
   readonly output: { readonly port: string; readonly schema: Schema<Ports> };
-  readonly algorithms: ReadonlyMap<string, Algorithm<Inputs<Ports>, Ports[Schema<Ports>], Context>>;
+  readonly algorithms: ReadonlyMap<string, A>;
+}
+
+/** A node contract whose algorithms can run. */
+export type NodeDefinition<Ports, Context> = NodeContract<Ports, RegisteredAlgorithm<Ports, Context>>;
+
+/** A contract declared on its own. `implement` adds the code for each declared algorithm. */
+export interface StageContract<
+  Ports, Context, P extends PortSpecs<Ports>, S extends Schema<Ports>, A extends Readonly<Record<string, AlgorithmContract>>,
+> extends NodeContract<Ports> {
+  implement(runs: { readonly [K in keyof A]: Run<PortValues<Ports, P>, Ports[S], Context> }): NodeDefinition<Ports, Context>;
 }
 
 /** Bind schema names to their payloads once, then infer each node's inputs and output from its ports. */
 export function createNodeFactory<Ports, Context = object>() {
-  return function defineNode<const P extends PortSpecs<Ports>, const S extends Schema<Ports>>(definition: {
+  function defineNode<const P extends PortSpecs<Ports>, const S extends Schema<Ports>>(definition: {
     readonly id: string;
     readonly version: number;
     readonly inputs: P;
     readonly output: { readonly port: string; readonly schema: S };
     readonly algorithms: Readonly<Record<string, Algorithm<PortValues<Ports, P>, Ports[S], Context>>>;
   }): NodeDefinition<Ports, Context> {
-    const algorithms = new Map<string, Algorithm<Inputs<Ports>, Ports[Schema<Ports>], Context>>();
+    const algorithms = new Map<string, RegisteredAlgorithm<Ports, Context>>();
     for (const [id, algorithm] of Object.entries(definition.algorithms)) {
       algorithms.set(id, {
         ...algorithm,
@@ -43,7 +64,37 @@ export function createNodeFactory<Ports, Context = object>() {
       });
     }
     return { ...definition, algorithms };
-  };
+  }
+
+  /** Declare a node without its code, for example to list and validate it before any recording is open. */
+  function contract<
+    const P extends PortSpecs<Ports>, const S extends Schema<Ports>, const A extends Readonly<Record<string, AlgorithmContract>>,
+  >(declaration: {
+    readonly id: string;
+    readonly version: number;
+    readonly inputs: P;
+    readonly output: { readonly port: string; readonly schema: S };
+    readonly algorithms: A;
+  }): StageContract<Ports, Context, P, S, A> {
+    const { algorithms: declared, ...shape } = declaration;
+    const algorithms = new Map<string, AlgorithmContract>(Object.entries(declared));
+    return {
+      ...shape, algorithms,
+      implement(runs) {
+        const implemented = new Map<string, RegisteredAlgorithm<Ports, Context>>();
+        for (const [id, algorithm] of algorithms) {
+          const run = runs[id as keyof A];
+          implemented.set(id, {
+            ...algorithm,
+            run: (input, params, context) => run(input as PortValues<Ports, P>, params, context),
+          });
+        }
+        return { ...shape, algorithms: implemented };
+      },
+    };
+  }
+
+  return Object.assign(defineNode, { contract });
 }
 
 export interface NumberSetting {
@@ -68,3 +119,6 @@ export function numberSettings(settings: Readonly<Record<string, NumberSetting>>
     }));
   };
 }
+
+/** For an algorithm that takes no parameters. */
+export const noSettings = numberSettings();

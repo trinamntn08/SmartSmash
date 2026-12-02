@@ -2,7 +2,7 @@ import type {
   ActivePlayAnalysis, AutomaticCourtResult, AutomaticPlayersResult, ContactEvent, DetectedCourt,
   FlowOutcome, FlowProgress, FlowSource, FrameRef, IndexedFrame, PlayerDetectionSample, PlayerDetectorSettings,
   PlayerFrameEvidence, PlayerTrackingProgress, Point, Quad, ShuttleCandidateSample, ShuttleTrackSample, TrackResult,
-} from './contracts.js';
+} from './ports.js';
 
 interface Recording {
   readonly source: FlowSource;
@@ -30,7 +30,7 @@ export interface BadmintonStageHost extends Recording, ActivePlayHost {
   trackShuttle(candidates: readonly ShuttleCandidateSample[]): readonly ShuttleTrackSample[];
   readAudioTransients(signal: AbortSignal): Promise<readonly number[]>;
   detectContacts(flight: readonly ShuttleTrackSample[], players: Extract<AutomaticPlayersResult, { status: 'tracked' }>,
-    audio: readonly number[], sourceScale: number): readonly ContactEvent[];
+    audio: readonly number[]): readonly ContactEvent[];
   segmentRallies(flight: readonly ShuttleTrackSample[], contacts?: readonly ContactEvent[]): ActivePlayAnalysis;
 }
 
@@ -43,8 +43,13 @@ export interface AutomaticReplayHost extends Recording, ActivePlayHost {
 
 export type RecordingProvider = () => BadmintonStageHost;
 
-export function indexedFrames(frames: readonly IndexedFrame[], references: readonly FrameRef[]) {
-  return references.map(({ presentationIndex }) => frames[presentationIndex]);
+/** Resolve frame references against the open recording. A reference to another recording is rejected. */
+export function indexedFrames(frames: readonly IndexedFrame[], references: readonly FrameRef[]): readonly IndexedFrame[] {
+  return references.map(({ frameId, presentationIndex }) => {
+    const frame = frames[presentationIndex];
+    if (frame?.id !== frameId) throw new Error('The frame plan does not match the open recording.');
+    return frame;
+  });
 }
 
 export function referencedTracks(frames: readonly IndexedFrame[], result: AutomaticPlayersResult): TrackResult {

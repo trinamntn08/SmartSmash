@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { FlowGraph, FlowRun, FlowSource } from '../../src/flow/badminton';
 import { defineNode } from '../../src/flow/badminton';
 import { numberSettings } from '../../src/flow';
-import { createFlowRunner } from '../../src/flow/badminton';
+import { createBadmintonRunner } from '../../src/flow/badminton';
 import { compileFlow } from '../../src/flow';
 
 const source: FlowSource = {
@@ -55,7 +55,7 @@ describe('analysis flow validation', () => {
     expect(compileFlow({ ...graph, edges: [...graph.edges, graph.edges[0]] }, registry)).toMatchObject({ ok: false,
       diagnostics: ['Multiple producers for middle.source.'] });
     expect(compileFlow({ ...graph, edges: [{ ...graph.edges[0], from: { node: 'last', port: 'source' } }, graph.edges[1]] },
-      registry)).toMatchObject({ ok: false, diagnostics: ['Graph connections form a cycle.'] });
+      registry)).toMatchObject({ ok: false, diagnostics: ['Graph connections form a cycle through middle, last.'] });
   });
 
   it('rejects invalid numbers and out-of-contract parameters', () => {
@@ -83,7 +83,7 @@ describe('analysis flow execution', () => {
     const graph: FlowGraph = { id: 'independent', schemaVersion: 1, edges: [], nodes: ['first', 'second'].map((id) => ({
       id, contract: { id: 'work', version: 1 }, algorithm: { id, version: 1 }, params: {},
     })) };
-    const runner = createFlowRunner(new Map([[work.id, work]]), { source, frames: [] }, {}, { inspection: true });
+    const runner = createBadmintonRunner(new Map([[work.id, work]]), { source, frames: [] }, {}, { inspection: true });
     const result = runner.run(graph, () => {});
     await entered.promise;
     try { expect(second).not.toHaveBeenCalled(); }
@@ -104,7 +104,7 @@ describe('analysis flow execution', () => {
 
   it('reuses unchanged upstream work and invalidates exactly the variant and consumers', async () => {
     const { registry, graph, useVariant, record, first, second, replay } = fixture();
-    const runner = createFlowRunner(registry, { source, frames: [] }, {});
+    const runner = createBadmintonRunner(registry, { source, frames: [] }, {});
     const a = await runner.run(graph, () => {});
     const b = await runner.run(useVariant('second'), () => {});
     const repeat = await runner.run(graph, () => {});
@@ -121,7 +121,7 @@ describe('analysis flow execution', () => {
     const { registry, graph, useVariant } = fixture();
     const optional = graph.nodes[2];
     const dependent = { ...graph.nodes[1], id: 'required' };
-    const runner = createFlowRunner(registry, { source, frames: [] }, {}, { inspection: true });
+    const runner = createBadmintonRunner(registry, { source, frames: [] }, {}, { inspection: true });
     const missing = await runner.run({ ...useVariant('empty'), nodes: [...useVariant('empty').nodes, dependent],
       edges: [...graph.edges, { ...graph.edges[1], to: { node: dependent.id, port: 'source' } }] }, () => {});
     expect(missing.phase).toBe('complete');
@@ -155,7 +155,7 @@ describe('analysis flow execution', () => {
       return { status: 'ok', value: source };
     } });
     registry.set('analysis', { ...record, algorithms });
-    const runner = createFlowRunner(registry, { source, frames: [] }, {}, { inspection: true });
+    const runner = createBadmintonRunner(registry, { source, frames: [] }, {}, { inspection: true });
     const updates: FlowRun[] = [];
     const prior = runner.run(useVariant('slow'), (snapshot) => updates.push(snapshot));
     await started;
@@ -192,7 +192,7 @@ describe('analysis flow execution', () => {
       { id: 'replay', contract: { id: 'output', version: 1 }, algorithm: { id: 'default', version: 1 }, params: {} },
     ], edges: [{ from: { node: 'observed', port: 'net' }, to: { node: 'replay', port: 'net' } }] };
     const registry = new Map([[net.id, net], [replay.id, replay]]);
-    const runner = createFlowRunner(registry, { source, frames: [] }, {}, { inspection: true });
+    const runner = createBadmintonRunner(registry, { source, frames: [] }, {}, { inspection: true });
     const run = await runner.run(graph, () => {});
     expect(run.net?.kind).toBe('observed');
     expect(run.artifacts?.filter(({ schema }) => schema === 'net-evidence@1')).toMatchObject([
@@ -200,7 +200,7 @@ describe('analysis flow execution', () => {
       { nodeId: 'estimated', port: 'net', outcome: { status: 'ok', value: { kind: 'estimated' } } },
     ]);
     expect((await runner.run({ ...graph, edges: [] }, () => {})).net).toBeUndefined();
-    const legacy = await createFlowRunner(registry, { source, frames: [] }, {}).run(graph, () => {});
+    const legacy = await createBadmintonRunner(registry, { source, frames: [] }, {}).run(graph, () => {});
     expect(legacy.artifacts).toBeUndefined();
     expect(legacy.elapsedMs).toBeUndefined();
   });

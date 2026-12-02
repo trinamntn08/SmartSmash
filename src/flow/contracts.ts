@@ -28,10 +28,16 @@ export interface FlowGraph {
 
 export type Schema<Ports> = Extract<keyof Ports, string>;
 
+/**
+ * `reason` is text for a person. `code` is an optional stable identifier for callers that branch on the cause.
+ */
 export type FlowOutcome<T> =
   | { readonly status: 'ok'; readonly value: T }
-  | { readonly status: 'insufficient-evidence' | 'unsupported-input'; readonly reason: string }
-  | { readonly status: 'execution-error'; readonly reason: string };
+  | {
+    readonly status: 'insufficient-evidence' | 'unsupported-input' | 'execution-error';
+    readonly reason: string;
+    readonly code?: string;
+  };
 
 export interface FlowNodeArtifact<Ports> {
   readonly nodeId: string;
@@ -45,6 +51,7 @@ export interface FlowNodeReport {
   readonly id: string;
   readonly status: 'waiting' | 'running' | 'complete' | 'reused' | 'blocked' | 'unavailable' | 'failed' | 'cancelled';
   readonly reason?: string;
+  readonly code?: string;
   readonly outcome?: FlowOutcome<unknown>['status'];
   readonly done?: number;
   readonly total?: number | null;

@@ -1,13 +1,22 @@
+import type { NodeContract } from '../../registry.js';
+import { compileFlow } from '../../validate-flow.js';
 import type { RecordingProvider } from '../host.js';
-import type { FlowNodeOption } from '../contracts.js';
-import { compileFlow } from '../../index.js';
-import { courtFitStage, netStage } from './court.js';
-import { frameAlignmentStage, recordingStages } from './frames.js';
-import { playerStages } from './players.js';
-import { rallyStages } from './rally.js';
-import { replayOutputStage } from './replay.js';
-import { shuttleStages } from './shuttle.js';
+import type { FlowNodeOption, FlowPortValues } from '../ports.js';
+import { courtFit, courtFitStage, net, netStage } from './court.js';
+import { frameAlignment, frameAlignmentStage, framePlan, recordingInput, recordingStages } from './frames.js';
+import { playerDetect, playerStages, playerTrack } from './players.js';
+import { audioTransients, contactDetect, rallyReference, rallySegment, rallyStages } from './rally.js';
+import { replayOutput, replayOutputStage } from './replay.js';
+import { shuttleDetect, shuttleStages, shuttleTrack } from './shuttle.js';
 
+/** Every editable stage in catalog order. Listing and validating them needs no recording. */
+const contracts: readonly NodeContract<FlowPortValues>[] = [
+  recordingInput, framePlan, courtFit, frameAlignment, playerDetect, playerTrack, net,
+  shuttleDetect, shuttleTrack, audioTransients, contactDetect, rallySegment, rallyReference, replayOutput,
+];
+const contractRegistry = new Map(contracts.map((contract) => [contract.id, contract]));
+
+/** Bind each stage to a recording. The provider is called when a stage runs. */
 export function createStageRegistry(recording: RecordingProvider) {
   const definitions = [
     ...recordingStages(recording),
@@ -22,15 +31,13 @@ export function createStageRegistry(recording: RecordingProvider) {
   return new Map(definitions.map((node) => [node.id, node]));
 }
 
-// Inspecting contracts and validating connections never invokes a node algorithm.
-const editorRegistry = createStageRegistry(() => { throw new Error('Open a recording to run analysis.'); });
-export const analysisFlowCatalog: readonly FlowNodeOption[] = Array.from(editorRegistry.values(), ({ id, version, inputs, output, algorithms }) => ({
+export const analysisFlowCatalog: readonly FlowNodeOption[] = contracts.map(({ id, version, inputs, output, algorithms }) => ({
   contract: { id, version }, inputs, output, algorithms: Array.from(algorithms, ([id, algorithm]) => ({
     ref: { id, version: algorithm.version }, defaults: algorithm.settings({}),
   })),
 }));
 
 export function validateAnalysisFlow(input: unknown) {
-  const plan = compileFlow(input, editorRegistry);
+  const plan = compileFlow(input, contractRegistry);
   return plan.ok ? [] : plan.diagnostics;
 }

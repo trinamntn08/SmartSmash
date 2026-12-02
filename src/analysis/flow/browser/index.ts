@@ -2,7 +2,7 @@ import { flowBuild } from 'virtual:smartsmash-flow-build';
 import type { PresentationReviewMedia } from '../../../media/contracts';
 import { defaultPlayerIdentityTuning } from '../../players/player-identity';
 import { maxGroundGapUs } from '../../players/player-movement';
-import { analysisFlowCatalog, createFlowRunner, createStageRegistry, validateAnalysisFlow } from '../../../flow/badminton';
+import { analysisFlowCatalog, createBadmintonRunner, createStageRegistry, validateAnalysisFlow } from '../../../flow/badminton';
 import { openBrowserStageHost } from './services';
 
 export { analysisFlowCatalog, validateAnalysisFlow };
@@ -11,7 +11,7 @@ export function createAnalysisFlow(media: PresentationReviewMedia, { inspection 
   const host = openBrowserStageHost(media);
   const registry = createStageRegistry(() => host);
   const { source, frames } = host;
-  const runner = createFlowRunner(registry, { source, frames }, {
+  const runner = createBadmintonRunner(registry, { source, frames }, {
     qualification: 'development', runtime: 'browser-webcodecs', browser: navigator.userAgent,
     ...flowBuild, build: 'smartsmash-badminton-flow-v1',
     decoder: 'mp4box-2.6.0', detectorRuntime: 'mediapipe-tasks-vision-1.2.3',

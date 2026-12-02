@@ -31,6 +31,8 @@ export function openBrowserStageHost(media: PresentationReviewMedia): BadmintonS
     id, { frameId: id, ordinal, presentationIndex, presentationUs, ptsTicks },
   ]));
   const reference = ({ id }: IndexedFrame): FrameRef => references.get(id)!;
+  // Contact geometry uses the scale of the shuttle workers, which analyse frames at a long edge of at most 960 px.
+  const shuttleScale = Math.min(1, 960 / Math.max(source.width, source.height));
   return {
     source, frames,
     sampleCourtFrames: () => selectCourtFrames(frames).map(reference),
@@ -52,7 +54,7 @@ export function openBrowserStageHost(media: PresentationReviewMedia): BadmintonS
     detectShuttle: (...args) => mediaOutcome(() => detectShuttleCandidates(media, ...args)),
     trackShuttle: trackShuttleCandidates,
     readAudioTransients: (signal) => readAudioTransients(media.recording, signal),
-    detectContacts: contactsFromShuttleTrack,
+    detectContacts: (flight, tracked, audio) => contactsFromShuttleTrack(flight, tracked, audio, shuttleScale),
     segmentRallies: ralliesFromShuttleTrack,
     analyzeActivePlay: (court, publish, signal) => analyzeActivePlay(media, court, publish, signal),
     dispose: () => players.dispose(),
