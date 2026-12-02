@@ -1,6 +1,6 @@
 import type { Point } from '../../src/geometry/projective';
 import { createCourtFrameAligner } from '../../src/analysis/court/court-alignment';
-import type { FlowRun } from '../../src/analysis/flow/contracts';
+import type { FlowRun } from '../../src/flow/badminton';
 import { playerMovementAt } from '../../src/analysis/players/player-movement';
 import { openPresentationMedia } from '../../src/media/local-media';
 import type { PlayerObservation } from '../player-benchmark';

@@ -2,7 +2,7 @@ import { openPresentationAvcSource } from '../../media/avc-source';
 import { MediaError } from '../../media/media-error';
 import { scanOpenedAvc } from '../../media/scan-avc';
 import { createCourtFrameAligner, readCourtLuminance } from '../court/court-alignment';
-import type { ShuttleCandidate, ShuttleCandidateSample } from '../flow/contracts';
+import type { ShuttleCandidate, ShuttleCandidateSample } from '../../flow/badminton';
 import { detectVideoCuts } from '../players/player-image-evidence';
 import { createMovingShuttleDetector } from './shuttle-flight';
 import type { ShuttleFlowReply, ShuttleFlowRequest } from './shuttle-flow';

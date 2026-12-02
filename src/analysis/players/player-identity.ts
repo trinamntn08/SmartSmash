@@ -1,11 +1,7 @@
+import type { PlayerAppearance } from '../../flow/badminton';
 import { distance, type Point } from '../../geometry/projective';
 
-export interface PlayerAppearance {
-  readonly shirt: readonly [number, number, number] | null;
-  readonly shirtTexture?: number | null;
-  readonly legDarkness?: number | null;
-  readonly standingScale?: number | null;
-}
+export type { PlayerAppearance } from '../../flow/badminton';
 
 export interface IdentityObservation extends PlayerAppearance {
   readonly groundM: Point;

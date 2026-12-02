@@ -3,7 +3,7 @@ import type { IndexedFrame } from '../../measurement/contracts';
 import type { PresentationReviewMedia } from '../../media/contracts';
 import { MediaError } from '../../media/media-error';
 import type { AvcFrameSelection } from '../../media/scan-avc';
-import type { DetectedCourt, FlowProgress, ShuttleCandidateSample, ShuttleTrackSample } from '../flow/contracts';
+import type { DetectedCourt, FlowProgress, ShuttleCandidateSample, ShuttleTrackSample } from '../../flow/badminton';
 
 export interface ShuttleFlowRequest {
   readonly recording: File;

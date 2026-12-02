@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import type { ShuttleTrackSample } from '../../src/analysis/flow/contracts';
+import type { ShuttleTrackSample } from '../../src/flow/badminton';
 import { activePlayAt } from '../../src/analysis/rally/active-play';
 import { ralliesFromShuttleTrack } from '../../src/analysis/rally/flow-events';
 

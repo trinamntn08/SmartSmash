@@ -1,4 +1,4 @@
-import type { FlowGraph } from './contracts';
+import type { FlowGraph } from './contracts.js';
 
 const stages = {
   recording: 'local-avc', court: 'detect-court', players: 'track-players',
@@ -7,7 +7,7 @@ const stages = {
 
 export const automaticReplay: FlowGraph = {
   id: 'automatic-replay-v1', schemaVersion: 1,
-  nodes: Object.entries(stages).map(([id, algorithm]) => ({
+  nodes: /* @__PURE__ */ Object.entries(stages).map(([id, algorithm]) => ({
     id, contract: { id: `automatic.${id}`, version: 1 }, algorithm: { id: algorithm, version: 1 }, params: {},
   })),
   edges: [

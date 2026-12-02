@@ -1,18 +1,12 @@
+import type { AutomaticCourtResult } from '../../flow/badminton';
 import { distance, fitHomography, mapQuad, projectPoint, sameFiniteSide, type Point, type Quad } from '../../geometry/projective';
-import { buildCourtAlignment, findCourtOffset, type CourtAlignment } from './court-alignment';
+import { buildCourtAlignment, findCourtOffset } from './court-alignment';
 import { estimateCourtCamera } from './court-camera';
 import { buildCourtEvidence, findLines, focusOnFloor, hasStableLines, intersect, type CourtEvidence } from './court-image-evidence';
 import { doublesCourt } from './court-geometry';
 import { findCourtNet } from './court-net';
 
-export type AutomaticCourtResult =
-  | { readonly status: 'detected'; readonly corners: Quad<Point>; readonly lines: readonly (readonly [Point, Point])[];
-    readonly alignment?: CourtAlignment;
-    /** Observed net floor position in metres along the fitted court's length. */
-    readonly netY?: number;
-    /** Left base, left top, right top, and right base in image pixels. */
-    readonly net?: Quad<Point> }
-  | { readonly status: 'unavailable'; readonly reason: 'insufficient-evidence' | 'ambiguous-court' };
+export type { AutomaticCourtResult } from '../../flow/badminton';
 
 type FloorFit =
   | (Extract<AutomaticCourtResult, { status: 'detected' }> & { readonly markingScore: number })

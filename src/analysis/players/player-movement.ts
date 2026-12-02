@@ -1,6 +1,9 @@
+import type { ProjectedMark, TrackEdge, PlayerTrack, CourtTracks } from '../../flow/badminton';
 import { invertMatrix3, projectPoint } from '../../geometry/projective';
 import type { Matrix3, Point, Quad } from '../../geometry/projective';
 import { calibrateCourt } from '../court/court-geometry';
+
+export type { CourtTracks } from '../../flow/badminton';
 
 export const maxGroundGapUs = 500_000;
 export const playerTrailDurationUs = 2_000_000;
@@ -16,37 +19,6 @@ export interface RallyPlayer {
   readonly id: string;
   readonly name: string;
   readonly marks: readonly GroundMark[];
-}
-
-interface ProjectedMark {
-  readonly time: number;
-  readonly pointPx: Point | null;
-  readonly pointM: Point | null;
-  readonly headPx?: Point;
-  readonly breakBefore?: boolean;
-}
-
-interface TrackEdge {
-  readonly fromTime: number;
-  readonly toTime: number;
-  readonly from: Point;
-  readonly to: Point;
-  readonly heads?: readonly [Point, Point];
-  readonly distanceM: number;
-  readonly earlierDistanceM: number;
-  readonly earlierTimeUs: number;
-}
-
-interface PlayerTrack {
-  readonly id: string;
-  readonly name: string;
-  readonly marks: readonly ProjectedMark[];
-  readonly edges: readonly TrackEdge[];
-}
-
-export interface CourtTracks {
-  readonly toSource: Matrix3 | null;
-  readonly tracks: readonly PlayerTrack[];
 }
 
 export interface RallyPlayerView {

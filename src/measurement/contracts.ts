@@ -1,4 +1,7 @@
+import type { QualityIssue, IndexedFrame } from '../flow/badminton';
 import type { Matrix3, Point, Quad } from '../geometry/projective';
+
+export type { QualityIssue, SourceSample, IndexedFrame } from '../flow/badminton';
 
 export type { Matrix3, Point, Quad } from '../geometry/projective';
 
@@ -8,15 +11,6 @@ export const SENSITIVITY_VERSION = 'bounded-perturbations-v1';
 export const RANKING_VERSION = 'pairwise-separation-v1';
 
 export type Pair<T> = readonly [T, T];
-
-export interface QualityIssue {
-  readonly code: string;
-  readonly stage: 'timing' | 'decoder' | 'image' | 'impact' | 'geometry' | 'tracking';
-  readonly severity: 'warning' | 'blocking';
-  readonly message: string;
-  readonly frameId?: string;
-  readonly segmentId?: string;
-}
 
 export type Outcome<T> =
   | { readonly ok: true; readonly value: T }
@@ -30,17 +24,6 @@ export interface ClipIdentity {
 export interface TrackTimeBase {
   readonly numerator: number;
   readonly denominator: number;
-}
-
-export interface SourceSample {
-  readonly ordinal: number;
-  readonly ptsTicks: number;
-  readonly dtsTicks: number;
-  readonly durationTicks: number;
-  readonly presentationUs: number;
-  readonly sync: boolean;
-  readonly exposure: 'distinct' | 'duplicate' | 'uncertain' | 'corrupt';
-  readonly duplicateOfOrdinal?: number;
 }
 
 export interface CaptureSegment {
@@ -63,13 +46,6 @@ export interface CaptureMap {
   readonly route: 'synthetic' | 'qualified';
   readonly epoch: string;
   readonly segments: readonly CaptureSegment[];
-}
-
-export interface IndexedFrame extends SourceSample {
-  readonly id: string;
-  readonly captureUs: number | null;
-  readonly segmentId: string | null;
-  readonly issues: readonly QualityIssue[];
 }
 
 export type FrameTimeline = 'capture' | 'presentation';

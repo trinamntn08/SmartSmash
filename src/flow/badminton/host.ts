@@ -1,0 +1,56 @@
+import type {
+  ActivePlayAnalysis, AutomaticCourtResult, AutomaticPlayersResult, ContactEvent, DetectedCourt,
+  FlowOutcome, FlowProgress, FlowSource, FrameRef, IndexedFrame, PlayerDetectionSample, PlayerDetectorSettings,
+  PlayerFrameEvidence, PlayerTrackingProgress, Point, Quad, ShuttleCandidateSample, ShuttleTrackSample, TrackResult,
+} from './contracts.js';
+
+interface Recording {
+  readonly source: FlowSource;
+  readonly frames: readonly IndexedFrame[];
+}
+
+interface ActivePlayHost {
+  analyzeActivePlay(court: DetectedCourt, publish: (analysis: ActivePlayAnalysis) => void, signal: AbortSignal): Promise<void>;
+}
+
+/** Recording-scoped services used by the editable badminton graph. */
+export interface BadmintonStageHost extends Recording, ActivePlayHost {
+  sampleCourtFrames(): readonly FrameRef[];
+  sampleFrames(periodUs: number): readonly FrameRef[];
+  fitCourt(frames: readonly IndexedFrame[], signal: AbortSignal): Promise<AutomaticCourtResult>;
+  projectNet(court: DetectedCourt): Quad<Point> | undefined;
+  prepareFrames(court: DetectedCourt, frames: readonly IndexedFrame[], cutPeriodUs: number,
+    signal: AbortSignal, progress: FlowProgress): Promise<FlowOutcome<readonly PlayerFrameEvidence[]>>;
+  detectPlayers(court: DetectedCourt, frames: readonly IndexedFrame[], evidence: readonly PlayerFrameEvidence[],
+    settings: PlayerDetectorSettings, signal: AbortSignal, progress: FlowProgress): Promise<FlowOutcome<readonly PlayerDetectionSample[]>>;
+  trackPlayers(court: DetectedCourt, alignedDetections: readonly PlayerDetectionSample[],
+    startUs: number, endUs: number): AutomaticPlayersResult;
+  detectShuttle(court: DetectedCourt, frames: readonly IndexedFrame[], maxCandidates: number,
+    signal: AbortSignal, progress: FlowProgress): Promise<FlowOutcome<readonly ShuttleCandidateSample[]>>;
+  trackShuttle(candidates: readonly ShuttleCandidateSample[]): readonly ShuttleTrackSample[];
+  readAudioTransients(signal: AbortSignal): Promise<readonly number[]>;
+  detectContacts(flight: readonly ShuttleTrackSample[], players: Extract<AutomaticPlayersResult, { status: 'tracked' }>,
+    audio: readonly number[], sourceScale: number): readonly ContactEvent[];
+  segmentRallies(flight: readonly ShuttleTrackSample[], contacts?: readonly ContactEvent[]): ActivePlayAnalysis;
+}
+
+/** The automatic preset uses the recording's progressive analysis services. */
+export interface AutomaticReplayHost extends Recording, ActivePlayHost {
+  detectCourt(signal: AbortSignal): Promise<AutomaticCourtResult>;
+  trackPlayers(court: DetectedCourt, progress: (update: PlayerTrackingProgress) => void,
+    signal: AbortSignal): Promise<AutomaticPlayersResult>;
+}
+
+export type RecordingProvider = () => BadmintonStageHost;
+
+export function indexedFrames(frames: readonly IndexedFrame[], references: readonly FrameRef[]) {
+  return references.map(({ presentationIndex }) => frames[presentationIndex]);
+}
+
+export function referencedTracks(frames: readonly IndexedFrame[], result: AutomaticPlayersResult): TrackResult {
+  if (result.status !== 'tracked') return { result, sourceFrames: [] };
+  const support = new Set(result.tracks.tracks.flatMap(({ marks }) => marks.map(({ time }) => time)));
+  const sourceFrames = frames.flatMap(({ id, ordinal, presentationUs, ptsTicks }, presentationIndex) =>
+    support.has(presentationUs) ? [{ frameId: id, ordinal, presentationIndex, presentationUs, ptsTicks }] : []);
+  return { result, sourceFrames };
+}

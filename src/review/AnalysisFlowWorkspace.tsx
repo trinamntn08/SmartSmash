@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createAnalysisFlow } from '../analysis/flow/browser';
-import type {
-  FlowGraph, FlowNet, FlowNodeOption, FlowNodeReport, FlowRun, PlayerDetectionSample, PlayerDetectorId,
-  ShuttleCandidateSample, ShuttleTrackSample,
-} from '../analysis/flow/contracts';
-import { nearSideFlow } from '../analysis/flow/preset';
+import type { FlowGraph, FlowNodeReport } from '../flow';
+import {
+  nearSideFlow, type FlowNet, type FlowNodeOption, type FlowRun, type PlayerDetectionSample,
+  type PlayerDetectorId, type ShuttleCandidateSample, type ShuttleTrackSample,
+} from '../flow/badminton';
 import { createCourtFrameAligner } from '../analysis/court/court-alignment';
 import { playerMovementAt } from '../analysis/players/player-movement';
 import type { IndexedFrame, Point } from '../measurement/contracts';

@@ -14,7 +14,8 @@ Codex, Gemini (Antigravity) and Claude Code share these instructions. [Codex set
 | --- | --- | --- |
 | `src/review/` | React components, hooks, `styles.css`, recording import and playback workflows | `ui-builder` |
 | `src/rd-pipeline/` | Local Pipeline Builder workspace, served from `rd-pipeline.html` | `ui-builder` |
-| `src/analysis/` | Court detection, player tracking and rally analysis, including their workers, and the analysis graph in `flow/` | `domain-builder` |
+| `src/analysis/` | Court detection, player tracking and rally analysis, including their workers and browser flow adapter | `domain-builder` |
+| `src/flow/` | Portable graph engine, badminton stage definitions, presets and host contracts | `domain-builder` |
 | `src/measurement/`, `src/geometry/` | Timing, flight geometry, smash speed, ranking, projective math | `domain-builder` |
 | `src/media/` | Recording sources, frame readers, media worker and contracts | `domain-builder` |
 | `tests/unit/`, `tests/reference/` | Vitest suites | Owner of the code under test |
@@ -31,7 +32,7 @@ Node 24 is required. Install with `npm ci`. The checks used to verify milestones
 | Check | Command | Run when |
 | --- | --- | --- |
 | Types | `npm run typecheck` | Any TypeScript change |
-| Unit tests | `npm run test:unit` | Logic in `src/analysis`, `src/measurement`, `src/geometry`, `src/media` |
+| Unit tests | `npm run test:unit` | Logic in `src/flow`, `src/analysis`, `src/measurement`, `src/geometry`, `src/media` |
 | Chrome tests | `npx playwright test --workers=1` (or `npm run test:e2e` to regenerate the fixture first) | UI, import, playback or worker changes |
 | Production build | `npm run build` | Before merging any app change |
 | Public reference | `npx vitest run tests/reference` | Measurement or timing changes |

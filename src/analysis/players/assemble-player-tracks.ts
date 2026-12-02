@@ -1,13 +1,10 @@
+import type { PlayerDetection, AutomaticPlayersResult } from '../../flow/badminton';
 import { distance, invertMatrix3, projectPoint, type Point, type Quad } from '../../geometry/projective';
 import { calibrateCourt, courtMidpointY, doublesCourt } from '../court/court-geometry';
-import { buildCourtTracks, playerMovementAt, type CourtTracks } from './player-movement';
-import { createPlayerIdentityMatcher, type IdentityObservation, type PlayerAppearance, type PlayerIdentityMatcher } from './player-identity';
+import { buildCourtTracks, playerMovementAt } from './player-movement';
+import { createPlayerIdentityMatcher, type IdentityObservation, type PlayerIdentityMatcher } from './player-identity';
 
-export interface PlayerDetection extends PlayerAppearance {
-  readonly groundPx: Point;
-  readonly headPx?: Point;
-  readonly confidence: number;
-}
+export type { PlayerDetection, TrackedPlayers, AutomaticPlayersResult } from '../../flow/badminton';
 
 export interface PlayerDetectionFrame {
   readonly frameId: string;
@@ -15,17 +12,6 @@ export interface PlayerDetectionFrame {
   readonly players: readonly PlayerDetection[];
   readonly cutBefore?: boolean;
 }
-
-export interface TrackedPlayers {
-  readonly status: 'tracked';
-  readonly tracks: CourtTracks;
-  readonly startUs: number;
-  readonly endUs: number;
-}
-
-export type AutomaticPlayersResult =
-  | TrackedPlayers
-  | { readonly status: 'unavailable'; readonly reason: 'insufficient-evidence' | 'model-unavailable' };
 
 interface Observation extends IdentityObservation {
   readonly frameId: string;

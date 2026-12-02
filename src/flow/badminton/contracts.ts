@@ -1,37 +1,8 @@
-import type { Point, Quad } from '../../geometry/projective';
-import type { IndexedFrame } from '../../measurement/contracts';
-import type { AutomaticCourtResult } from '../court/detect-court';
-import type { AutomaticPlayersResult, PlayerDetection } from '../players/assemble-player-tracks';
-import type { ActivePlayAnalysis } from '../rally/active-play';
-import type { ContactEvent } from '../rally/replay-measurements';
+import type { ExecutionContext, FlowNodeArtifact as NodeArtifact, FlowParameters, RunSnapshot, VersionRef } from '../contracts.js';
+import type { ActivePlayAnalysis, AutomaticCourtResult, AutomaticPlayersResult, ContactEvent, IndexedFrame, PlayerDetection, Point, Quad } from './evidence.js';
 
-export type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
-export type FlowParameters = Readonly<Record<string, Json>>;
-export type FlowProgress = (done: number, total: number | null) => void;
-
-export interface VersionRef {
-  readonly id: string;
-  readonly version: number;
-}
-
-export interface FlowNode {
-  readonly id: string;
-  readonly contract: VersionRef;
-  readonly algorithm: VersionRef;
-  readonly params: FlowParameters;
-}
-
-export interface Endpoint {
-  readonly node: string;
-  readonly port: string;
-}
-
-export interface FlowGraph {
-  readonly schemaVersion: 1;
-  readonly id: string;
-  readonly nodes: readonly FlowNode[];
-  readonly edges: readonly { readonly from: Endpoint; readonly to: Endpoint }[];
-}
+export type * from './evidence.js';
+export type { Endpoint, FlowGraph, FlowNode, FlowNodeReport, FlowOutcome, FlowParameters, FlowProgress, Json, VersionRef } from '../contracts.js';
 
 export interface FlowSource {
   readonly sourceSha256: string;
@@ -147,47 +118,9 @@ export interface FlowNodeOption {
   readonly algorithms: readonly { readonly ref: VersionRef; readonly defaults: FlowParameters }[];
 }
 
-export type FlowOutcome<T> =
-  | { readonly status: 'ok'; readonly value: T }
-  | { readonly status: 'insufficient-evidence' | 'unsupported-input'; readonly reason: string }
-  | { readonly status: 'execution-error'; readonly reason: string };
+export type FlowNodeArtifact = NodeArtifact<FlowPortValues>;
 
-export interface FlowNodeArtifact {
-  readonly nodeId: string;
-  readonly port: string;
-  readonly key: string;
-  readonly schema: FlowSchema;
-  readonly outcome: FlowOutcome<FlowPortValues[FlowSchema]> | { readonly status: 'blocked'; readonly reason: string };
-}
-
-export interface FlowNodeReport {
-  readonly id: string;
-  readonly status: 'waiting' | 'running' | 'complete' | 'reused' | 'blocked' | 'unavailable' | 'failed' | 'cancelled';
-  readonly reason?: string;
-  readonly outcome?: FlowOutcome<unknown>['status'];
-  readonly done?: number;
-  readonly total?: number | null;
-  readonly timingMs?: number;
-  /** Relative to the run's monotonic clock. Reused and unstarted nodes have no invocation start. */
-  readonly readyMs?: number;
-  readonly startedMs?: number;
-  readonly finishedMs?: number;
-  readonly artifactKey?: string;
-  readonly inputKeys?: Readonly<Record<string, string>>;
-}
-
-export interface FlowRun {
-  readonly schemaVersion: 1;
-  readonly id: string;
-  readonly graph: FlowGraph;
-  readonly resolvedGraph?: FlowGraph;
-  readonly source: FlowSource;
-  readonly provenance: FlowParameters;
-  readonly phase: 'running' | 'complete' | 'cancelled' | 'failed';
-  readonly nodes: readonly FlowNodeReport[];
-  readonly elapsedMs?: number;
-  readonly artifacts?: readonly FlowNodeArtifact[];
-  readonly diagnostics?: readonly string[];
+export interface FlowRun extends RunSnapshot<FlowPortValues, FlowSource> {
   readonly framePlan?: FramePlan;
   readonly court?: AutomaticCourtResult;
   readonly detections?: readonly PlayerDetectionSample[];
@@ -202,9 +135,9 @@ export interface FlowRun {
   readonly rallies?: ActivePlayAnalysis;
 }
 
-export interface FlowContext {
+export interface RecordingContext {
   readonly source: FlowSource;
   readonly frames: readonly IndexedFrame[];
-  readonly signal: AbortSignal;
-  readonly onProgress: FlowProgress;
 }
+
+export type FlowContext = RecordingContext & ExecutionContext;

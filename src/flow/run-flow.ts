@@ -1,14 +1,15 @@
-import type {
-  FlowContext, FlowGraph, FlowNodeArtifact, FlowNodeReport, FlowParameters, FlowPortValues, FlowRun, FlowSchema,
-} from './contracts';
-import type { NodeDefinition } from './registry';
-import { compileFlow, readFlowGraph, type CompiledNode } from './validate-flow';
+import type { FlowGraph, FlowNodeArtifact, FlowNodeReport, FlowParameters, RunSnapshot, Schema } from './contracts.js';
+import type { NodeDefinition } from './registry.js';
+import { compileFlow, readFlowGraph, type CompiledNode } from './validate-flow.js';
 
-type Value = FlowPortValues[FlowSchema];
-type Artifact = Omit<FlowNodeArtifact, 'nodeId' | 'port'>;
+export interface RunnerOptions {
+  readonly concurrency?: 1 | 2;
+  readonly cacheResults?: boolean;
+  readonly inspection?: boolean;
+}
 
-interface CacheEntry {
-  readonly artifact: Artifact;
+interface CacheEntry<Ports> {
+  readonly artifact: Omit<FlowNodeArtifact<Ports>, 'nodeId' | 'port'>;
   readonly size: number;
 }
 
@@ -30,15 +31,26 @@ async function digest(value: unknown): Promise<string> {
   return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-export function createFlowRunner(
-  registry: ReadonlyMap<string, NodeDefinition>,
-  context: Omit<FlowContext, 'signal' | 'onProgress'>,
-  provenance: FlowParameters,
-  { concurrency = 1, cacheResults = true, inspection = false }:
-    { readonly concurrency?: 1 | 2; readonly cacheResults?: boolean; readonly inspection?: boolean } = {},
+export function createFlowRunner<Ports, Context extends { readonly source: unknown }>(
+  registry: ReadonlyMap<string, NodeDefinition<Ports, Context>>,
+  context: Context, provenance: FlowParameters = {}, options: RunnerOptions = {},
 ) {
+  return createProjectedFlowRunner(registry, context, provenance, options, (snapshot) => snapshot);
+}
+
+/** A domain adapter can derive a public result without enabling inspection or copying intermediate values. */
+export function createProjectedFlowRunner<Ports, Context extends { readonly source: unknown }, Result>(
+  registry: ReadonlyMap<string, NodeDefinition<Ports, Context>>,
+  context: Context, provenance: FlowParameters, { concurrency = 1, cacheResults = true, inspection = false }: RunnerOptions,
+  project: (
+    snapshot: RunSnapshot<Ports, Context['source']>,
+    nodes: ReadonlyMap<string, CompiledNode<Ports, Context>>,
+    artifacts: ReadonlyMap<string, FlowNodeArtifact<Ports>>,
+  ) => Result,
+) {
+  type Artifact = CacheEntry<Ports>['artifact'];
   const scope = digest([context.source, provenance]);
-  const cache = new Map<string, CacheEntry>();
+  const cache = new Map<string, CacheEntry<Ports>>();
   let bytes = 0;
   let active: AbortController | undefined;
   let disposed = false;
@@ -69,8 +81,8 @@ export function createFlowRunner(
     return entry.artifact;
   }
 
-  async function run(input: FlowGraph, update: (snapshot: FlowRun) => void): Promise<FlowRun> {
-    if (disposed) throw new Error('This recording session has closed.');
+  async function run(input: FlowGraph, update: (snapshot: Result) => void): Promise<Result> {
+    if (disposed) throw new Error('This flow session has closed.');
     active?.abort();
     const controller = new AbortController();
     active = controller;
@@ -80,16 +92,11 @@ export function createFlowRunner(
     let cancelledAt: number | undefined;
     if (inspection) signal.addEventListener('abort', () => { cancelledAt = elapsed(); }, { once: true });
     const reports = new Map<string, FlowNodeReport>();
-    const artifacts = new Map<string, Artifact>();
+    const artifacts = new Map<string, FlowNodeArtifact<Ports>>();
     const plan = compileFlow(input, registry);
     const graph = plan.ok ? readFlowGraph(input) : input;
     const base = { schemaVersion: 1 as const, id: crypto.randomUUID(), graph, source: context.source, provenance };
     const compiled = new Map(plan.ok ? plan.order.map((entry) => [entry.node.id, entry]) : []);
-    const replay = plan.ok ? plan.graph.nodes.map(({ id }) => compiled.get(id))
-      .find((entry) => entry?.definition.output.schema === 'replay@1') : undefined;
-    const samplingId = replay && compiled.get(replay.producers.get('detections') ?? replay.producers.get('shuttleCandidates') ?? '')
-      ?.producers.get('frames');
-
     function markReady() {
       if (!inspection) return;
       const now = elapsed();
@@ -103,60 +110,25 @@ export function createFlowRunner(
       }
     }
 
-    function snapshot(phase: FlowRun['phase'], diagnostics?: readonly string[]): FlowRun {
-      const values = new Map<FlowSchema, Artifact>();
-      for (const artifact of artifacts.values()) {
-        if (!values.has(artifact.schema) || artifact.outcome.status === 'ok') values.set(artifact.schema, artifact);
-      }
-      function selected(schema: FlowSchema, port?: string) {
-        if (replay && port) {
-          const producer = replay.producers.get(port);
-          return producer === undefined ? undefined : artifacts.get(producer);
-        }
-        return values.get(schema);
-      }
-      function value<K extends FlowSchema>(schema: K, port?: string): FlowPortValues[K] | undefined {
-        const result = selected(schema, port)?.outcome;
-        return result?.status === 'ok' ? result.value as FlowPortValues[K] : undefined;
-      }
-      const courtFailure = selected('court-fit@1', 'court')?.outcome;
-      const tracking = value('player-tracks@1', 'tracks');
-      const selectedSampling = samplingId === undefined ? undefined : artifacts.get(samplingId)?.outcome;
-      const selectedReplay = replay ? artifacts.get(replay.node.id)?.outcome : undefined;
-      return {
+    function snapshot(phase: RunSnapshot<Ports, Context['source']>['phase'], diagnostics?: readonly string[]): Result {
+      return project({
         ...base, phase, diagnostics, nodes: [...reports.values()],
         ...(inspection && {
           elapsedMs: elapsed(),
-          artifacts: [...artifacts].map(([nodeId, artifact]) => ({
-            ...artifact, nodeId, port: compiled.get(nodeId)!.definition.output.port,
-          })),
+          artifacts: [...artifacts.values()],
         }),
         resolvedGraph: plan.ok ? plan.graph : undefined,
-        framePlan: selectedSampling?.status === 'ok' ? selectedSampling.value as FlowPortValues['frame-plan@1'] : value('frame-plan@1'),
-        court: value('court-fit@1', 'court') ?? (courtFailure?.status === 'insufficient-evidence' ? {
-          status: 'unavailable', reason: courtFailure.reason === 'ambiguous-court' ? 'ambiguous-court' : 'insufficient-evidence',
-        } : undefined),
-        detections: value('player-detections@1', 'detections'),
-        players: tracking?.result,
-        trackFrames: tracking?.sourceFrames,
-        alignment: value('frame-evidence@1', 'alignment'),
-        replay: selectedReplay?.status === 'ok' ? selectedReplay.value as FlowPortValues['replay@1'] : undefined,
-        net: value('net-evidence@1', 'net'),
-        shuttleCandidates: value('shuttle-candidates@1', 'shuttleCandidates'),
-        shuttleTracks: value('shuttle-tracks@1', 'shuttleTracks'),
-        contacts: value('contact-events@1', 'contacts'),
-        rallies: value('rally-intervals@1', 'rallies'),
-      };
+      }, compiled, artifacts);
     }
 
-    function publish(state: FlowRun) {
+    function publish(state: Result) {
       if (active === controller && !disposed) update(state);
       return state;
     }
 
-    async function execute({ node, definition, algorithm, producers }: CompiledNode, sourceKey: string) {
+    async function execute({ node, definition, algorithm, producers }: CompiledNode<Ports, Context>, sourceKey: string) {
       signal.throwIfAborted();
-      const values: Record<string, Value | undefined> = Object.create(null);
+      const values: Record<string, Ports[Schema<Ports>] | undefined> = Object.create(null);
       const inputKeys: Record<string, string> = Object.create(null);
       let blocked: string | undefined;
       for (const [port, spec] of Object.entries(definition.inputs)) {
@@ -198,7 +170,7 @@ export function createFlowRunner(
               },
             });
           } catch (error) {
-            outcome = { status: 'execution-error', reason: error instanceof Error ? error.message : 'Analysis could not finish.' };
+            outcome = { status: 'execution-error', reason: error instanceof Error ? error.message : 'Execution could not finish.' };
           }
           if (inspection) {
             invocation = { ...invocation, finishedMs: elapsed() };
@@ -210,7 +182,7 @@ export function createFlowRunner(
         if (outcome.status === 'ok' || outcome.status === 'insufficient-evidence') remember(artifact);
       }
       const { outcome } = artifact;
-      artifacts.set(node.id, artifact);
+      artifacts.set(node.id, { ...artifact, nodeId: node.id, port: definition.output.port });
       const status = outcome.status === 'execution-error' ? 'failed' : outcome.status === 'blocked' ? 'blocked'
         : reused ? 'reused' : outcome.status === 'ok' ? 'complete' : 'unavailable';
       reports.set(node.id, {
@@ -257,7 +229,7 @@ export function createFlowRunner(
           });
         }
       }
-      if (!cancelled) return publish(snapshot('failed', [error instanceof Error ? error.message : 'Analysis could not finish.']));
+      if (!cancelled) return publish(snapshot('failed', [error instanceof Error ? error.message : 'Execution could not finish.']));
       return publish(snapshot('cancelled'));
     } finally {
       if (active === controller) active = undefined;

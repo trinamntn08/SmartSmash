@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
-import type { FlowGraph, FlowRun } from '../../src/analysis/flow/contracts';
+import type { FlowGraph } from '../../src/flow';
+import type { FlowRun } from '../../src/flow/badminton';
 import type { PresentationReviewMedia } from '../../src/media/contracts';
 
 const recording = fileURLToPath(new URL('../../.tmp/browser-fixtures/fragmented-avc.mp4', import.meta.url));

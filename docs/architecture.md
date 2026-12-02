@@ -16,15 +16,17 @@ flowchart TD
     Workflows --> Ranking[Shot ranking]
     Workflows --> Rally[Rally analysis]
     Workflows --> Reference[Reference rally]
-    Workflows --> Flow[Recording analysis flow]
-    Pipeline[Pipeline Builder page] --> Flow
+    Workflows --> Host[Browser analysis adapter]
+    Pipeline[Pipeline Builder page] --> Host
+    Host --> Badminton[Portable badminton stages and presets]
+    Badminton --> Engine[Flow engine]
     Pipeline --> Media
     Viewer["Native R&D viewer"] --> CourtDetection
     Viewer --> PlayerTracking
     Viewer --> ActivePlay
-    Flow --> CourtDetection[Court detection]
-    Flow --> PlayerTracking[Player tracking]
-    Flow --> ActivePlay[Active play and contacts]
+    Host --> CourtDetection[Court detection]
+    Host --> PlayerTracking[Player tracking]
+    Host --> ActivePlay[Active play and contacts]
     Media --> Timing[Capture timing]
     Media --> Projective[Projective geometry]
     Shot --> Timing
@@ -44,7 +46,7 @@ flowchart TD
     Court --> Projective
 ```
 
-The review layer coordinates user actions, recording lifecycle, and presentation. Media adapters use the shared frame and timing contracts and implement browser I/O. The `src/analysis/` modules group court detection and calibration, player tracking and movement, and rally metrics. `src/analysis/flow/` connects those stages as a typed graph for product replay and the browser-based development workspaces. Flight-plane and court-floor calibration share projective math and apply their own calibration rules. The Pipeline Builder and the native viewer are development hosts and stay out of the web and Android bundles. [Review boundary decision](decisions/0006-separate-algorithms-from-review.md) · [Recording analysis module decision](decisions/0010-organize-recording-analysis.md) · [Local R&D hosts](#local-rd-hosts)
+The review layer coordinates user actions, recording lifecycle, and presentation. Media adapters use the shared frame and timing contracts and implement browser I/O. The `src/analysis/` modules group court detection and calibration, player tracking and movement, and rally metrics. `src/flow/badminton/` connects those stages as a typed graph for product replay and the browser-based development workspaces. Flight-plane and court-floor calibration share projective math and apply their own calibration rules. The Pipeline Builder and the native viewer are development hosts and stay out of the web and Android bundles. [Review boundary decision](decisions/0006-separate-algorithms-from-review.md) · [Recording analysis module decision](decisions/0010-organize-recording-analysis.md) · [Local R&D hosts](#local-rd-hosts)
 
 ## From recording to result
 
@@ -54,7 +56,7 @@ The review layer coordinates user actions, recording lifecycle, and presentation
 4. App holds the rally session across view switches. `RallyWorkspace` edits the draft and calls the rally analysis facade for the current frame. The video link dialog holds YouTube marks and bookmarks by video ID. Its reference panel displays duration and stroke count from the entered video times. An attached MP4 opens frame review and retains the source link. [Rally workspace](../src/review/RallyWorkspace.tsx) · [Link dialog](../src/review/VideoLinkDialog.tsx) · [Reference panel](../src/review/ReferenceRallyPanel.tsx)
 5. Presentation-time recordings open `AutomaticCourtWorkspace`, which starts the trusted automatic analysis flow. The court worker samples oriented frames and fits the active court. Once court geometry is available, the flow starts the existing player and active-play workers and forwards their progressive results. The desktop browser runs those branches independently. The packaged Android host schedules one analysis worker at a time to leave capacity for playback and seeking. A native video element plays the source file and reports the presentation time of each displayed frame. The workspace uses that time to select overlays. The indexed reader handles paused frame inspection. Closing or replacing the recording cancels the flow and releases its workers and the playback source. [Automatic workspace](../src/review/AutomaticCourtWorkspace.tsx) · [Trusted flow](../src/analysis/flow/browser/automatic.ts) · [Playback decision](decisions/0008-use-native-video-for-recording-playback.md)
 
-6. The optional desktop development workspace uses the same graph validator and runner with a separate algorithm registry and a per-recording artifact cache. The development server loads it for `?analysis=flow`, and production builds leave it out. The graph JSON stores semantic connections and algorithm settings. Frame and media handles stay with the host. A paired run export records the source identity, frame plan, algorithm versions and code fingerprint. Product replay uses its bundled preset and its existing measurement eligibility checks. [Flow workspace](../src/review/AnalysisFlowWorkspace.tsx) · [Development registry](../src/analysis/flow/stages/index.ts) · [Graph contract](algorithms.md#recording-analysis-flow) · [Graph decision](decisions/0012-use-versioned-recording-analysis-flows.md) · [Experiment workflow](../README.md#compare-player-detectors)
+6. The optional desktop development workspace uses the same graph validator and runner with a separate algorithm registry and a per-recording artifact cache. The development server loads it for `?analysis=flow`, and production builds leave it out. The graph JSON stores semantic connections and algorithm settings. Frame and media handles stay with the host. A paired run export records the source identity, frame plan, algorithm versions and code fingerprint. Product replay uses its bundled preset and its existing measurement eligibility checks. [Flow workspace](../src/review/AnalysisFlowWorkspace.tsx) · [Development registry](../src/flow/badminton/stages/index.ts) · [Graph contract](algorithms.md#recording-analysis-flow) · [Graph decision](decisions/0012-use-versioned-recording-analysis-flows.md) · [Experiment workflow](../README.md#compare-player-detectors)
 
 ## Browser and Android preview
 
@@ -86,17 +88,17 @@ The native viewer is a Python desktop window that decodes and plays the recordin
 
 ### Add an analysis graph step
 
-The pipeline lives in `src/analysis/flow/`. Presets define which steps connect. The stage modules adapt the court, player and rally algorithms to typed input and output ports. The runner schedules the connected steps, and the browser host owns the recording session and workers.
+The portable pipeline lives in `src/flow/`. Its [engine and badminton entry points](../src/flow/README.md) can be copied into another TypeScript project. SmartSmash supplies recording and inference services through its [browser adapter](../src/analysis/flow/browser/services.ts). Presets define which steps connect. The stage modules adapt the court, player and rally algorithms to typed input and output ports. The runner schedules the connected steps, and the browser host owns the recording session and workers.
 
 | Where to make a change | Module |
 | --- | --- |
-| Connect steps in the near-side or full badminton graph | [Development presets](../src/analysis/flow/preset.ts) |
-| Define a step or add an algorithm | [Recording and frame sampling](../src/analysis/flow/stages/frames.ts), [court and net](../src/analysis/flow/stages/court.ts), [players](../src/analysis/flow/stages/players.ts), [shuttle](../src/analysis/flow/stages/shuttle.ts), [audio, contacts and rallies](../src/analysis/flow/stages/rally.ts), [replay output](../src/analysis/flow/stages/replay.ts) |
-| Expose a stage in the Pipeline Builder catalog | [Stage registry](../src/analysis/flow/stages/index.ts) |
-| Change trusted automatic replay | [Product preset](../src/analysis/flow/automatic-preset.ts) and [product stages](../src/analysis/flow/stages/automatic-replay.ts) |
-| Change shared validation, scheduling or cancellation | [Graph validator](../src/analysis/flow/validate-flow.ts) and [runner](../src/analysis/flow/run-flow.ts) |
+| Connect steps in the near-side or full badminton graph | [Development presets](../src/flow/badminton/preset.ts) |
+| Define a step or add an algorithm | [Recording and frame sampling](../src/flow/badminton/stages/frames.ts), [court and net](../src/flow/badminton/stages/court.ts), [players](../src/flow/badminton/stages/players.ts), [shuttle](../src/flow/badminton/stages/shuttle.ts), [audio, contacts and rallies](../src/flow/badminton/stages/rally.ts), [replay output](../src/flow/badminton/stages/replay.ts) |
+| Expose a stage in the Pipeline Builder catalog | [Stage registry](../src/flow/badminton/stages/index.ts) |
+| Change trusted automatic replay | [Product preset](../src/flow/badminton/automatic-preset.ts) and [product stages](../src/flow/badminton/stages/automatic-replay.ts) |
+| Change shared validation, scheduling or cancellation | [Graph validator](../src/flow/validate-flow.ts) and [runner](../src/flow/run-flow.ts) |
 
-1. Add the output type to `FlowPortValues` under a versioned schema name when the step produces a new kind of evidence. Keep the value compact and JSON-serializable, with frame IDs and presentation microseconds for anything tied to a frame. [Flow contracts](../src/analysis/flow/contracts.ts)
-2. Define the step with `defineNode` in the corresponding stage module and register it in the development registry. Declare its typed inputs, mark optional ones, and give each algorithm a version, validated settings and a `run` function that returns an outcome. Return `insufficient-evidence` or `unsupported-input` with a reason when the step cannot produce a result. [Node definitions](../src/analysis/flow/registry.ts) · [Stage registry](../src/analysis/flow/stages/index.ts)
-3. Connect the step in a preset when it belongs in the default graphs, and add its output to the replay step's inputs when the workspace should display it. Product replay changes go through the trusted preset and its existing measurement checks. [Presets](../src/analysis/flow/preset.ts) · [Trusted flow](../src/analysis/flow/browser/automatic.ts)
+1. Add the output type to `FlowPortValues` under a versioned schema name when the step produces a new kind of evidence. Keep the value compact and JSON-serializable, with frame IDs and presentation microseconds for anything tied to a frame. [Flow contracts](../src/flow/badminton/contracts.ts)
+2. Define the step with `defineNode` in the corresponding stage module and register it in the development registry. Declare its typed inputs, mark optional ones, and give each algorithm a version, validated settings and a `run` function that returns an outcome. Return `insufficient-evidence` or `unsupported-input` with a reason when the step cannot produce a result. [Node definitions](../src/flow/registry.ts) · [Stage registry](../src/flow/badminton/stages/index.ts)
+3. Connect the step in a preset when it belongs in the default graphs, and add its output to the replay step's inputs when the workspace should display it. Product replay changes go through the trusted preset and its existing measurement checks. [Presets](../src/flow/badminton/preset.ts) · [Trusted flow](../src/analysis/flow/browser/automatic.ts)
 4. Cover validation, caching and cancellation with runner fixtures, then run the step through the flow workspace and the Pipeline Builder. [Flow unit tests](../tests/unit/analysis-flow.test.ts) · [Flow workspace scenarios](../tests/e2e/analysis-flow.spec.ts) · [Pipeline Builder scenarios](../tests/e2e/rd-pipeline.spec.ts)

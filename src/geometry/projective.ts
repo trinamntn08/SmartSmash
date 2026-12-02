@@ -1,10 +1,5 @@
-export interface Point {
-  readonly x: number;
-  readonly y: number;
-}
-
-export type Quad<T> = readonly [T, T, T, T];
-export type Matrix3 = readonly [number, number, number, number, number, number, number, number, number];
+import type { Point, Quad, Matrix3 } from '../flow/badminton';
+export type { Point, Quad, Matrix3 } from '../flow/badminton';
 
 const PIVOT_EPSILON = 1e-10;
 const GEOMETRY_EPSILON = 1e-10;

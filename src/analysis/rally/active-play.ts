@@ -1,42 +1,12 @@
-import type { ContactAnalysis, ContactEvent } from './replay-measurements';
+import type { RallyBoundary, ActivePlayGap, DetectedRally, ActivePlayAnalysis } from '../../flow/badminton';
+import type { ContactEvent } from './replay-measurements';
+
+export type { RallyBoundary, ActivePlayGap, DetectedRally, ActivePlayAnalysis } from '../../flow/badminton';
 
 export type ActivePlayClock =
   | { readonly status: 'analyzing' }
   | { readonly status: 'unavailable'; readonly reason: string }
   | { readonly status: 'estimated' | 'uncertain'; readonly seconds: number };
-
-export interface RallyBoundary {
-  readonly timeUs: number;
-  readonly frameId: string | null;
-  readonly confidence: 'high' | 'medium' | 'low' | 'missing';
-  readonly evidence: readonly string[];
-}
-
-export interface ActivePlayGap {
-  readonly startUs: number;
-  readonly endUs: number;
-  readonly reason: string;
-}
-
-export interface DetectedRally {
-  readonly start: RallyBoundary;
-  readonly end: RallyBoundary;
-  readonly durationSeconds: number;
-  readonly realDurationSeconds: number | null;
-  readonly completeness: 'complete' | 'partial';
-  readonly gaps: readonly ActivePlayGap[];
-}
-
-export interface ActivePlayAnalysis {
-  readonly schemaVersion: 1;
-  readonly intervals: readonly DetectedRally[];
-  readonly gaps: readonly ActivePlayGap[];
-  readonly reviewedThroughUs: number | null;
-  readonly complete: boolean;
-  readonly timeBasis: 'presentation-assumed-real-time' | 'retiming-suspected' | 'presentation-only';
-  readonly unavailableReason?: string;
-  readonly contacts?: ContactAnalysis;
-}
 
 function supportedTime(endUs: number, startUs: number, gaps: readonly ActivePlayGap[]) {
   let duration = Math.max(0, endUs - startUs);

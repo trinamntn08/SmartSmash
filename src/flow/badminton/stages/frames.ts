@@ -1,12 +1,12 @@
-import { finitePoint } from '../../../geometry/projective';
-import type { IndexedFrame } from '../../../measurement/contracts';
-import { selectAvcFrames } from '../../../media/scan-avc';
-import { selectCourtFrames } from '../../court/detect-court';
-import { mediaOutcome, type RecordingProvider } from '../browser/recording';
-import type { PlayerFrameEvidence } from '../contracts';
-import { defineNode, numberSettings } from '../registry';
+import type { IndexedFrame, PlayerFrameEvidence, Point } from '../contracts.js';
+import { indexedFrames, type RecordingProvider } from '../host.js';
+import { defineNode, numberSettings } from '../registry.js';
 
 const emptySettings = numberSettings();
+
+export function finitePoint(point: Point) {
+  return Number.isFinite(point.x) && Number.isFinite(point.y);
+}
 
 export function verifyFrameEvidence<T extends PlayerFrameEvidence>(rows: readonly T[], expected: readonly IndexedFrame[]): readonly T[] {
   if (!Array.isArray(rows) || rows.length !== expected.length) throw new Error('Analysis returned an incomplete sample list.');
@@ -35,12 +35,12 @@ export function recordingStages(recording: RecordingProvider) {
           shuttlePeriodUs: { defaultValue: 0, min: 0, max: 10_000_000, integer: true },
         }),
         run(_inputs, params) {
-          const { frames, frameReference } = recording();
+          const host = recording();
           return { status: 'ok', value: {
-            court: selectCourtFrames(frames).map(frameReference),
-            players: selectAvcFrames(frames, Number(params.periodUs)).map(frameReference),
+            court: host.sampleCourtFrames(),
+            players: host.sampleFrames(Number(params.periodUs)),
             ...(Number(params.shuttlePeriodUs) > 0 && {
-              shuttle: selectAvcFrames(frames, Number(params.shuttlePeriodUs)).map(frameReference),
+              shuttle: host.sampleFrames(Number(params.shuttlePeriodUs)),
             }),
           } };
         },
@@ -55,11 +55,12 @@ export function frameAlignmentStage(recording: RecordingProvider) {
     output: { port: 'evidence', schema: 'frame-evidence@1' },
     algorithms: { 'court-offset-and-cuts': {
       version: 1, settings: numberSettings({ cutPeriodUs: { defaultValue: 66_000, min: 1, max: 1_000_000, integer: true } }),
-      run: ({ frames: plan, court }, params, { signal, onProgress }) => mediaOutcome(async () => {
-        const { indexedFrames, host } = recording();
-        const selected = indexedFrames(plan.players);
-        return verifyFrameEvidence(await host.prepare(court, selected, Number(params.cutPeriodUs), signal, onProgress), selected);
-      }),
+      async run({ frames: plan, court }, params, { signal, onProgress }) {
+        const host = recording();
+        const selected = indexedFrames(host.frames, plan.players);
+        const outcome = await host.prepareFrames(court, selected, Number(params.cutPeriodUs), signal, onProgress);
+        return outcome.status === 'ok' ? { status: 'ok', value: verifyFrameEvidence(outcome.value, selected) } : outcome;
+      },
     } },
   });
 }

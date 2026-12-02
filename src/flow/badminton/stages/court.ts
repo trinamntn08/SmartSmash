@@ -1,9 +1,5 @@
-import { invertMatrix3 } from '../../../geometry/projective';
-import { calibrateCourt } from '../../court/court-geometry';
-import { estimateCourtNet } from '../../court/court-net';
-import { detectCourt } from '../../court/detect-court';
-import type { RecordingProvider } from '../browser/recording';
-import { defineNode, numberSettings } from '../registry';
+import { indexedFrames, type RecordingProvider } from '../host.js';
+import { defineNode, numberSettings } from '../registry.js';
 
 const emptySettings = numberSettings();
 
@@ -14,8 +10,8 @@ export function courtFitStage(recording: RecordingProvider) {
     algorithms: { 'active-court-lines': {
       version: 1, settings: emptySettings,
       async run({ frames: plan }, _params, { signal }) {
-        const { media, indexedFrames } = recording();
-        const result = await detectCourt(media, signal, indexedFrames(plan.court));
+        const host = recording();
+        const result = await host.fitCourt(indexedFrames(host.frames, plan.court), signal);
         return result.status === 'detected' ? { status: 'ok', value: result }
           : { status: 'insufficient-evidence', reason: result.reason };
       },
@@ -32,10 +28,7 @@ export function netStage(recording: RecordingProvider) {
           : { status: 'insufficient-evidence', reason: 'Visible posts and tape could not be established.' };
       } },
       'projected-net': { version: 1, settings: emptySettings, run({ court }) {
-        const { width, height } = recording().media.geometry;
-        const toCourt = calibrateCourt(court.corners);
-        const toSource = toCourt && invertMatrix3(toCourt);
-        const points = toSource && estimateCourtNet(toSource, width, height);
+        const points = recording().projectNet(court);
         return points ? { status: 'ok', value: { kind: 'estimated', points, floorYM: null } }
           : { status: 'insufficient-evidence', reason: 'The fitted geometry could not project a usable net.' };
       } },

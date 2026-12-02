@@ -2,7 +2,7 @@
 
 ## Current baseline
 
-- The pipeline keeps graph wiring in presets and stage implementations in `src/analysis/flow/stages/`. Automatic replay has its own preset and stage definitions. On `aTuan.mp4`, Chrome produced the same catalog, resolved graph and all 13 full-preset stage outcomes before and after the split, including the unavailable net result. Type checking, 171 unit tests, 30 Chrome tests and both the production and Pipeline Builder builds passed. [Pipeline module map](architecture.md#add-an-analysis-graph-step)
+- The portable graph engine and badminton stages live in `src/flow/`. A clean Node 24 project compiled the module, emitted TypeScript declarations and ran a custom graph and automatic badminton replay. On `aTuan.mp4`, all 13 full-pipeline outcomes, both detector branches and the ordinary 11-interval rally export matched the baseline. Type checking, 172 unit tests, 30 Chrome tests and both builds passed. [Module guide](../src/flow/README.md) · [Verification](plans/portable-flow-module.md#verified-extraction)
 
 - The Windows Pipeline Builder opens through `npm.cmd run rd:pipeline` with the preset connections visible. Graph editing and validation are available before loading a recording. It can wire and save a typed graph, inspect a selected branch against the source frame, and select the corresponding node from measured execution timing. Chrome verified both detector branches on real footage and confirmed that ordinary replay exported the same rally data before and after a custom graph ran. Type checking, 171 unit tests, 30 Chrome tests and the production build passed for that milestone. [Launch](../README.md#local-pipeline-builder) · [Verification](plans/rd-pipeline-builder.md#verification)
 
@@ -70,8 +70,6 @@
 | `feat/first-measurement` | `acf79c3` | Prepared the first measurement milestone. |
 
 ## Next milestone
-
-Extract the pipeline into a portable top-level `src/flow/` module. The plan covers both the graph engine and the reusable badminton pipeline, with an isolated consumer test for the repository boundary. [Portable flow module plan](plans/portable-flow-module.md)
 
 Start Phase 0 of the algorithm and workflow improvement plan. It establishes source-linked labels, a session-disjoint holdout and stage timings so later changes can be compared on the same footage. The first proposed app change passes the detected net position to active play so rally side assignment matches player tracking. The plan's investigation ran against `main` at `b69de34`, where type checking, 144 unit tests and 10 focused Chrome tests passed. [Algorithm improvement plan](plans/algorithm-improvements.md)
 

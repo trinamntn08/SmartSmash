@@ -1,9 +1,12 @@
+import type { PlayerTrackingProgress } from '../../flow/badminton';
 import type { Point, Quad } from '../../geometry/projective';
 import type { ReviewMedia } from '../../media/contracts';
 import type { CourtAlignment } from '../court/court-alignment';
 import type { AutomaticCourtResult } from '../court/detect-court';
-import type { AutomaticPlayersResult, TrackedPlayers } from './assemble-player-tracks';
+import type { AutomaticPlayersResult } from './assemble-player-tracks';
 import { playerAssetDirectory, type PlayerAssets } from './player-assets';
+
+export type { PlayerTrackingProgress } from '../../flow/badminton';
 
 export type { AutomaticPlayersResult, TrackedPlayers } from './assemble-player-tracks';
 
@@ -17,11 +20,6 @@ export interface PlayerTrackingRequest {
   readonly endUs: number;
   readonly alignment?: CourtAlignment;
   readonly netY?: number;
-}
-
-export interface PlayerTrackingProgress {
-  readonly fraction: number;
-  readonly preview?: TrackedPlayers;
 }
 
 export type PlayerTrackingMessage =

@@ -1,11 +1,12 @@
 import type { PresentationReviewMedia } from '../../../media/contracts';
+import { detectCourt } from '../../court/detect-court';
 import { packagedAppHost, preparePackagedPlayerAssets } from '../../players/player-assets';
-import { automaticReplay } from '../automatic-preset';
-import { createFlowRunner } from '../run-flow';
-import { automaticReplayStages, type AutomaticReplayUpdate } from '../stages/automatic-replay';
+import { trackPlayers } from '../../players/track-players';
+import { analyzeActivePlay } from '../../rally/analyze-active-play';
+import { automaticReplay, automaticReplayStages, createFlowRunner, type AutomaticReplayUpdate } from '../../../flow/badminton/automatic';
 import { recordingSource } from './recording';
 
-export type { AutomaticReplayUpdate } from '../stages/automatic-replay';
+export type { AutomaticReplayUpdate } from '../../../flow/badminton/automatic';
 
 /** Execute the trusted preset while forwarding the established replay worker results directly. */
 export async function startAutomaticReplay(
@@ -26,7 +27,14 @@ export async function startAutomaticReplay(
     if (!closed && !signal.aborted && !stageSignal.aborted) publish(update);
   }
 
-  const definitions = automaticReplayStages(media, source, send, packagedAssets);
+  const definitions = automaticReplayStages({
+    source, frames,
+    detectCourt: (stageSignal) => detectCourt(media, stageSignal),
+    trackPlayers: async (court, progress, stageSignal) =>
+      trackPlayers(media, court, progress, stageSignal, await packagedAssets(stageSignal)),
+    analyzeActivePlay: async (court, publish, stageSignal) =>
+      analyzeActivePlay(media, court, publish, stageSignal, await packagedAssets(stageSignal)),
+  }, send);
   const runner = createFlowRunner(new Map(definitions.map((node) => [node.id, node])), { source, frames },
     { preset: automaticReplay.id }, { concurrency: packagedApp ? 1 : 2, cacheResults: false });
   const cancel = () => runner.cancel();

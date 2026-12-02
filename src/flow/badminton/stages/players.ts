@@ -1,12 +1,10 @@
-import { finitePoint } from '../../../geometry/projective';
-import { createPlayerTracker } from '../../players/assemble-player-tracks';
-import { mediaOutcome, type RecordingProvider } from '../browser/recording';
+import { indexedFrames, referencedTracks, type RecordingProvider } from '../host.js';
 import type {
   DetectedCourt, FlowContext, FlowNet, FlowParameters, FlowSource, FramePlan, PlayerDetectionSample,
   PlayerDetectorId, PlayerFrameEvidence,
-} from '../contracts';
-import { defineNode, numberSettings } from '../registry';
-import { verifyFrameEvidence } from './frames';
+} from '../contracts.js';
+import { defineNode, numberSettings } from '../registry.js';
+import { finitePoint, verifyFrameEvidence } from './frames.js';
 
 const emptySettings = numberSettings();
 const detectorSettings = numberSettings({
@@ -49,13 +47,15 @@ export function playerStages(recording: RecordingProvider) {
         net?: FlowNet;
       },
       params: FlowParameters, { signal, onProgress }: FlowContext,
-    ) => mediaOutcome(async () => {
-      const { indexedFrames, host, source } = recording();
-      const selected = indexedFrames(plan.players);
+    ) => {
+      const host = recording();
+      const selected = indexedFrames(host.frames, plan.players);
       const settings = { id, scoreThreshold: Number(params.scoreThreshold), maxResults: Number(params.maxResults) };
-      const rows = verifyFrameEvidence(await host.detect(courtWithNet(court, net), selected, evidence, settings, signal, onProgress), selected);
-      return verifyBoxes(rows, evidence, source);
-    }),
+      const outcome = await host.detectPlayers(courtWithNet(court, net), selected, evidence, settings, signal, onProgress);
+      if (outcome.status !== 'ok') return outcome;
+      const rows = verifyFrameEvidence(outcome.value, selected);
+      return { status: 'ok' as const, value: verifyBoxes(rows, evidence, host.source) };
+    },
   });
   return [
     defineNode({
@@ -75,18 +75,13 @@ export function playerStages(recording: RecordingProvider) {
       algorithms: { 'near-side-identity': {
         version: 1, settings: emptySettings,
         run({ detections, court, net }) {
-          const { frames, frameRefs } = recording();
-          const startUs = frames[0].presentationUs;
-          const endUs = frames.at(-1)!.presentationUs;
-          const tracker = endUs - startUs >= 750_000
-            ? createPlayerTracker(court.corners, startUs, { netY: courtWithNet(court, net).netY }) : null;
-          for (const { frameId, timeUs, players, offset, cutBefore } of detections) {
-            if (offset !== null) tracker?.addFrame({ frameId, timeUs, players, cutBefore });
-          }
-          const result = tracker?.snapshot(endUs, true) ?? { status: 'unavailable', reason: 'insufficient-evidence' } as const;
+          const host = recording();
+          const startUs = host.frames[0].presentationUs;
+          const endUs = host.frames.at(-1)!.presentationUs;
+          if (endUs - startUs < 750_000) return { status: 'insufficient-evidence', reason: 'insufficient-evidence' };
+          const result = host.trackPlayers(courtWithNet(court, net), detections.filter(({ offset }) => offset !== null), startUs, endUs);
           if (result.status !== 'tracked') return { status: 'insufficient-evidence', reason: result.reason };
-          const positions = new Set(result.tracks.tracks.flatMap(({ marks }) => marks.map(({ time }) => time)));
-          return { status: 'ok', value: { result, sourceFrames: frameRefs.filter(({ presentationUs }) => positions.has(presentationUs)) } };
+          return { status: 'ok', value: referencedTracks(host.frames, result) };
         },
       } },
     }),

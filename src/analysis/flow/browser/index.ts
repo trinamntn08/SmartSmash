@@ -1,18 +1,16 @@
 import { flowBuild } from 'virtual:smartsmash-flow-build';
 import type { PresentationReviewMedia } from '../../../media/contracts';
-import { createPlayerAnalysisHost } from '../../players/player-flow';
 import { defaultPlayerIdentityTuning } from '../../players/player-identity';
 import { maxGroundGapUs } from '../../players/player-movement';
-import { createFlowRunner } from '../run-flow';
-import { analysisFlowCatalog, createStageRegistry, validateAnalysisFlow } from '../stages';
-import { openFlowRecording } from './recording';
+import { analysisFlowCatalog, createFlowRunner, createStageRegistry, validateAnalysisFlow } from '../../../flow/badminton';
+import { openBrowserStageHost } from './services';
 
 export { analysisFlowCatalog, validateAnalysisFlow };
 
 export function createAnalysisFlow(media: PresentationReviewMedia, { inspection = false } = {}) {
-  const recording = openFlowRecording(media, createPlayerAnalysisHost(media));
-  const registry = createStageRegistry(() => recording);
-  const { source, frames, host } = recording;
+  const host = openBrowserStageHost(media);
+  const registry = createStageRegistry(() => host);
+  const { source, frames } = host;
   const runner = createFlowRunner(registry, { source, frames }, {
     qualification: 'development', runtime: 'browser-webcodecs', browser: navigator.userAgent,
     ...flowBuild, build: 'smartsmash-badminton-flow-v1',

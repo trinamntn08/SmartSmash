@@ -1,7 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import type { FlowGraph, FlowNode, FlowNodeOption, Json, VersionRef } from '../analysis/flow/contracts';
-import { fullBadmintonFlow, nearSideFlow } from '../analysis/flow/preset';
-import { readFlowGraph } from '../analysis/flow/validate-flow';
+import { readFlowGraph, type FlowGraph, type FlowNode, type Json, type VersionRef } from '../flow';
+import { fullBadmintonFlow, nearSideFlow, type FlowNodeOption } from '../flow/badminton';
 
 const contractLabels: Readonly<Record<string, string>> = {
   'recording.input': 'Recording', 'frames.plan': 'Frame sampling', 'court.fit': 'Court fit',

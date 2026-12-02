@@ -1,15 +1,15 @@
-import type { Endpoint, FlowGraph, FlowNode, FlowParameters, Json, VersionRef } from './contracts';
-import type { NodeDefinition } from './registry';
+import type { Endpoint, FlowGraph, FlowNode, FlowParameters, Json, VersionRef } from './contracts.js';
+import type { NodeDefinition } from './registry.js';
 
-export interface CompiledNode {
+export interface CompiledNode<Ports, Context> {
   readonly node: FlowNode;
-  readonly definition: NodeDefinition;
-  readonly algorithm: NonNullable<ReturnType<NodeDefinition['algorithms']['get']>>;
+  readonly definition: NodeDefinition<Ports, Context>;
+  readonly algorithm: NonNullable<ReturnType<NodeDefinition<Ports, Context>['algorithms']['get']>>;
   readonly producers: ReadonlyMap<string, string>;
 }
 
-export type CompiledFlow =
-  | { readonly ok: true; readonly graph: FlowGraph; readonly order: readonly CompiledNode[] }
+export type CompiledFlow<Ports, Context> =
+  | { readonly ok: true; readonly graph: FlowGraph; readonly order: readonly CompiledNode<Ports, Context>[] }
   | { readonly ok: false; readonly diagnostics: readonly string[] };
 
 const idPattern = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}$/;
@@ -36,7 +36,7 @@ export function readFlowGraph(value: unknown): FlowGraph {
   if (!record(value) || value.schemaVersion !== 1 || !identifier(value.id)
     || !Array.isArray(value.nodes) || value.nodes.length < 1 || value.nodes.length > 64
     || !Array.isArray(value.edges) || value.edges.length > 256) {
-    throw new Error('Choose a SmartSmash graph with schema version 1 and 1 to 64 nodes.');
+    throw new Error('Choose a graph with schema version 1 and 1 to 64 nodes.');
   }
   const nodes = value.nodes.map((item: unknown): FlowNode => {
     if (!record(item) || !identifier(item.id) || !version(item.contract) || !version(item.algorithm) || !parameters(item.params)) {
@@ -58,7 +58,7 @@ export function readFlowGraph(value: unknown): FlowGraph {
   return { schemaVersion: 1, id: value.id, nodes, edges };
 }
 
-export function compileFlow(input: unknown, registry: ReadonlyMap<string, NodeDefinition>): CompiledFlow {
+export function compileFlow<Ports, Context>(input: unknown, registry: ReadonlyMap<string, NodeDefinition<Ports, Context>>): CompiledFlow<Ports, Context> {
   let graph: FlowGraph;
   try {
     graph = readFlowGraph(input);
@@ -67,7 +67,7 @@ export function compileFlow(input: unknown, registry: ReadonlyMap<string, NodeDe
   }
 
   const diagnostics: string[] = [];
-  const nodes = new Map<string, CompiledNode & { producers: Map<string, string> }>();
+  const nodes = new Map<string, CompiledNode<Ports, Context> & { producers: Map<string, string> }>();
   const seen = new Set<string>();
   for (const node of graph.nodes) {
     if (seen.has(node.id)) {

@@ -1,4 +1,7 @@
+import type { LineProbe } from '../../flow/badminton';
 import type { Point } from '../../geometry/projective';
+
+export type { LineProbe } from '../../flow/badminton';
 
 export interface CourtEvidence {
   readonly width: number;
@@ -11,12 +14,6 @@ export interface ImageLine {
   readonly x: number;
   readonly y: number;
   readonly offset: number;
-}
-
-export interface LineProbe {
-  readonly x: number;
-  readonly y: number;
-  readonly side: number;
 }
 
 const vicinity = [-2, -1, 0, 1, 2].flatMap((y) => [-2, -1, 0, 1, 2]

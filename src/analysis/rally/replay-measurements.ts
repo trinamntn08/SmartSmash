@@ -1,25 +1,9 @@
+import type { ContactAnalysis } from '../../flow/badminton';
 import type { ReplaySpeedWindow } from '../../measurement/automatic-speed';
 import type { IndexedFrame } from '../../measurement/contracts';
 import { isMeasurementFrame, MAX_MEASUREMENT_GAP_US } from '../../measurement/timing';
 
-export interface ContactEvent {
-  readonly timeUs: number;
-  readonly earliestUs: number;
-  readonly latestUs: number;
-  readonly frameId: string;
-  readonly kind: 'serve' | 'return';
-  readonly side: 'near' | 'far' | null;
-  readonly confidence: 'high' | 'medium';
-  readonly evidence: readonly string[];
-}
-
-export interface ContactAnalysis {
-  readonly qualification: 'development' | 'qualified';
-  readonly reviewedThroughUs: number | null;
-  readonly complete: boolean;
-  readonly partialFromUs: number | null;
-  readonly events: readonly ContactEvent[];
-}
+export type { ContactEvent, ContactAnalysis } from '../../flow/badminton';
 
 export type ShotCountView =
   | { readonly status: 'analyzing' }

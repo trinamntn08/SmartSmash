@@ -1,12 +1,12 @@
-import type { RecordingProvider } from '../browser/recording';
-import type { FlowNodeOption } from '../contracts';
-import { compileFlow } from '../validate-flow';
-import { courtFitStage, netStage } from './court';
-import { frameAlignmentStage, recordingStages } from './frames';
-import { playerStages } from './players';
-import { rallyStages } from './rally';
-import { replayOutputStage } from './replay';
-import { shuttleStages } from './shuttle';
+import type { RecordingProvider } from '../host.js';
+import type { FlowNodeOption } from '../contracts.js';
+import { compileFlow } from '../../index.js';
+import { courtFitStage, netStage } from './court.js';
+import { frameAlignmentStage, recordingStages } from './frames.js';
+import { playerStages } from './players.js';
+import { rallyStages } from './rally.js';
+import { replayOutputStage } from './replay.js';
+import { shuttleStages } from './shuttle.js';
 
 export function createStageRegistry(recording: RecordingProvider) {
   const definitions = [

@@ -14,4 +14,6 @@ Use a SmartSmash-owned graph schema with explicit contracts, algorithm versions 
 
 ## Consequences
 
+The portable engine owns graph validation, scheduling and caching. The badminton module owns schema names, presets and replay projection. SmartSmash implements their host contracts for browser and packaged replay. An isolated Node consumer compiles and runs the same source tree to verify this dependency direction. [Module entry points](../../src/flow/README.md) · [Portability test](../../tests/unit/flow-portability.test.ts)
+
 Swapping a detector preserves the selected recording, timeline and court evidence. The worker re-decodes pixels for a different inference pass and reuses the parsed source and model. The same flow can be composed by other hosts after capability and frame-mapping checks. Browser comparisons remain development evidence until validated for the intended product use. [Implementation and evidence](../plans/analysis-flow.md)

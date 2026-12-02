@@ -1,4 +1,4 @@
-import type { Endpoint, FlowGraph, FlowNode, FlowParameters, PlayerDetectorId } from './contracts';
+import type { Endpoint, FlowGraph, FlowNode, FlowParameters, PlayerDetectorId } from './contracts.js';
 
 const node = (id: string, contract: string, algorithm: string, params: FlowParameters = {}): FlowNode => ({
   id, contract: { id: contract, version: 1 }, algorithm: { id: algorithm, version: 1 }, params,

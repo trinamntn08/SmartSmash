@@ -104,6 +104,8 @@ The player and shuttle branches can run independently through candidate detectio
 
 ### Module layout and ownership
 
+The layout below was the original design. The implemented graph engine and badminton stages now live in the [portable flow module](../../src/flow/README.md).
+
 | Proposed path | Responsibility |
 | --- | --- |
 | `src/analysis/flow/` | `contracts.ts`, `registry.ts`, `validate-flow.ts`, `run-flow.ts` and `presets/near-side-v1.ts`. Store the graph and its contracts, validate it, schedule nodes and cache compact artifacts. The runner receives a registry and host services and imports no React, DOM decoder, Python or concrete algorithm. |

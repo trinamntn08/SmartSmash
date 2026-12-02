@@ -1,8 +1,8 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
-import { analysisFlowCatalog as catalog, createAnalysisFlow, validateAnalysisFlow } from '../analysis/flow/browser';
-import type { Endpoint, FlowGraph, FlowNode, FlowRun } from '../analysis/flow/contracts';
-import { fullBadmintonFlow, nearSideFlow } from '../analysis/flow/preset';
+import { createAnalysisFlow } from '../analysis/flow/browser';
+import type { Endpoint, FlowGraph, FlowNode } from '../flow';
+import { analysisFlowCatalog as catalog, fullBadmintonFlow, nearSideFlow, validateAnalysisFlow, type FlowRun } from '../flow/badminton';
 import type { PresentationReviewMedia } from '../media/contracts';
 import { flowNodeLabel, saveFlowJson } from '../review/AnalysisFlowGraphEditor';
 import { useRecordingImport } from '../review/useRecordingImport';

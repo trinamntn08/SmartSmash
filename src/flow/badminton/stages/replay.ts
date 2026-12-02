@@ -1,4 +1,4 @@
-import { defineNode, numberSettings } from '../registry';
+import { defineNode, numberSettings } from '../registry.js';
 
 export const replayOutputStage = defineNode({
   id: 'replay.output', version: 1, inputs: {

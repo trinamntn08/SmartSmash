@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { FlowGraph, FlowRun, FlowSource } from '../../src/analysis/flow/contracts';
-import { defineNode, numberSettings } from '../../src/analysis/flow/registry';
-import { createFlowRunner } from '../../src/analysis/flow/run-flow';
-import { compileFlow } from '../../src/analysis/flow/validate-flow';
+import type { FlowGraph, FlowRun, FlowSource } from '../../src/flow/badminton';
+import { defineNode } from '../../src/flow/badminton';
+import { numberSettings } from '../../src/flow';
+import { createFlowRunner } from '../../src/flow/badminton';
+import { compileFlow } from '../../src/flow';
 
 const source: FlowSource = {
   sourceSha256: 'a'.repeat(64), trackId: 1, byteLength: 100, framingId: 'framing', codec: 'avc1.640028',

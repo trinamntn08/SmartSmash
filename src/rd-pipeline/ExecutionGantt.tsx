@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import type { FlowNodeReport, FlowRun } from '../analysis/flow/contracts';
+import type { FlowNodeReport } from '../flow';
+import type { FlowRun } from '../flow/badminton';
 import { flowNodeLabel } from '../review/AnalysisFlowGraphEditor';
 
 export const reportLabels: Record<FlowNodeReport['status'], string> = {
