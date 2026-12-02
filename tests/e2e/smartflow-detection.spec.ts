@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
-import type { BadmintonStageHost, FlowRun, PlayerDetectionSample } from '../../src/analysis/badminton';
+import { nearSideFlow, type BadmintonStageHost, type FlowRun, type PlayerDetectionSample } from '../../src/analysis/badminton';
 
 const recording = fileURLToPath(new URL('../../.tmp/browser-fixtures/fragmented-avc.mp4', import.meta.url));
 
@@ -54,13 +54,16 @@ function progressiveHost(): Partial<BadmintonStageHost> {
   };
 }
 
-test('shows sampled boxes and supported player labels as alignment, detection, tracking and replay overlap', async ({ page }) => {
+test.beforeEach(async ({ page }) => {
   await page.route(/\/src\/analysis\/flow\/browser\/services\.ts(?:\?t=\d+)?$/, (route) => route.fulfill({
     contentType: 'text/javascript',
     body: `import { openBrowserStageHost as realHost } from '/src/analysis/flow/browser/services.ts?original';
       export function openBrowserStageHost(media) { return { ...realHost(media), ...(${progressiveHost.toString()})() }; }`,
   }));
   await page.goto('/rd-pipeline.html');
+});
+
+test('shows sampled boxes and supported player labels as alignment, detection, tracking and replay overlap', async ({ page }) => {
   await page.getByLabel('Local MP4', { exact: true }).setInputFiles(recording);
   const run = page.getByRole('button', { name: 'Run analysis', exact: true });
   const detector = page.getByRole('button', { name: 'Select Player detection (people) in run' });
@@ -95,7 +98,7 @@ test('shows sampled boxes and supported player labels as alignment, detection, t
   const field = page.getByRole('spinbutton', { name: 'Frame number' });
   await field.fill('2');
   await field.press('Enter');
-  await expect(page.getByText('The selected step has no sample on this frame.')).toBeVisible();
+  await expect(page.getByText('Person boxes are available on detection samples only.')).toBeVisible();
   await expect(boxes).toHaveCount(0);
   await field.fill('12');
   await field.press('Enter');
@@ -107,6 +110,30 @@ test('shows sampled boxes and supported player labels as alignment, detection, t
   await expect(player).toBeVisible();
   await expect(replayOutput.locator('pre')).toContainText(/"trackedThroughUs": [1-9]\d*/);
   for (const step of [alignment, detector, tracking, replay]) await expect(step).toContainText('Running');
+  for (const step of [alignment, detector]) {
+    await step.press('Enter');
+    await expect(boxes).toHaveAttribute('data-frame-id', firstFrameId);
+    await expect(player).toBeVisible();
+  }
+  await alignment.press('Enter');
+  await field.fill('2');
+  await field.press('Enter');
+  await expect(player).toBeVisible();
+  await expect(boxes).toHaveCount(0);
+  const nearest = page.getByRole('button', { name: 'Nearest frame with boxes' });
+  await nearest.press('Enter');
+  await expect(frame).toHaveAttribute('data-frame-id', firstFrameId);
+  await expect(boxes).toHaveAttribute('data-frame-id', firstFrameId);
+  await field.fill('55');
+  await field.press('Enter');
+  await expect(page.getByText(/^Player tracking has reached/)).toBeVisible();
+  await expect(player).toHaveCount(0);
+  await expect(boxes).toHaveCount(0);
+  await nearest.press('Enter');
+  await expect(boxes).toBeVisible();
+  await expect(player).toBeVisible();
+  await field.fill('1');
+  await field.press('Enter');
   const source = page.getByRole('button', { name: 'Select Recording (recording) in run' });
   await source.press('Enter');
   await expect(player).toHaveCount(0);
@@ -195,4 +222,34 @@ test('shows sampled boxes and supported player labels as alignment, detection, t
   await expect(page.getByLabel('Results display')).toHaveValue('results');
   await expect(results.getByText('Open a recording to see player results.')).toBeVisible();
   await expect(panelDisplay.locator('optgroup[label="Open alongside"]')).toHaveCount(0);
+});
+
+test('keeps competing player branches separate while inspecting their shared alignment', async ({ page }) => {
+  const extra = { ...nearSideFlow.nodes.find(({ id }) => id === 'people')!, id: 'alternate' };
+  const graph = {
+    ...nearSideFlow, nodes: [...nearSideFlow.nodes, extra],
+    edges: [...nearSideFlow.edges, ...nearSideFlow.edges.filter(({ to }) => to.node === 'people')
+      .map(({ from, to }) => ({ from, to: { ...to, node: extra.id } }))],
+  };
+  await page.getByLabel('Workspace JSON', { exact: true }).setInputFiles({
+    name: 'two-detectors.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(graph)),
+  });
+  await page.getByLabel('Local MP4', { exact: true }).setInputFiles(recording);
+  await page.getByRole('button', { name: 'Run analysis', exact: true }).click();
+  const boxes = page.getByRole('img', { name: '1 person box', exact: true });
+  const player = page.locator('.rally-player-pin .player-tag');
+  await expect(boxes).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('extend-alignment')));
+  await expect(player).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('finish-alignment')));
+  await expect(page.getByText('Analysis complete.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Select Alignment and cuts (alignment) in run' }).press('Enter');
+  await expect(page.getByText('Select a Player detection step to see boxes for its branch.')).toBeVisible();
+  await expect(boxes).toHaveCount(0);
+  await expect(player).toHaveCount(0);
+  await page.getByRole('button', { name: 'Select Player detection (alternate) in run' }).press('Enter');
+  await expect(boxes).toBeVisible();
+  await expect(player).toHaveCount(0);
+  await page.getByRole('button', { name: 'Select Player detection (people) in run' }).press('Enter');
+  await expect(player).toBeVisible();
 });

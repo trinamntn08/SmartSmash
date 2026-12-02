@@ -77,7 +77,7 @@ Choose **File → Open recording…**, select a local AVC recording and click **
 
 The **Frame viewer** follows the step you select in the graph or **Execution Gantt**. Select **Recording** for the original picture. Choose **Results** in a panel’s display dropdown to see player distances, coverage and the court map for the current video frame. To keep the existing panels open, choose **Add Results panel** under **Open alongside** in the same dropdown. SmartFlow remembers the arrangement when you reopen it.
 
-Use **Previous sample** and **Next sample** above the video to jump to a processed frame. The court outline appears when the fit is ready. **Player detection** processes aligned samples and **Player tracking** follows those detections. Player labels and movement estimates appear as identities become available. The replay step completes when all connected inputs have settled.
+While inspecting **Alignment and cuts** or **Player detection**, the viewer shows person boxes on sampled frames and player labels wherever the connected tracker has a supported position. Choose **Nearest frame with boxes** to jump to the closest processed frame with a detection. **Previous sample** and **Next sample** step through the selected node’s samples. If a custom graph connects multiple detectors to the same alignment, select the detector you want to inspect.
 
 ## Local R&D viewer
 
