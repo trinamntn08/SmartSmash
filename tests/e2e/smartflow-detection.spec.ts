@@ -70,7 +70,7 @@ test('shows sampled boxes and supported player labels as alignment, detection, t
   const player = page.locator('.rally-player-pin .player-tag').filter({ hasText: 'Player 1' });
   const boxes = page.getByRole('img', { name: '1 person box', exact: true });
   const frame = page.getByTestId('review-frame');
-  const addPanel = page.getByRole('combobox', { name: 'Add panel' });
+  const panelDisplay = page.getByLabel('Pipeline graph display', { exact: true });
   const results = page.getByRole('region', { name: 'Results', exact: true });
   await run.click();
   await detector.press('Enter');
@@ -110,7 +110,7 @@ test('shows sampled boxes and supported player labels as alignment, detection, t
   const source = page.getByRole('button', { name: 'Select Recording (recording) in run' });
   await source.press('Enter');
   await expect(player).toHaveCount(0);
-  await addPanel.selectOption({ label: 'Results' });
+  await panelDisplay.selectOption({ label: 'Add Results panel' });
   await expect(source).toHaveAttribute('aria-pressed', 'true');
   await expect(player).toHaveCount(0);
   await expect(results.getByText('Player 1', { exact: true })).toBeVisible();
@@ -147,7 +147,8 @@ test('shows sampled boxes and supported player labels as alignment, detection, t
   await expect(page.getByText(/^Player tracking has reached/)).toBeVisible();
   await expect(results.getByText('Distance estimates will appear when tracking reaches this frame.')).toBeVisible();
   await expect(results.getByRole('region', { name: 'Court map' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Cancel run', exact: true }).click();
+  await expect(run).toHaveCount(0);
+  await page.getByRole('button', { name: 'Cancel analysis', exact: true }).click();
   await expect(page.getByText('Analysis cancelled.', { exact: true })).toBeVisible();
   await field.fill('1');
   await field.press('Enter');
@@ -163,7 +164,8 @@ test('shows sampled boxes and supported player labels as alignment, detection, t
   await page.evaluate(() => window.dispatchEvent(new Event('finish-alignment')));
   await expect(page.getByText('Analysis complete.', { exact: true })).toBeVisible();
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export diagnostics', exact: true }).click();
+  await page.getByRole('button', { name: 'File', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Export diagnostics', exact: true }).click();
   const trace: FlowRun = JSON.parse(await readFile(await (await download).path(), 'utf8'));
   const alignmentEnd = trace.nodes.find(({ id }) => id === 'alignment')!.finishedMs!;
   for (const step of ['people', 'tracks', 'replay']) {
@@ -178,7 +180,7 @@ test('shows sampled boxes and supported player labels as alignment, detection, t
   await expect(player).toBeVisible();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page.getByLabel('Close Results panel').click();
-  await addPanel.selectOption({ label: 'Results' });
+  await panelDisplay.selectOption({ label: 'Add Results panel' });
   const pause = page.getByRole('button', { name: 'Pause', exact: true });
   await expect(pause).toBeVisible();
   await pause.click();
@@ -192,5 +194,5 @@ test('shows sampled boxes and supported player labels as alignment, detection, t
   await page.reload();
   await expect(page.getByLabel('Results display')).toHaveValue('results');
   await expect(results.getByText('Open a recording to see player results.')).toBeVisible();
-  await expect(addPanel).toBeDisabled();
+  await expect(panelDisplay.locator('optgroup[label="Open alongside"]')).toHaveCount(0);
 });

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import type { FlowGraph } from '../../src/flow';
 import { fullBadmintonFlow, nearSideFlow, type FlowRun } from '../../src/analysis/badminton';
 
@@ -24,15 +24,54 @@ async function openWorkspace(page: Page, workspace: unknown) {
   });
 }
 
-async function downloadJson(page: Page, button: Locator) {
+async function downloadJson(page: Page, command: string) {
+  await page.getByRole('button', { name: 'File', exact: true }).click();
   const pending = page.waitForEvent('download');
-  await button.click();
+  await page.getByRole('menuitem', { name: command, exact: true }).click();
   return JSON.parse(await readFile((await (await pending).path())!, 'utf8'));
 }
 
-test('shows the active preset after switching, editing and restoring the graph', async ({ page }) => {
+test('opens files and exports the graph from the keyboard-accessible File menu', async ({ page }) => {
   await page.goto('/rd-pipeline.html');
-  const presets = page.getByRole('combobox', { name: 'Graph preset' });
+  const file = page.getByRole('button', { name: 'File', exact: true });
+  const menu = page.getByRole('menu', { name: 'File' });
+  const openRecording = menu.getByRole('menuitem', { name: 'Open recording…' });
+  const openWorkspace = menu.getByRole('menuitem', { name: 'Open workspace…' });
+  const exportGraph = menu.getByRole('menuitem', { name: 'Export graph JSON' });
+  const header = page.locator('.pipeline-header');
+  await expect(header.getByRole('combobox')).toHaveCount(1);
+  await expect(header.getByRole('button')).toHaveCount(2);
+  await expect(menu).toBeHidden();
+  await file.press('ArrowDown');
+  await expect(openRecording).toBeFocused();
+  await expect(menu.getByRole('menuitem', { name: 'Export diagnostics' })).toBeDisabled();
+  await openRecording.press('ArrowDown');
+  await expect(openWorkspace).toBeFocused();
+  await openWorkspace.press('Escape');
+  await expect(file).toBeFocused();
+  await expect(menu).toBeHidden();
+
+  await file.press('Enter');
+  await openRecording.press('End');
+  await expect(exportGraph).toBeFocused();
+  const download = page.waitForEvent('download');
+  await exportGraph.press('Enter');
+  expect(JSON.parse(await readFile((await (await download).path())!, 'utf8'))).toEqual(nearSideFlow);
+  await expect(file).toBeFocused();
+  await file.click();
+  await page.getByRole('heading', { name: 'SmartFlow', exact: true }).click();
+  await expect(menu).toBeHidden();
+
+  await file.click();
+  const choose = page.waitForEvent('filechooser');
+  await openRecording.click();
+  await (await choose).setFiles(recording);
+  await expect(page.getByRole('button', { name: 'Run analysis', exact: true })).toBeEnabled();
+});
+
+test('shows the active workflow after switching, editing and restoring the graph', async ({ page }) => {
+  await page.goto('/rd-pipeline.html');
+  const presets = page.getByRole('combobox', { name: 'Analysis workflow' });
   const selected = presets.locator('option:checked');
   await expect(selected).toHaveText('Near-side players');
   await presets.focus();
@@ -110,7 +149,7 @@ test('shows and edits graph connections before loading a recording, then runs th
   await page.mouse.up();
   await expect(slowNode).not.toHaveAttribute('style', previousPosition!);
 
-  const saved = await downloadJson(page, page.getByRole('button', { name: 'Save workspace', exact: true }));
+  const saved = await downloadJson(page, 'Save workspace');
   expect(saved).toMatchObject({ workspaceVersion: 1, graph: { edges: [...preset.edges,
     { from: { node: 'source', port: 'source' }, to: { node: 'slow', port: 'source' } },
   ] } });
@@ -134,7 +173,7 @@ test('shows and edits graph connections before loading a recording, then runs th
   await expect(graph.locator('[data-node-id="fast"]')).toHaveAttribute('data-active', 'true');
   await expect(frame).toHaveAttribute('data-frame-id', frameId!);
 
-  const trace = await downloadJson(page, page.getByRole('button', { name: 'Export diagnostics', exact: true }));
+  const trace = await downloadJson(page, 'Export diagnostics');
   const nodes: FlowRun['nodes'] = trace.nodes;
   expect(nodes.map(({ id }) => id)).toEqual(['source', 'fast', 'slow']);
   const [record, first, second] = nodes;
@@ -144,7 +183,7 @@ test('shows and edits graph connections before loading a recording, then runs th
 
   await run.click();
   await expect(graph.locator('[data-node-id="slow"]')).toHaveAttribute('data-status', 'reused');
-  const cached = await downloadJson(page, page.getByRole('button', { name: 'Export diagnostics', exact: true }));
+  const cached = await downloadJson(page, 'Export diagnostics');
   expect((cached.nodes as FlowRun['nodes']).every((node) => node.status === 'reused' && node.startedMs === undefined)).toBe(true);
 
   await page.goto('/');

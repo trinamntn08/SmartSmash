@@ -6,7 +6,7 @@ The portable graph engine lives in `src/flow/`. SmartSmash owns its badminton st
 
 ### Analysis flow and R&D hosts
 
-- SmartFlow lists **Results** in the panel dropdowns. **Add panel** opens player distances, coverage and the court map alongside the graph, viewer, Gantt and inspector. [Results panel](plans/rd-pipeline-builder.md#results-panel)
+- SmartFlow’s toolbar includes **File**, **Analysis workflow** and one button to run or cancel analysis. Panel dropdowns can replace a view or open **Results** alongside the four existing views. [SmartFlow guide](../DEVELOPMENT.md#local-smartflow)
 - SmartFlow shows the active preset in the dropdown after selection and reopening. Edited graphs show **Custom graph**. Chrome verified both presets, undo and workspace restore. All 35 Chrome tests passed with progressive tracking and the preset fix together.
 - SmartFlow tracks players as aligned detections arrive and shows their labels through Replay overlays. On a 5,445-frame recording, the first near-side player label appeared 10.95 seconds into the run while alignment, detection, tracking and replay were all running. [Progressive tracking and replay](plans/progressive-tracking-replay.md)
 - SmartFlow starts player detection as alignment publishes sampled frames. On a 5,445-frame recording, the first five boxes appeared 8.55 seconds into the run while alignment continued. Both the detector and replay nodes expose exact-frame boxes during the run. [Progressive player detection](plans/progressive-player-detection.md)

@@ -75,12 +75,12 @@ test('recovers from an unreadable saved workspace and remembers the next edit', 
 test('replaces, adds and closes dock panels and restores an older Results layout', async ({ page }) => {
   await page.goto('/rd-pipeline.html');
   await expect(page.getByRole('button', { name: 'Results', exact: true })).toHaveCount(0);
-  const addPanel = page.getByLabel('Add panel', { exact: true });
+  const panelDisplay = page.getByLabel('Pipeline graph display', { exact: true });
   await page.getByLabel('Step inspector display').selectOption({ label: 'Results' });
   await expect(page.getByLabel('Step inspector display')).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Results', exact: true })).toHaveCSS('grid-area', 'inspector-slot');
-  await addPanel.selectOption({ label: 'Step inspector' });
-  await expect(addPanel).toBeDisabled();
+  await panelDisplay.selectOption({ label: 'Add Step inspector panel' });
+  await expect(panelDisplay.locator('optgroup[label="Open alongside"]')).toHaveCount(0);
   await page.getByLabel('Close Results panel').click();
   await page.reload();
   await expect(page.getByLabel('Step inspector display')).toHaveValue('inspector');
@@ -92,7 +92,7 @@ test('replaces, adds and closes dock panels and restores an older Results layout
   });
   await expect(page.getByLabel('Results display')).toHaveValue('results');
   await expect(page.getByLabel('Frame viewer display')).toHaveValue('viewer');
-  await expect(addPanel).toBeDisabled();
+  await expect(panelDisplay.locator('optgroup[label="Open alongside"]')).toHaveCount(0);
 });
 
 test('preserves canvas movement beyond the bounds applied to imported files', async ({ page }) => {

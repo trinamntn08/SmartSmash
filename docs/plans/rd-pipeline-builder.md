@@ -36,11 +36,19 @@ An exported seven-node workspace matched its original JSON after closing and reo
 
 ## Results panel
 
-The panel picker includes **Results**. It shares the viewer’s current frame and the active analysis run, so player distances and the court map can update alongside the graph, video, Gantt and inspector. **Add panel** opens a fifth view on the right. The workspace saves the chosen panels and their order. The previous full-screen Results setting opens with Results docked.
+The panel picker includes **Results**. It shares the viewer’s current frame and the active analysis run, so player distances and the court map can update alongside the graph, video, Gantt and inspector. Each panel’s picker can open a fifth view on the right. The workspace saves the chosen panels and their order. The previous full-screen Results setting opens with Results docked.
 
 On the 5,445-frame recording, all five views fit together at 1900 × 1000 and 1440 × 900. With Recording selected, seeking beyond the tracked interval hid the player map and returning to frame 6 restored it. Chrome used one video element. An exported four-panel workspace reopened with its original positions and 53% zoom, and all five panels returned after saving the new arrangement. The Chrome regressions also cover swapping Results into the inspector’s slot, closing and reopening panels during playback, and the stacked mobile layout.
 
 Type checking, all 36 Chrome tests, the production build and the SmartFlow build passed.
+
+## Toolbar
+
+The toolbar groups file operations in **File**. **Analysis workflow** selects the graph, and the run button changes to **Cancel analysis** while the graph is executing. Each panel’s display picker lists closed views under **Open alongside**.
+
+On the 5,445-frame recording, the toolbar occupied one 59-pixel row at 1440 × 900. Chrome opened the recording through File, added a fifth panel, cancelled the run during player detection, exported its cancelled diagnostic trace and started a new run. Keyboard checks covered menu navigation, dismissal and focus returning to File.
+
+Type checking and both builds passed. All 37 Chrome tests passed across the suite and the targeted rerun of the File menu test.
 
 ## Handoff
 

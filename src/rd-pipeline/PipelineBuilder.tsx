@@ -7,6 +7,7 @@ import { analysisFlowCatalog as catalog, fullBadmintonFlow, nearSideFlow, valida
 import type { PresentationReviewMedia } from '../media/contracts';
 import { flowNodeLabel, saveFlowJson } from '../review/AnalysisFlowGraphEditor';
 import { useRecordingImport } from '../review/useRecordingImport';
+import { FileMenu } from './FileMenu';
 import { ExecutionGantt } from './ExecutionGantt';
 import { PipelineCanvas } from './PipelineCanvas';
 import { PipelineViewer } from './PipelineViewer';
@@ -177,7 +178,14 @@ export function PipelineBuilder() {
     }
   }
 
-  function switchDisplay(slot: number, panel: Display) {
+  function changePanel(slot: number, choice: string) {
+    const added = closedPanels.find((id) => choice === `add:${id}`);
+    if (added) {
+      setWorkspace((previous) => previous.panels.includes(added) ? previous : { ...previous, panels: [...previous.panels, added] });
+      return;
+    }
+    const panel = panelTypes.find((id) => id === choice);
+    if (!panel) return;
     setWorkspace((previous) => {
       const panels = [...previous.panels];
       const other = panels.indexOf(panel);
@@ -250,50 +258,46 @@ export function PipelineBuilder() {
   return <main className="pipeline-app" onKeyDown={keyboard}>
     <header className="pipeline-header">
       <div className="pipeline-identity"><span className="brand-mark" aria-hidden="true" /><div><small>SmartSmash R&amp;D</small><h1>SmartFlow</h1></div></div>
-      <div className="pipeline-file-actions">
-        <button type="button" disabled={Boolean(recording.loading)} onClick={() => fileInput.current?.click()}>Load local file</button>
-        <input ref={fileInput} type="file" accept="video/mp4,.mp4" aria-label="Local MP4" hidden onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = '';
-          if (!file) return;
-          invalidateRun();
-          void recording.openRecording({ kind: 'local', recording: file, manifest: null }, () => setViewerKey((key) => key + 1));
-        }} />
-        <button type="button" onClick={() => workspaceInput.current?.click()}>Open workspace</button>
-        <input ref={workspaceInput} type="file" accept="application/json,.json" aria-label="Workspace JSON" hidden onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = '';
-          if (file) void openWorkspace(file);
-        }} />
-        <button type="button" onClick={() => saveFlowJson(`${graph.id}.workspace.json`, workspace)}>Save workspace</button>
-        <button type="button" onClick={() => saveFlowJson(`${graph.id}.json`, graph)}>Save graph JSON</button>
-      </div>
-      <select aria-label="Add panel" value="" disabled={!closedPanels.length} onChange={(event) => {
-        const panel = event.currentTarget.value as Display;
-        setWorkspace((previous) => ({ ...previous, panels: [...previous.panels, panel] }));
-      }}>
-        <option value="" disabled>Add panel</option>
-        {closedPanels.map((id) => <option key={id} value={id}>{displays[id]}</option>)}
-      </select>
-      <span className="local-status"><span aria-hidden="true" />Local session</span>
-    </header>
-    <div className="pipeline-runbar">
-      <button type="button" className="primary" disabled={!active || running || diagnostics.length > 0 || Boolean(recording.loading)}
-        onClick={() => void runAnalysis()}>Run analysis</button>
-      <button type="button" disabled={!running || cancelling} onClick={() => { setCancelling(true); active?.cancel(); }}>Cancel run</button>
-      <button type="button" disabled={!run || running} onClick={() => run && saveFlowJson(`${graph.id}.run.json`, run)}>Export diagnostics</button>
-      <label className="pipeline-preset"><span>Preset</span><select aria-label="Graph preset" value={activePreset ?? ''} onChange={(event) => {
+      <FileMenu groups={[
+        [{ label: 'Open recording…', disabled: Boolean(recording.loading), action: () => fileInput.current?.click() }],
+        [
+          { label: 'Open workspace…', action: () => workspaceInput.current?.click() },
+          { label: 'Save workspace', action: () => saveFlowJson(`${graph.id}.workspace.json`, workspace) },
+        ],
+        [
+          { label: 'Export graph JSON', action: () => saveFlowJson(`${graph.id}.json`, graph) },
+          { label: 'Export diagnostics', disabled: !run || running, action: () => run && saveFlowJson(`${graph.id}.run.json`, run) },
+        ],
+      ]} />
+      <input ref={fileInput} type="file" accept="video/mp4,.mp4" aria-label="Local MP4" hidden onChange={(event) => {
+        const file = event.currentTarget.files?.[0];
+        event.currentTarget.value = '';
+        if (!file) return;
+        invalidateRun();
+        void recording.openRecording({ kind: 'local', recording: file, manifest: null }, () => setViewerKey((key) => key + 1));
+      }} />
+      <input ref={workspaceInput} type="file" accept="application/json,.json" aria-label="Workspace JSON" hidden onChange={(event) => {
+        const file = event.currentTarget.files?.[0];
+        event.currentTarget.value = '';
+        if (file) void openWorkspace(file);
+      }} />
+      <label className="pipeline-workflow"><span>Analysis workflow</span><select value={activePreset ?? ''} onChange={(event) => {
         const preset = presets.find(({ value }) => value === event.target.value);
         if (preset) loadWorkspace({ ...defaultDocument(preset.graph), panels: workspace.panels, column: workspace.column, row: workspace.row });
       }}>
         {!activePreset && <option value="" disabled>Custom graph</option>}
         {presets.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
       </select></label>
+      <button type="button" className={running ? 'pipeline-run-action' : 'pipeline-run-action primary'}
+        disabled={running ? cancelling : !active || diagnostics.length > 0 || Boolean(recording.loading)} onClick={() => {
+          if (running) { setCancelling(true); active?.cancel(); }
+          else void runAnalysis();
+        }}>{cancelling ? 'Cancelling…' : running ? 'Cancel analysis' : 'Run analysis'}</button>
       <div className="pipeline-run-status" role="status">
         <span>{recording.loading ? 'Checking recording…' : status}</span>
         {media && <span className="pipeline-recording-name" title={media.label}>{media.label}</span>}
       </div>
-    </div>
+    </header>
     {(recording.importIssue || fileError || runError || storageIssue) && <p className="pipeline-banner" role="alert">{recording.importIssue?.message ?? (fileError || runError || storageIssue)}</p>}
     {(diagnostics.length > 0 || Boolean(run?.diagnostics?.length)) && <details className="pipeline-banner" open>
       <summary>Graph needs attention</summary>
@@ -310,8 +314,13 @@ export function PipelineBuilder() {
           style={{ gridArea: panelSlots[slot], order: slot }} aria-label={title}>
           <header className="pipeline-panel-header">
             <h2>{title}</h2>
-            <select aria-label={`${title} display`} value={id} onChange={(event) => switchDisplay(slot, event.target.value as Display)}>
-              {Object.entries(displays).map(([name, label]) => <option key={name} value={name}>{label}</option>)}
+            <select aria-label={`${title} display`} value={id} onChange={(event) => changePanel(slot, event.currentTarget.value)}>
+              <optgroup label="Show in this panel">
+                {Object.entries(displays).map(([name, label]) => <option key={name} value={name}>{label}</option>)}
+              </optgroup>
+              {closedPanels.length > 0 && <optgroup label="Open alongside">
+                {closedPanels.map((panel) => <option key={panel} value={`add:${panel}`}>Add {displays[panel]} panel</option>)}
+              </optgroup>}
             </select>
             <button type="button" className="pipeline-close-panel" title={`Close ${title} panel`} aria-label={`Close ${title} panel`}
               disabled={workspace.panels.length === 1} onClick={() => setWorkspace((previous) => ({
