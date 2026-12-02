@@ -1,4 +1,4 @@
-import type { BadmintonStageHost, FlowOutcome, FrameRef, IndexedFrame } from '../../badminton';
+import type { BadmintonStageHost, DetectedCourt, FlowOutcome, FrameRef, IndexedFrame } from '../../badminton';
 import { invertMatrix3 } from '../../../geometry/projective';
 import { readAudioTransients } from '../../../media/audio-transients';
 import type { PresentationReviewMedia } from '../../../media/contracts';
@@ -33,6 +33,7 @@ export function openBrowserStageHost(media: PresentationReviewMedia): BadmintonS
   const reference = ({ id }: IndexedFrame): FrameRef => references.get(id)!;
   // Contact geometry uses the scale of the shuttle workers, which analyse frames at a long edge of at most 960 px.
   const shuttleScale = Math.min(1, 960 / Math.max(source.width, source.height));
+  const openPlayerTracker = (court: DetectedCourt, startUs: number) => createPlayerTracker(court.corners, startUs, { netY: court.netY });
   return {
     source, frames,
     sampleCourtFrames: () => selectCourtFrames(frames).map(reference),
@@ -46,8 +47,9 @@ export function openBrowserStageHost(media: PresentationReviewMedia): BadmintonS
     prepareFrames: (...args) => mediaOutcome(() => players.prepare(...args)),
     detectPlayers: (...args) => mediaOutcome(() => players.detect(...args)),
     detectPlayersStream: (...args) => mediaOutcome(() => players.detectStream(...args)),
+    openPlayerTracker,
     trackPlayers(court, alignedDetections, startUs, endUs) {
-      const tracker = createPlayerTracker(court.corners, startUs, { netY: court.netY });
+      const tracker = openPlayerTracker(court, startUs);
       if (!tracker) return { status: 'unavailable', reason: 'insufficient-evidence' };
       for (const detection of alignedDetections) tracker.addFrame(detection);
       return tracker.snapshot(endUs, true);

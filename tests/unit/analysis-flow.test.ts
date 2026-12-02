@@ -4,6 +4,7 @@ import { defineNode } from '../../src/analysis/badminton';
 import { numberSettings } from '../../src/flow';
 import { createBadmintonRunner } from '../../src/analysis/badminton';
 import { compileFlow } from '../../src/flow';
+import { replayOutputStage } from '../../src/analysis/badminton/stages/replay';
 
 const source: FlowSource = {
   sourceSha256: 'a'.repeat(64), trackId: 1, byteLength: 100, framingId: 'framing', codec: 'avc1.640028',
@@ -45,6 +46,52 @@ function fixture() {
 }
 
 describe('analysis flow validation', () => {
+  it('previews the wired detector and removes its provisional replay evidence on failure', async () => {
+    const settings = numberSettings();
+    const record = defineNode({ id: 'record', version: 1, inputs: {}, output: { port: 'source', schema: 'recording@1' },
+      algorithms: { default: { version: 1, settings, run: () => ({ status: 'ok', value: source }) } } });
+    const sample = (timeUs: number) => ({
+      timeUs, frameId: String(timeUs), offset: null, cutBefore: false, boxes: [], players: [],
+    });
+    const finish = Promise.withResolvers<void>();
+    const detectors = defineNode({
+      id: 'detector', version: 1, inputs: {}, output: { port: 'boxes', schema: 'player-detections@1' }, algorithms: {
+        comparison: { version: 1, settings, run: () => ({ status: 'ok', value: [sample(999)] }) },
+        selected: { version: 1, settings, async run(_inputs, _params, { publishPartial }) {
+          publishPartial?.([sample(100)]);
+          await finish.promise;
+          return { status: 'execution-error', reason: 'decoder lost' };
+        } },
+      },
+    });
+    const step = (id: string, contract: string, algorithm: string) => ({
+      id, contract: { id: contract, version: 1 }, algorithm: { id: algorithm, version: 1 }, params: {},
+    });
+    const graph = {
+      id: 'live-replay', schemaVersion: 1 as const,
+      nodes: [step('source', 'record', 'default'), step('comparison', 'detector', 'comparison'),
+        step('people', 'detector', 'selected'), step('replay', 'replay.output', 'near-side-overlays')],
+      edges: [
+        { from: { node: 'source', port: 'source' }, to: { node: 'replay', port: 'source' } },
+        { from: { node: 'people', port: 'boxes' }, to: { node: 'replay', port: 'detections' } },
+      ],
+    };
+    const registry = new Map([record, detectors, replayOutputStage].map((node) => [node.id, node]));
+    const runner = createBadmintonRunner(registry, { source, frames: [] }, {}, { streaming: true, inspection: true });
+    const snapshots: FlowRun[] = [];
+    const run = runner.run(graph, (snapshot) => snapshots.push(snapshot));
+    try {
+      await expect.poll(() => snapshots.some(({ nodes, replay }) =>
+        nodes.find(({ id }) => id === 'replay')?.status === 'running' && replay?.sampledThroughUs === 100)).toBe(true);
+    } finally { finish.resolve(); }
+    const final = await run;
+    expect(snapshots.some(({ replay }) => replay?.sampledThroughUs === 999)).toBe(false);
+    expect(snapshots.some(({ nodes, replay }) => nodes.find(({ id }) => id === 'people')?.status === 'failed'
+      && replay?.sampledThroughUs === 100)).toBe(false);
+    expect(final.replay).toEqual({ hasCourt: false, sampledThroughUs: null, trackedThroughUs: null });
+    expect(final.nodes.find(({ id }) => id === 'replay')?.status).toBe('complete');
+  });
+
   it('finds unknown algorithms, missing ports, conflicts and cycles', () => {
     const { registry, graph, useVariant } = fixture();
     expect(compileFlow(graph, registry)).toMatchObject({ ok: true });

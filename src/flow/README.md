@@ -15,9 +15,11 @@ An algorithm returns `ok` with a value, or `insufficient-evidence`, `unsupported
 
 ## Stream one input
 
-Set `streaming: true` on the runner. A producer can call `context.publishPartial?.(value)` with successive immutable, cumulative prefixes of its output. A consumer opts in with the required port name in its algorithm's `streamInput` or in the second argument to a stage contract's `implement`. Once the producer has published and all other connected inputs are settled, the runner can overlap that consumer with the producer. With the default single execution slot, only this pair can overlap.
+Set `streaming: true` on the runner. A producer can call `context.publishPartial?.(value)` with successive immutable, cumulative prefixes of its output. A consumer opts in with the required port name in its algorithm's `streamInput` or in the second argument to a stage contract's `implement`. Once the producer has published and all other connected inputs are settled, the runner can overlap that consumer with the producer. With the default single execution slot, one pair of heavyweight stages can overlap. An incremental CPU consumer can set `lightweight: true` to process those results without occupying a heavyweight slot.
 
 When `context.inputUpdates` is available, iterate `context.inputUpdates(port)` to read cumulative values through completion. A slow consumer may skip intermediate prefixes. Use the ordinary input value when all producers have finished. Inspection exposes provisional artifacts while the step is running. The terminal outcomes determine cache entries and release downstream batch steps.
+
+An aggregate node can provide a synchronous `preview(inputs, params, context)` in its implementation options. It receives the latest available values on its connected ports once the required inputs have values. Return `undefined` until the inputs support a preview. Returning a value starts the node's inspection span and exposes that value while other inputs finish. Changes to wired evidence refresh the preview. The final algorithm uses settled inputs and its result is eligible for caching. A rerun served entirely from cache skips preview execution.
 
 ## Declare a node before its code
 

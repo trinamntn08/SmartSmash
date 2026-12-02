@@ -13,6 +13,11 @@ interface ActivePlayHost {
   analyzeActivePlay(court: DetectedCourt, publish: (analysis: ActivePlayAnalysis) => void, signal: AbortSignal): Promise<void>;
 }
 
+export interface PlayerTrackAccumulator {
+  addFrame(detection: PlayerDetectionSample): void;
+  snapshot(endUs: number, complete?: boolean): AutomaticPlayersResult;
+}
+
 /** Recording-scoped services used by the editable badminton graph. */
 export interface BadmintonStageHost extends Recording, ActivePlayHost {
   sampleCourtFrames(): readonly FrameRef[];
@@ -31,6 +36,7 @@ export interface BadmintonStageHost extends Recording, ActivePlayHost {
     onChunk?: (rows: readonly PlayerDetectionSample[]) => void): Promise<FlowOutcome<readonly PlayerDetectionSample[]>>;
   trackPlayers(court: DetectedCourt, alignedDetections: readonly PlayerDetectionSample[],
     startUs: number, endUs: number): AutomaticPlayersResult;
+  openPlayerTracker?(court: DetectedCourt, startUs: number): PlayerTrackAccumulator | null;
   detectShuttle(court: DetectedCourt, frames: readonly IndexedFrame[], maxCandidates: number,
     signal: AbortSignal, progress: FlowProgress): Promise<FlowOutcome<readonly ShuttleCandidateSample[]>>;
   trackShuttle(candidates: readonly ShuttleCandidateSample[]): readonly ShuttleTrackSample[];
@@ -58,10 +64,25 @@ export function indexedFrames(frames: readonly IndexedFrame[], references: reado
   });
 }
 
-export function referencedTracks(frames: readonly IndexedFrame[], result: AutomaticPlayersResult): TrackResult {
+/** Index support by presentation time once for a tracker that publishes many snapshots. */
+export function trackFrameIndex(frames: readonly IndexedFrame[]) {
+  const index = new Map<number, FrameRef[]>();
+  for (const [presentationIndex, { id, ordinal, presentationUs, ptsTicks }] of frames.entries()) {
+    const ref = { frameId: id, ordinal, presentationIndex, presentationUs, ptsTicks };
+    const sameTime = index.get(presentationUs);
+    if (sameTime) sameTime.push(ref);
+    else index.set(presentationUs, [ref]);
+  }
+  return index;
+}
+
+export function referencedTracks(frames: readonly IndexedFrame[], result: AutomaticPlayersResult,
+  index?: ReadonlyMap<number, readonly FrameRef[]>): TrackResult {
   if (result.status !== 'tracked') return { result, sourceFrames: [] };
   const support = new Set(result.tracks.tracks.flatMap(({ marks }) => marks.map(({ time }) => time)));
-  const sourceFrames = frames.flatMap(({ id, ordinal, presentationUs, ptsTicks }, presentationIndex) =>
-    support.has(presentationUs) ? [{ frameId: id, ordinal, presentationIndex, presentationUs, ptsTicks }] : []);
+  const sourceFrames = index
+    ? [...support].flatMap((time) => index.get(time) ?? []).sort((a, b) => a.presentationIndex - b.presentationIndex)
+    : frames.flatMap(({ id, ordinal, presentationUs, ptsTicks }, presentationIndex) =>
+      support.has(presentationUs) ? [{ frameId: id, ordinal, presentationIndex, presentationUs, ptsTicks }] : []);
   return { result, sourceFrames };
 }

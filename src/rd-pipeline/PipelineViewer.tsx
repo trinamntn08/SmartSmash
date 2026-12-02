@@ -58,13 +58,17 @@ export function PipelineViewer({ media, run, selected }: {
   const detectorId = selectedNode?.contract.id === 'player.detect' ? selected
     : run?.graph.edges.find(({ to }) => to.node === selected && to.port === 'detections')?.from.node;
   const detectorRunning = run?.nodes.some(({ id, status }) => id === detectorId && status === 'running');
+  const inspectingTracker = selectedNode?.contract.id === 'player.track';
+  const trackerId = inspectingTracker ? selected
+    : run?.graph.edges.find(({ to }) => to.node === selected && to.port === 'tracks')?.from.node;
+  const trackingInProgress = run?.nodes.some(({ id, status }) => id === trackerId && status === 'running');
   const detections = useMemo(() => frameMap(detectorOutput), [detectorOutput]);
   const frameAlignment = useMemo(() => frameMap(alignment), [alignment]);
   const shuttleCandidates = useMemo(() => frameMap(candidateOutput), [candidateOutput]);
   const shuttleTracks = useMemo(() => frameMap(trackOutput), [trackOutput]);
   const selectedSchema = upstream.find(({ nodeId }) => nodeId === selected)?.schema;
   const sampleRows = selectedNode?.contract.id === 'player.detect' ? detectorOutput
-    : selectedSchema === 'player-tracks@1' ? playerTracks?.sourceFrames
+    : inspectingTracker ? playerTracks?.sourceFrames
     : selectedSchema === 'court-fit@1' ? framePlan?.court
       : selectedSchema === 'frame-evidence@1' ? alignment
         : detectorOutput ?? trackOutput ?? candidateOutput ?? framePlan?.players;
@@ -114,12 +118,19 @@ export function PipelineViewer({ media, run, selected }: {
         const next = samplePositions.find((index) => index > position);
         const detection = frame ? detections.get(frame.id) : undefined;
         let frameNote = selectedReport?.reason;
+        if (!frameNote && frame && inspectingTracker && trackingInProgress) {
+          if (tracked?.status !== 'tracked') frameNote = 'Collecting detections to identify near-side players.';
+          else if (frame.presentationUs > tracked.endUs) frameNote = `Player tracking has reached ${(tracked.endUs / 1_000_000).toFixed(3)} s.`;
+        }
         if (!frameNote && frame && detectorRunning && !detection) {
           const latest = detectorOutput?.at(-1);
           if (!latest) frameNote = 'Waiting for the first player detection sample.';
           else if (frame.presentationUs > latest.timeUs) frameNote = `Player detection has reached ${(latest.timeUs / 1_000_000).toFixed(3)} s.`;
         }
-        if (!frameNote && frame && sampleRows && !exactSamples.has(frame.id)) frameNote = 'The selected step has no sample on this frame.';
+        if (!frameNote && frame && sampleRows && !exactSamples.has(frame.id)) {
+          frameNote = inspectingTracker && aligned && players?.some(({ pointPx }) => pointPx)
+            ? 'Player positions are interpolated between tracked samples.' : 'The selected step has no sample on this frame.';
+        }
         if (!frameNote && detection?.offset === null) frameNote = 'Court alignment was unavailable for this sample.';
         if (!frameNote && detection) frameNote = `${detection.boxes.length} ${detection.boxes.length === 1 ? 'person box' : 'person boxes'} on this frame.`;
         return <div className="pipeline-viewer">
@@ -136,7 +147,7 @@ export function PipelineViewer({ media, run, selected }: {
               <button type="button" disabled={next === undefined} onClick={() => next !== undefined && navigate(next)}>Next sample</button>
             </div>}
           </div>
-          {tracked?.status === 'tracked' && <PlayerAnalytics players={aligned ? players : undefined} presentation scope="recording"
+          {tracked?.status === 'tracked' && <PlayerAnalytics players={aligned ? players : undefined} presentation scope="recording" trackingInProgress={trackingInProgress}
             netY={net?.floorYM ?? court?.netY} />}
         </div>;
       },

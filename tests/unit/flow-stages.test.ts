@@ -3,10 +3,11 @@ import {
   analysisFlowCatalog, createBadmintonRunner, createStageRegistry, fullBadmintonFlow, nearSideFlow, validateAnalysisFlow,
   type ActivePlayAnalysis, type AutomaticCourtResult, type BadmintonStageHost, type DetectedCourt, type FlowGraph, type FlowSource,
   type FlowRun, type FrameRef,
-  type IndexedFrame, type PlayerDetectionSample, type PlayerFrameEvidence, type ShuttleCandidateSample,
+  type IndexedFrame, type PlayerDetectionSample, type PlayerFrameEvidence, type ShuttleCandidateSample, type TrackResult,
 } from '../../src/analysis/badminton';
 import { indexedFrames } from '../../src/analysis/badminton/host';
 import { sameFrames, verifyBoxes, verifyFrameEvidence, verifyShuttleCandidates } from '../../src/analysis/badminton/stages/verify';
+import { createPlayerTracker } from '../../src/analysis/players/assemble-player-tracks';
 
 const source: FlowSource = {
   sourceSha256: 'b'.repeat(64), trackId: 1, byteLength: 1000, framingId: 'framing', codec: 'avc1.640028',
@@ -89,6 +90,54 @@ describe('stage catalog', () => {
 });
 
 describe('running the presets with a deterministic host', () => {
+  it('streams supported tracks, waits across a cut, and retracts them when coverage drops', async () => {
+    const timeline = Array.from({ length: 41 }, (_, i) => ({
+      ...frames[0], id: `source-${i}`, ordinal: i, ptsTicks: i * 2, presentationUs: i * 200_000,
+    }));
+    const detections = evidenceFor(timeline).map((row, i): PlayerDetectionSample => ({
+      ...row, cutBefore: i === 6, offset: i === 32 ? null : row.offset, boxes: [],
+      players: i < 6 || i >= 31 ? [{ groundPx: { x: 120, y: 200 }, confidence: .9, shirt: [.2, .8, .2] }] : [],
+    }));
+    const openTracker = (court: DetectedCourt, start: number) => createPlayerTracker(court.corners, start, { netY: court.netY })!;
+    const host: BadmintonStageHost = {
+      ...fakeHost(), frames: timeline, openPlayerTracker: vi.fn(openTracker),
+      trackPlayers(court, aligned, start, end) {
+        const tracker = openTracker(court, start);
+        for (const row of aligned) tracker.addFrame(row);
+        return tracker.snapshot(end, true);
+      },
+    };
+    const algorithm = createStageRegistry(() => host, { progressiveTracking: true })
+      .get('player.track')!.algorithms.get('near-side-identity')!;
+    const base = { source, frames: timeline, signal: new AbortController().signal, onProgress() {} };
+    const updates: TrackResult[] = [];
+    const incremental = await algorithm.run({ court: detected, detections: detections.slice(0, 5) }, {}, {
+      ...base, publishPartial: (tracks) => updates.push(tracks as TrackResult),
+      async *inputUpdates() {
+        yield detections.slice(0, 5);
+        expect(updates).toHaveLength(0);
+        yield detections.slice(0, 6);
+        expect(updates.at(-1)?.result).toMatchObject({ status: 'tracked', endUs: 1_000_000 });
+        expect(updates.at(-1)?.sourceFrames.map(({ frameId }) => frameId)).toEqual(timeline.slice(0, 6).map(({ id }) => id));
+        yield detections.slice(0, 13);
+        expect(updates.at(-1)?.result).toMatchObject({ status: 'tracked', endUs: 1_000_000 });
+        yield detections.slice(0, 31);
+        expect(updates.at(-1)).toEqual({ result: { status: 'unavailable', reason: 'insufficient-evidence' }, sourceFrames: [] });
+        yield detections;
+      },
+    });
+    expect(host.openPlayerTracker).toHaveBeenCalledOnce();
+    expect(incremental).toEqual(await algorithm.run({ court: detected, detections }, {}, base));
+    expect(incremental.status).toBe('insufficient-evidence');
+
+    const observed = detections.map((row) => ({ ...row, cutBefore: false, players: detections[0].players }));
+    const continued = await algorithm.run({ court: detected, detections: observed.slice(0, 6) }, {}, {
+      ...base, publishPartial() {}, async *inputUpdates() { yield observed.slice(0, 6); yield observed; },
+    });
+    expect(continued).toMatchObject({ status: 'ok', value: { result: { status: 'tracked', endUs: 8_000_000 } } });
+    expect(continued).toEqual(await algorithm.run({ court: detected, detections: observed }, {}, base));
+  });
+
   it.each([nearSideFlow, fullBadmintonFlow])('detects an aligned prefix while preparation runs in $id', async (graph) => {
     const batchHost = fakeHost();
     const finishAlignment = Promise.withResolvers<void>();

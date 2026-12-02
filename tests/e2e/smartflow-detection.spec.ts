@@ -5,8 +5,19 @@ import type { BadmintonStageHost, FlowRun, PlayerDetectionSample } from '../../s
 
 const recording = fileURLToPath(new URL('../../.tmp/browser-fixtures/fragmented-avc.mp4', import.meta.url));
 
-// Hold alignment after two samples so the real graph runner and viewer can be inspected mid-run.
+// Pause first before, then after there are enough detections for the real tracker to identify a player.
 function progressiveHost(): Partial<BadmintonStageHost> {
+  function waitForStep(name: string, signal: AbortSignal) {
+    return new Promise<void>((resolve) => {
+      function release() {
+        window.removeEventListener(name, release);
+        signal.removeEventListener('abort', release);
+        resolve();
+      }
+      window.addEventListener(name, release);
+      signal.addEventListener('abort', release);
+    });
+  }
   return {
     async fitCourt() {
       return { status: 'detected', corners: [{ x: 65, y: 310 }, { x: 580, y: 310 }, { x: 510, y: 105 }, { x: 145, y: 105 }], lines: [] };
@@ -17,17 +28,13 @@ function progressiveHost(): Partial<BadmintonStageHost> {
       }));
       onChunk?.(evidence.slice(0, 2));
       progress(2, evidence.length);
-      await new Promise<void>((resolve) => {
-        function release() {
-          window.removeEventListener('finish-alignment', release);
-          signal.removeEventListener('abort', release);
-          resolve();
-        }
-        window.addEventListener('finish-alignment', release);
-        signal.addEventListener('abort', release);
-      });
+      await waitForStep('extend-alignment', signal);
       signal.throwIfAborted();
-      onChunk?.(evidence.slice(2));
+      onChunk?.(evidence.slice(2, 8));
+      progress(8, evidence.length);
+      await waitForStep('finish-alignment', signal);
+      signal.throwIfAborted();
+      onChunk?.(evidence.slice(8));
       return { status: 'ok', value: evidence };
     },
     async detectPlayersStream(_court, frames, batches, _settings, signal, progress, onChunk) {
@@ -35,7 +42,8 @@ function progressiveHost(): Partial<BadmintonStageHost> {
       for await (const batch of batches) {
         signal.throwIfAborted();
         const rows = batch.map((row) => ({
-          ...row, boxes: [{ x: 125, y: 80, width: 35, height: 110, score: .88, eligible: true }], players: [],
+          ...row, boxes: [{ x: 160, y: 165, width: 40, height: 110, score: .88, eligible: true }],
+          players: [{ groundPx: { x: 180, y: 275 }, headPx: { x: 180, y: 170 }, confidence: .88, shirt: null }],
         }));
         samples.push(...rows);
         onChunk?.(rows);
@@ -46,7 +54,7 @@ function progressiveHost(): Partial<BadmintonStageHost> {
   };
 }
 
-test('shows sampled player boxes while alignment is still running', async ({ page }) => {
+test('shows sampled boxes and supported player labels as alignment, detection, tracking and replay overlap', async ({ page }) => {
   await page.route(/\/src\/analysis\/flow\/browser\/services\.ts(?:\?t=\d+)?$/, (route) => route.fulfill({
     contentType: 'text/javascript',
     body: `import { openBrowserStageHost as realHost } from '/src/analysis/flow/browser/services.ts?original';
@@ -57,6 +65,9 @@ test('shows sampled player boxes while alignment is still running', async ({ pag
   const run = page.getByRole('button', { name: 'Run analysis', exact: true });
   const detector = page.getByRole('button', { name: 'Select Player detection (people) in run' });
   const alignment = page.getByRole('button', { name: 'Select Alignment and cuts (alignment) in run' });
+  const tracking = page.getByRole('button', { name: 'Select Player tracking (tracks) in run' });
+  const replay = page.getByRole('button', { name: 'Select Replay overlays (replay) in run' });
+  const player = page.locator('.rally-player-pin .player-tag').filter({ hasText: 'Player 1' });
   const boxes = page.getByRole('img', { name: '1 person box', exact: true });
   const frame = page.getByTestId('review-frame');
   await run.click();
@@ -66,8 +77,16 @@ test('shows sampled player boxes while alignment is still running', async ({ pag
   await expect(boxes).toHaveAttribute('data-frame-id', firstFrameId);
   await expect(detector).toContainText('Running');
   await expect(alignment).toContainText('Running');
-  await page.getByRole('button', { name: 'Select Replay overlays (replay) in run' }).press('Enter');
+  await tracking.press('Enter');
+  await expect(page.getByText('Collecting detections to identify near-side players.')).toBeVisible();
+  await expect(player).toHaveCount(0);
+  await replay.press('Enter');
   await expect(boxes).toBeVisible();
+  await expect(player).toHaveCount(0);
+  const replayOutput = page.getByRole('region', { name: 'Step inspector' }).locator('.pipeline-port-list')
+    .filter({ has: page.getByRole('heading', { name: 'Output', exact: true }) });
+  await replayOutput.getByText('Inspect value', { exact: true }).click();
+  await expect(replayOutput.locator('pre')).toContainText('"trackedThroughUs": null');
   await page.getByRole('button', { name: 'Next sample', exact: true }).click();
   await expect(frame).not.toHaveAttribute('data-frame-id', firstFrameId);
   await expect(boxes).toHaveAttribute('data-frame-id', (await frame.getAttribute('data-frame-id'))!);
@@ -80,21 +99,50 @@ test('shows sampled player boxes while alignment is still running', async ({ pag
   await field.press('Enter');
   await expect(boxes).toHaveCount(0);
   await expect(page.getByText(/^Player detection has reached/)).toBeVisible();
+  await field.fill('1');
+  await field.press('Enter');
+  await page.evaluate(() => window.dispatchEvent(new Event('extend-alignment')));
+  await expect(player).toBeVisible();
+  await expect(replayOutput.locator('pre')).toContainText(/"trackedThroughUs": [1-9]\d*/);
+  for (const step of [alignment, detector, tracking, replay]) await expect(step).toContainText('Running');
+  await expect(page.getByText(/^Tracking in progress\./)).toBeVisible();
+  await tracking.press('Enter');
+  await expect(player).toBeVisible();
+  await field.fill('2');
+  await field.press('Enter');
+  await expect(page.getByText('Player positions are interpolated between tracked samples.')).toBeVisible();
+  await expect(player).toBeVisible();
+  await expect(boxes).toHaveCount(0);
+  await field.fill('55');
+  await field.press('Enter');
+  await expect(player).toHaveCount(0);
+  await expect(page.getByText(/^Player tracking has reached/)).toBeVisible();
   await page.getByRole('button', { name: 'Cancel run', exact: true }).click();
   await expect(page.getByText('Analysis cancelled.', { exact: true })).toBeVisible();
   await field.fill('1');
   await field.press('Enter');
   await expect(boxes).toHaveCount(0);
+  await expect(player).toHaveCount(0);
 
+  await replay.press('Enter');
   await run.click();
   await expect(boxes).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('extend-alignment')));
+  await expect(player).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('finish-alignment')));
   await expect(page.getByText('Analysis complete.', { exact: true })).toBeVisible();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export diagnostics', exact: true }).click();
   const trace: FlowRun = JSON.parse(await readFile(await (await download).path(), 'utf8'));
-  expect(trace.nodes.find(({ id }) => id === 'people')?.startedMs).toBeLessThan(
-    trace.nodes.find(({ id }) => id === 'alignment')!.finishedMs!,
-  );
+  const alignmentEnd = trace.nodes.find(({ id }) => id === 'alignment')!.finishedMs!;
+  for (const step of ['people', 'tracks', 'replay']) {
+    expect(trace.nodes.find(({ id }) => id === step)?.startedMs).toBeLessThan(alignmentEnd);
+  }
   expect(trace.detections?.length).toBe(trace.framePlan?.players.length);
+  expect(trace.players?.status).toBe('tracked');
+  expect(trace.replay?.trackedThroughUs).toBe(trace.players?.status === 'tracked' ? trace.players.endUs : undefined);
+  await run.click();
+  await expect(tracking).toContainText('Cached');
+  await expect(replay).toContainText('Cached');
+  await expect(player).toBeVisible();
 });

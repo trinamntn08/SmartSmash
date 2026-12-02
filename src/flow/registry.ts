@@ -20,9 +20,16 @@ export interface AlgorithmContract {
 type Run<In, Out, Context> =
   (input: In, params: FlowParameters, context: Context & ExecutionContext<Out, In>) => Promise<FlowOutcome<Out>> | FlowOutcome<Out>;
 
-export interface Algorithm<In, Out, Context> extends AlgorithmContract {
-  readonly run: Run<In, Out, Context>;
+interface StreamingOptions<In, Out, Context> {
   readonly streamInput?: Extract<keyof In, string>;
+  /** Incremental CPU-only work can run while decoder slots are occupied. */
+  readonly lightweight?: boolean;
+  /** A pure synchronous inspection view. Return undefined until there is enough evidence. */
+  readonly preview?: (input: In, params: FlowParameters, context: Context) => Out | undefined;
+}
+
+export interface Algorithm<In, Out, Context> extends AlgorithmContract, StreamingOptions<In, Out, Context> {
+  readonly run: Run<In, Out, Context>;
 }
 
 /** An algorithm as the runner sees it, after its typed ports have been erased. */
@@ -45,7 +52,7 @@ export interface StageContract<
   Ports, Context, P extends PortSpecs<Ports>, S extends Schema<Ports>, A extends Readonly<Record<string, AlgorithmContract>>,
 > extends NodeContract<Ports> {
   implement(runs: { readonly [K in keyof A]: Run<PortValues<Ports, P>, Ports[S], Context> },
-    options?: { readonly streamInput?: Extract<keyof P, string> }): NodeDefinition<Ports, Context>;
+    options?: StreamingOptions<PortValues<Ports, P>, Ports[S], Context>): NodeDefinition<Ports, Context>;
 }
 
 /** Bind schema names to their payloads once, then infer each node's inputs and output from its ports. */
@@ -59,8 +66,10 @@ export function createNodeFactory<Ports, Context = object>() {
   }): NodeDefinition<Ports, Context> {
     const algorithms = new Map<string, RegisteredAlgorithm<Ports, Context>>();
     for (const [id, algorithm] of Object.entries(definition.algorithms)) {
+      const { preview } = algorithm;
       algorithms.set(id, {
         ...algorithm,
+        preview: preview && ((input, params, context) => preview(input as PortValues<Ports, P>, params, context)),
         // Compilation checks port schemas and execution resolves each required input.
         run: (input, params, context) => algorithm.run(input as PortValues<Ports, P>, params,
           context as Context & ExecutionContext<Ports[S], PortValues<Ports, P>>),
@@ -87,9 +96,11 @@ export function createNodeFactory<Ports, Context = object>() {
         const implemented = new Map<string, RegisteredAlgorithm<Ports, Context>>();
         for (const [id, algorithm] of algorithms) {
           const run = runs[id as keyof A];
+          const preview = options?.preview;
           implemented.set(id, {
             ...algorithm,
             ...options,
+            preview: preview && ((input, params, context) => preview(input as PortValues<Ports, P>, params, context)),
             run: (input, params, context) => run(input as PortValues<Ports, P>, params,
               context as Context & ExecutionContext<Ports[S], PortValues<Ports, P>>),
           });
