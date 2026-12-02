@@ -27,3 +27,7 @@ Today, tracking focuses on the half nearest the camera. Contact counts are exper
 ## Try SmartSmash
 
 [Run the browser replay](DEVELOPMENT.md#development) · [Build the Android preview](DEVELOPMENT.md#browser-and-android-previews) · [Open SmartFlow](DEVELOPMENT.md#local-smartflow)
+
+## License
+
+The [MIT License](LICENSE) covers original SmartSmash code. Third-party dependencies, model weights, and bundled tools retain their own licenses. See the [Project Starter notices](integrations/project-starter/THIRD_PARTY_NOTICES.md) and the license files alongside its document skills. Rights to match footage, including the frame shown above, remain with their respective owners.
