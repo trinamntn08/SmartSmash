@@ -1,0 +1,9 @@
+# Badminton analysis
+
+The badminton pipeline uses the public API of the [flow engine](../../flow/README.md). To reuse it, copy both `src/analysis/badminton/` and `src/flow/` with the same relative layout. Existing consumers of `src/flow/badminton` should update their imports to `src/analysis/badminton`.
+
+The [badminton entry point](index.ts) exports the near-side and full presets, stage catalog, evidence types and replay projection. Implement [BadmintonStageHost](host.ts) for one recording, call `createStageRegistry(() => host)`, then pass the registry, recording context and provenance to `createBadmintonRunner`. The stages call the host for media and inference. Frame alignment, player detection and shuttle detection validate the returned samples against the requested frames. The replay step's ports are listed once in [replay-ports.ts](replay-ports.ts).
+
+For progressive automatic replay, use [automatic.ts](automatic.ts). Supply an `AutomaticReplayHost` and an update callback to `automaticReplayStages`, register those definitions, and run the `automaticReplay` preset with `createBadmintonRunner`. The consumer owns the recording, models and worker lifetimes.
+
+When updating an existing copy of this module, rename the badminton runner import from `createFlowRunner` to `createBadmintonRunner`. A custom `BadmintonStageHost.detectContacts` now receives the shuttle flight, tracked players and audio transients. Use the scale from your host's shuttle detector if contact analysis needs it.

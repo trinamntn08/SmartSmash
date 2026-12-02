@@ -1,5 +1,5 @@
 import type { PresentationReviewMedia } from '../../../media/contracts';
-import type { FlowSource } from '../../../flow/badminton';
+import type { FlowSource } from '../../badminton';
 
 export function recordingSource(media: PresentationReviewMedia): FlowSource {
   const { clip, timeBase } = media.index;

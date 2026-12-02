@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Endpoint, FlowGraph, FlowNode, Json } from '../flow';
-import type { FlowNodeArtifact, FlowNodeOption, FlowRun } from '../flow/badminton';
+import type { FlowNodeArtifact, FlowNodeOption, FlowRun } from '../analysis/badminton';
 import { flowAlgorithmLabel, flowNodeLabel } from '../review/AnalysisFlowGraphEditor';
 import { definitionOf, sameEndpoint } from './workspace-document';
 import { reportLabels } from './ExecutionGantt';

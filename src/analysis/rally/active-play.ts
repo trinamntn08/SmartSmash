@@ -1,7 +1,7 @@
-import type { RallyBoundary, ActivePlayGap, DetectedRally, ActivePlayAnalysis } from '../../flow/badminton';
+import type { RallyBoundary, ActivePlayGap, DetectedRally, ActivePlayAnalysis } from '../badminton';
 import type { ContactEvent } from './replay-measurements';
 
-export type { RallyBoundary, ActivePlayGap, DetectedRally, ActivePlayAnalysis } from '../../flow/badminton';
+export type { RallyBoundary, ActivePlayGap, DetectedRally, ActivePlayAnalysis } from '../badminton';
 
 export type ActivePlayClock =
   | { readonly status: 'analyzing' }

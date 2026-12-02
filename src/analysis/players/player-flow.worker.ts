@@ -5,7 +5,7 @@ import { MediaError } from '../../media/media-error';
 import { sameOriginFetch } from '../../media/same-origin-fetch';
 import { scanOpenedAvc } from '../../media/scan-avc';
 import { calibrateCourt, courtMidpointY } from '../court/court-geometry';
-import type { PersonBox, PlayerDetectionSample, PlayerDetectorSettings, PlayerFrameEvidence } from '../../flow/badminton';
+import type { PersonBox, PlayerDetectionSample, PlayerDetectorSettings, PlayerFrameEvidence } from '../badminton';
 import type { PlayerDetection } from './assemble-player-tracks';
 import type { PlayerFlowJob, PlayerFlowMessage, PlayerFlowOpen, PlayerFlowRequest } from './player-flow';
 import {

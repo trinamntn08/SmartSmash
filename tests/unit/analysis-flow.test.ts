@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { FlowGraph, FlowRun, FlowSource } from '../../src/flow/badminton';
-import { defineNode } from '../../src/flow/badminton';
+import type { FlowGraph, FlowRun, FlowSource } from '../../src/analysis/badminton';
+import { defineNode } from '../../src/analysis/badminton';
 import { numberSettings } from '../../src/flow';
-import { createBadmintonRunner } from '../../src/flow/badminton';
+import { createBadmintonRunner } from '../../src/analysis/badminton';
 import { compileFlow } from '../../src/flow';
 
 const source: FlowSource = {

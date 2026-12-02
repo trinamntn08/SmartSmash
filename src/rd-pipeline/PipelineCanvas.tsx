@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
 import type { Endpoint, FlowGraph, FlowNodeReport } from '../flow';
-import type { FlowNodeOption } from '../flow/badminton';
+import type { FlowNodeOption } from '../analysis/badminton';
 import { flowAlgorithmLabel, flowNodeLabel } from '../review/AnalysisFlowGraphEditor';
 import { connectionIssue, definitionOf, placeNode, sameEndpoint } from './workspace-document';
 import type { Position, Viewport } from './workspace-document';

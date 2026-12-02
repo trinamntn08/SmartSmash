@@ -14,8 +14,8 @@ Codex, Gemini (Antigravity) and Claude Code share these instructions. [Codex set
 | --- | --- | --- |
 | `src/review/` | React components, hooks, `styles.css`, recording import and playback workflows | `ui-builder` |
 | `src/rd-pipeline/` | Local Pipeline Builder workspace, served from `rd-pipeline.html` | `ui-builder` |
-| `src/analysis/` | Court detection, player tracking and rally analysis, including their workers and browser flow adapter | `domain-builder` |
-| `src/flow/` | Portable graph engine, badminton stage definitions, presets and host contracts | `domain-builder` |
+| `src/analysis/` | Court detection, player tracking and rally analysis, including their workers, badminton stage definitions, presets, host contracts and browser flow adapter | `domain-builder` |
+| `src/flow/` | Portable graph engine for consumer-defined nodes and schemas | `domain-builder` |
 | `src/measurement/`, `src/geometry/` | Timing, flight geometry, smash speed, ranking, projective math | `domain-builder` |
 | `src/media/` | Recording sources, frame readers, media worker and contracts | `domain-builder` |
 | `tests/unit/`, `tests/reference/` | Vitest suites | Owner of the code under test |

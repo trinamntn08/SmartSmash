@@ -1,5 +1,4 @@
-import type { NodeContract } from '../../registry.js';
-import { compileFlow } from '../../validate-flow.js';
+import { compileFlow, type NodeContract } from '../../../flow/index.js';
 import type { RecordingProvider } from '../host.js';
 import type { FlowNodeOption, FlowPortValues } from '../ports.js';
 import { courtFit, courtFitStage, net, netStage } from './court.js';

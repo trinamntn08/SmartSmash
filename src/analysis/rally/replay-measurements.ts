@@ -1,9 +1,9 @@
-import type { ContactAnalysis } from '../../flow/badminton';
+import type { ContactAnalysis } from '../badminton';
 import type { ReplaySpeedWindow } from '../../measurement/automatic-speed';
 import type { IndexedFrame } from '../../measurement/contracts';
 import { isMeasurementFrame, MAX_MEASUREMENT_GAP_US } from '../../measurement/timing';
 
-export type { ContactEvent, ContactAnalysis } from '../../flow/badminton';
+export type { ContactEvent, ContactAnalysis } from '../badminton';
 
 export type ShotCountView =
   | { readonly status: 'analyzing' }

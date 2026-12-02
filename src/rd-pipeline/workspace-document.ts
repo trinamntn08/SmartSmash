@@ -1,5 +1,5 @@
 import { readFlowGraph, type Endpoint, type FlowGraph } from '../flow';
-import { nearSideFlow, type FlowNodeOption } from '../flow/badminton';
+import { nearSideFlow, type FlowNodeOption } from '../analysis/badminton';
 
 export const displays = { graph: 'Pipeline graph', viewer: 'Frame viewer', gantt: 'Execution Gantt', inspector: 'Step inspector' } as const;
 export type Display = keyof typeof displays;

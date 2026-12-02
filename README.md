@@ -9,7 +9,7 @@ SmartSmash analyzes badminton from one phone or pocket-camera recording. The des
 - [Automatic analysis plan](docs/plans/automatic-court-analysis.md) covers the active-court milestone and the steps toward player tracking, rally analysis and validated speed.
 - [Algorithm and workflow improvement plan](docs/plans/algorithm-improvements.md) sets the phased order for upcoming algorithm work. It starts with the labeled baseline in the [algorithm benchmark plan](docs/plans/algorithm-benchmarks.md).
 - [Development plan](PLANS.md) describes how to plan and verify later work.
-- Use the graph engine or badminton pipeline in another TypeScript project. [Portable flow module](src/flow/README.md)
+- Copy the graph engine into another TypeScript project. [Flow engine](src/flow/README.md) · [Badminton pipeline and host contracts](src/analysis/badminton/README.md)
 - Trace the recording and review workflows and look up the calculation inputs, outputs, and fixtures. [Architecture](docs/architecture.md) · [Algorithm contracts](docs/algorithms.md)
 - Find the repository instructions, custom agents and shared skills for your client. [Codex setup](docs/codex-setup.md) · [Gemini setup](docs/gemini-setup.md) · [Claude Code setup](docs/claude-setup.md)
 - [Prompt examples](PROMPTS.md) provides starting points for planning, implementation, and review.

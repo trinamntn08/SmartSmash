@@ -1,10 +1,10 @@
-import type { PlayerDetection, AutomaticPlayersResult } from '../../flow/badminton';
+import type { PlayerDetection, AutomaticPlayersResult } from '../badminton';
 import { distance, invertMatrix3, projectPoint, type Point, type Quad } from '../../geometry/projective';
 import { calibrateCourt, courtMidpointY, doublesCourt } from '../court/court-geometry';
 import { buildCourtTracks, playerMovementAt } from './player-movement';
 import { createPlayerIdentityMatcher, type IdentityObservation, type PlayerIdentityMatcher } from './player-identity';
 
-export type { PlayerDetection, TrackedPlayers, AutomaticPlayersResult } from '../../flow/badminton';
+export type { PlayerDetection, TrackedPlayers, AutomaticPlayersResult } from '../badminton';
 
 export interface PlayerDetectionFrame {
   readonly frameId: string;

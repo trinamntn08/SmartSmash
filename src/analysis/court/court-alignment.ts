@@ -1,8 +1,8 @@
-import type { CourtAlignment } from '../../flow/badminton';
+import type { CourtAlignment } from '../badminton';
 import type { Point } from '../../geometry/projective';
 import { lineProbes, type LineProbe } from './court-image-evidence';
 
-export type { CourtAlignment } from '../../flow/badminton';
+export type { CourtAlignment } from '../badminton';
 
 export function buildCourtAlignment(
   width: number, height: number, ridges: Float32Array, lines: readonly (readonly [Point, Point])[],

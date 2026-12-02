@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Point } from '../../src/geometry/projective';
-import type { ShuttleCandidateSample } from '../../src/flow/badminton';
+import type { ShuttleCandidateSample } from '../../src/analysis/badminton';
 import { createMovingShuttleDetector } from '../../src/analysis/rally/shuttle-flight';
 import { trackShuttleCandidates } from '../../src/analysis/rally/shuttle-flow';
 

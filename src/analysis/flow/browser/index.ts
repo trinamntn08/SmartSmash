@@ -2,7 +2,7 @@ import { flowBuild } from 'virtual:smartsmash-flow-build';
 import type { PresentationReviewMedia } from '../../../media/contracts';
 import { defaultPlayerIdentityTuning } from '../../players/player-identity';
 import { maxGroundGapUs } from '../../players/player-movement';
-import { analysisFlowCatalog, createBadmintonRunner, createStageRegistry, validateAnalysisFlow } from '../../../flow/badminton';
+import { analysisFlowCatalog, createBadmintonRunner, createStageRegistry, validateAnalysisFlow } from '../../badminton';
 import { openBrowserStageHost } from './services';
 
 export { analysisFlowCatalog, validateAnalysisFlow };

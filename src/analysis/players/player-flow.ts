@@ -4,7 +4,7 @@ import { MediaError } from '../../media/media-error';
 import type { AvcFrameSelection } from '../../media/scan-avc';
 import type {
   DetectedCourt, FlowProgress, PlayerDetectionSample, PlayerDetectorSettings, PlayerFrameEvidence,
-} from '../../flow/badminton';
+} from '../badminton';
 
 export interface PlayerFlowOpen {
   readonly kind: 'open';

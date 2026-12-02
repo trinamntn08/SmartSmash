@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { FlowPortValues, FlowRun, FlowSchema } from '../flow/badminton';
+import type { FlowPortValues, FlowRun, FlowSchema } from '../analysis/badminton';
 import { createCourtFrameAligner } from '../analysis/court/court-alignment';
 import { playerMovementAt } from '../analysis/players/player-movement';
 import type { PresentationReviewMedia } from '../media/contracts';

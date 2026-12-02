@@ -3,10 +3,10 @@ import { detectCourt } from '../../court/detect-court';
 import { packagedAppHost, preparePackagedPlayerAssets } from '../../players/player-assets';
 import { trackPlayers } from '../../players/track-players';
 import { analyzeActivePlay } from '../../rally/analyze-active-play';
-import { automaticReplay, automaticReplayStages, createBadmintonRunner, type AutomaticReplayUpdate } from '../../../flow/badminton/automatic';
+import { automaticReplay, automaticReplayStages, createBadmintonRunner, type AutomaticReplayUpdate } from '../../badminton/automatic';
 import { recordingSource } from './recording';
 
-export type { AutomaticReplayUpdate } from '../../../flow/badminton/automatic';
+export type { AutomaticReplayUpdate } from '../../badminton/automatic';
 
 /** Execute the trusted preset while forwarding the established replay worker results directly. */
 export async function startAutomaticReplay(

@@ -4,9 +4,9 @@ import {
   type ActivePlayAnalysis, type AutomaticCourtResult, type BadmintonStageHost, type DetectedCourt, type FlowGraph, type FlowSource,
   type FrameRef,
   type IndexedFrame, type PlayerDetectionSample, type PlayerFrameEvidence, type ShuttleCandidateSample,
-} from '../../src/flow/badminton';
-import { indexedFrames } from '../../src/flow/badminton/host';
-import { sameFrames, verifyBoxes, verifyFrameEvidence, verifyShuttleCandidates } from '../../src/flow/badminton/stages/verify';
+} from '../../src/analysis/badminton';
+import { indexedFrames } from '../../src/analysis/badminton/host';
+import { sameFrames, verifyBoxes, verifyFrameEvidence, verifyShuttleCandidates } from '../../src/analysis/badminton/stages/verify';
 
 const source: FlowSource = {
   sourceSha256: 'b'.repeat(64), trackId: 1, byteLength: 1000, framingId: 'framing', codec: 'avc1.640028',

@@ -1,7 +1,7 @@
-import type { LineProbe } from '../../flow/badminton';
+import type { LineProbe } from '../badminton';
 import type { Point } from '../../geometry/projective';
 
-export type { LineProbe } from '../../flow/badminton';
+export type { LineProbe } from '../badminton';
 
 export interface CourtEvidence {
   readonly width: number;

@@ -9,7 +9,7 @@ export interface RunnerOptions {
   readonly cacheResults?: boolean;
   readonly inspection?: boolean;
   /**
-   * Receives an exception thrown by a run's update callback, so a failing subscriber cannot fail the analysis.
+   * Receives an exception thrown by a run's update callback, so a failing subscriber cannot fail the run.
    * Without a handler the exception is rethrown outside the run and surfaces as an uncaught error.
    */
   readonly onUpdateError?: (error: unknown) => void;
@@ -217,7 +217,7 @@ export function createProjectedFlowRunner<Ports, Context extends { readonly sour
           const { id } = step.node;
           jobs.set(id, runNode(step, sourceKey).then(() => id));
         }
-        if (!jobs.size) throw new Error('The analysis graph has no ready nodes.');
+        if (!jobs.size) throw new Error('The graph has no ready nodes.');
         jobs.delete(await Promise.race(jobs.values()));
       }
       signal.throwIfAborted();

@@ -1,4 +1,4 @@
-import type { AutomaticCourtResult } from '../../flow/badminton';
+import type { AutomaticCourtResult } from '../badminton';
 import { distance, fitHomography, mapQuad, projectPoint, sameFiniteSide, type Point, type Quad } from '../../geometry/projective';
 import { buildCourtAlignment, findCourtOffset } from './court-alignment';
 import { estimateCourtCamera } from './court-camera';
@@ -6,7 +6,7 @@ import { buildCourtEvidence, findLines, focusOnFloor, hasStableLines, intersect,
 import { doublesCourt } from './court-geometry';
 import { findCourtNet } from './court-net';
 
-export type { AutomaticCourtResult } from '../../flow/badminton';
+export type { AutomaticCourtResult } from '../badminton';
 
 type FloorFit =
   | (Extract<AutomaticCourtResult, { status: 'detected' }> & { readonly markingScore: number })

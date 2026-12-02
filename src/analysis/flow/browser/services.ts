@@ -1,4 +1,4 @@
-import type { BadmintonStageHost, FlowOutcome, FrameRef, IndexedFrame } from '../../../flow/badminton';
+import type { BadmintonStageHost, FlowOutcome, FrameRef, IndexedFrame } from '../../badminton';
 import { invertMatrix3 } from '../../../geometry/projective';
 import { readAudioTransients } from '../../../media/audio-transients';
 import type { PresentationReviewMedia } from '../../../media/contracts';

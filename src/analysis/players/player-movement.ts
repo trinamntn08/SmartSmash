@@ -1,9 +1,9 @@
-import type { ProjectedMark, TrackEdge, PlayerTrack, CourtTracks } from '../../flow/badminton';
+import type { ProjectedMark, TrackEdge, PlayerTrack, CourtTracks } from '../badminton';
 import { invertMatrix3, projectPoint } from '../../geometry/projective';
 import type { Matrix3, Point, Quad } from '../../geometry/projective';
 import { calibrateCourt } from '../court/court-geometry';
 
-export type { CourtTracks } from '../../flow/badminton';
+export type { CourtTracks } from '../badminton';
 
 export const maxGroundGapUs = 500_000;
 export const playerTrailDurationUs = 2_000_000;

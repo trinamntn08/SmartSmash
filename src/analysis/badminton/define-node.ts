@@ -1,5 +1,5 @@
-import { createNodeFactory } from '../registry.js';
+import { createNodeFactory } from '../../flow/index.js';
 import type { FlowPortValues, RecordingContext } from './ports.js';
 
-export { noSettings, numberSettings } from '../registry.js';
+export { noSettings, numberSettings } from '../../flow/index.js';
 export const defineNode = createNodeFactory<FlowPortValues, RecordingContext>();

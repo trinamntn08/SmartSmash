@@ -1,4 +1,4 @@
-import type { PortSpec } from '../registry.js';
+import type { PortSpec } from '../../flow/index.js';
 import type { FlowSchema } from './ports.js';
 
 /**

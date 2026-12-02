@@ -1,7 +1,7 @@
-import type { QualityIssue, IndexedFrame } from '../flow/badminton';
+import type { QualityIssue, IndexedFrame } from '../analysis/badminton';
 import type { Matrix3, Point, Quad } from '../geometry/projective';
 
-export type { QualityIssue, SourceSample, IndexedFrame } from '../flow/badminton';
+export type { QualityIssue, SourceSample, IndexedFrame } from '../analysis/badminton';
 
 export type { Matrix3, Point, Quad } from '../geometry/projective';
 

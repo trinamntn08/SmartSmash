@@ -1,5 +1,5 @@
-import type { Point, Quad, Matrix3 } from '../flow/badminton';
-export type { Point, Quad, Matrix3 } from '../flow/badminton';
+import type { Point, Quad, Matrix3 } from '../analysis/badminton';
+export type { Point, Quad, Matrix3 } from '../analysis/badminton';
 
 const PIVOT_EPSILON = 1e-10;
 const GEOMETRY_EPSILON = 1e-10;

@@ -4,7 +4,7 @@ import type { FlowGraph, FlowNodeReport } from '../flow';
 import {
   nearSideFlow, type FlowNet, type FlowNodeOption, type FlowRun, type PlayerDetectionSample,
   type PlayerDetectorId, type ShuttleCandidateSample, type ShuttleTrackSample,
-} from '../flow/badminton';
+} from '../analysis/badminton';
 import { createCourtFrameAligner } from '../analysis/court/court-alignment';
 import { playerMovementAt } from '../analysis/players/player-movement';
 import type { IndexedFrame, Point } from '../measurement/contracts';

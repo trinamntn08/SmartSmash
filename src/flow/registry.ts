@@ -66,7 +66,7 @@ export function createNodeFactory<Ports, Context = object>() {
     return { ...definition, algorithms };
   }
 
-  /** Declare a node without its code, for example to list and validate it before any recording is open. */
+  /** Declare a node without its code, for example to list and validate it before its implementation is available. */
   function contract<
     const P extends PortSpecs<Ports>, const S extends Schema<Ports>, const A extends Readonly<Record<string, AlgorithmContract>>,
   >(declaration: {

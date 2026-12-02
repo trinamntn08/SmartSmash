@@ -1,4 +1,4 @@
-import type { ShuttleTrackSample } from '../../flow/badminton';
+import type { ShuttleTrackSample } from '../badminton';
 import type { TrackedPlayers } from '../players/assemble-player-tracks';
 import { playerMovementAt } from '../players/player-movement';
 import { hasAudioTransient } from '../../media/audio-transients';

@@ -1,8 +1,8 @@
-import type { ExecutionContext, FlowNodeArtifact as NodeArtifact, FlowParameters, RunSnapshot, VersionRef } from '../contracts.js';
+import type { ExecutionContext, FlowNodeArtifact as NodeArtifact, FlowParameters, RunSnapshot, VersionRef } from '../../flow/index.js';
 import type { ActivePlayAnalysis, AutomaticCourtResult, AutomaticPlayersResult, ContactEvent, IndexedFrame, PlayerDetection, Point, Quad } from './evidence.js';
 
 export type * from './evidence.js';
-export type { Endpoint, FlowGraph, FlowNode, FlowNodeReport, FlowOutcome, FlowParameters, FlowProgress, Json, VersionRef } from '../contracts.js';
+export type { Endpoint, FlowGraph, FlowNode, FlowNodeReport, FlowOutcome, FlowParameters, FlowProgress, Json, VersionRef } from '../../flow/index.js';
 
 export interface FlowSource {
   readonly sourceSha256: string;
