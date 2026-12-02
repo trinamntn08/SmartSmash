@@ -10,12 +10,12 @@ import { build, preview } from 'vite';
 const root = fileURLToPath(new URL('../..', import.meta.url));
 
 async function main() {
-  if (process.platform !== 'win32') throw new Error('The SmartSmash Pipeline Builder launcher currently runs on Windows.');
+  if (process.platform !== 'win32') throw new Error('The SmartFlow launcher for SmartSmash currently runs on Windows.');
   const chrome = [process.env.PROGRAMFILES, process.env['PROGRAMFILES(X86)'], process.env.LOCALAPPDATA]
     .filter(Boolean)
     .map((base) => join(base, 'Google', 'Chrome', 'Application', 'chrome.exe'))
     .find(existsSync);
-  if (!chrome) throw new Error('Install desktop Google Chrome to open the Pipeline Builder.');
+  if (!chrome) throw new Error('Install desktop Google Chrome to open SmartFlow.');
 
   await import('../prepare-player-model.mjs');
   const session = await mkdtemp(join(tmpdir(), 'smartsmash-pipeline-'));
@@ -42,9 +42,9 @@ async function main() {
       `--app=${url}`, `--user-data-dir=${join(session, 'chrome')}`,
       '--no-first-run', '--no-default-browser-check', '--disable-background-mode', '--disable-background-networking',
     ], { stdio: 'ignore' });
-    console.log(`SmartSmash Pipeline Builder: ${url}`);
+    console.log(`SmartFlow (SmartSmash): ${url}`);
     const [exitCode] = await once(browser, 'exit');
-    if (!interrupted && exitCode !== 0) throw new Error('The Pipeline Builder Chrome window closed unexpectedly.');
+    if (!interrupted && exitCode !== 0) throw new Error('The SmartFlow Chrome window closed unexpectedly.');
   } finally {
     process.off('SIGINT', stop);
     process.off('SIGTERM', stop);

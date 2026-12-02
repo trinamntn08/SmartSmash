@@ -4,5 +4,5 @@ import '../review/styles.css';
 import './pipeline.css';
 
 const root = document.getElementById('root');
-if (!root) throw new Error('Missing Pipeline Builder app root.');
+if (!root) throw new Error('Missing SmartFlow app root.');
 createRoot(root).render(<PipelineBuilder />);

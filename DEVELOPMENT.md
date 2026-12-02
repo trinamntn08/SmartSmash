@@ -35,7 +35,7 @@ npm run test:e2e
 npm run build
 ```
 
-The browser suite generates its own recording and starts its own local server on port 4173. It covers the app and the Pipeline Builder page. Once the fixture exists, `npx playwright test --workers=1` reruns the suite without regenerating it. Generated media in `.tmp/browser-fixtures/` stays out of Git. The [first measurement plan](docs/plans/first-measurement.md#exact-calculation-and-adapter-fixtures) describes the expected results. [When to run each check](AGENTS.md#commands)
+The browser suite generates its own recording and starts its own local server on port 4173. It covers SmartSmash replay and SmartFlow. Once the fixture exists, `npx playwright test --workers=1` reruns the suite without regenerating it. Generated media in `.tmp/browser-fixtures/` stays out of Git. The [first measurement plan](docs/plans/first-measurement.md#exact-calculation-and-adapter-fixtures) describes the expected results. [When to run each check](AGENTS.md#commands)
 
 The Git remote `origin` points to the [SmartSmash GitHub repository](https://github.com/trinamntn08/SmartSmash). After verification, push the completed topic branch, merge it directly into `main`, and push `main` to `origin`. See the [commit and push workflow](AGENTS.md#git-and-delegation) for the trailer and verification steps.
 
@@ -58,20 +58,22 @@ npm run apk
 
 Install `.tmp/deliverables/SmartSmash-preview.apk` on the test phone, open **SmartSmash Preview**, and tap **Load local file** to choose an MP4 from the phone. The APK is debug-signed and runs offline. Local decoding depends on the device’s WebView support for H.264 via WebCodecs. [Android preview decision](docs/decisions/0003-package-the-android-preview.md)
 
-## Local Pipeline Builder
+<a id="local-pipeline-builder"></a>
 
-On Windows, install Node.js 24 and desktop Google Chrome, then launch the builder.
+## Local SmartFlow
+
+On Windows, install Node.js 24 and desktop Google Chrome, then open SmartFlow from the SmartSmash repository.
 
 ```powershell
 npm.cmd ci
-npm.cmd run rd:pipeline
+npm.cmd run smartflow
 ```
 
-The launcher opens a dedicated Chrome window and serves the builder on loopback. The first launch prepares the verified player model and its local runtime. Close the window to end the session.
+The launcher opens a dedicated Chrome window and serves SmartFlow on loopback. The first launch prepares the verified player model and its local runtime. Close the window to end the session.
 
-The builder opens with the near-side player graph already connected. You can edit the graph before loading a recording. Add a node and connect an output to a compatible input by dragging between ports or choosing the connection in the inspector. Use **Save workspace** to keep the graph and display layout. **Open workspace** also accepts existing SmartSmash graph JSON.
+SmartFlow opens with the near-side player graph already connected. You can edit the graph before loading a recording. Add a node and connect an output to a compatible input by dragging between ports or choosing the connection in the inspector. Use **Save workspace** to keep the graph and display layout. **Open workspace** also accepts existing SmartSmash graph JSON.
 
-Load a local AVC recording, run the graph and select a step in the canvas or **Execution Gantt**. The inspector follows that step or port. The viewer can show its court evidence, person boxes, or tracks against the source frame. **Export diagnostics** saves the run's node statuses and timing. Gantt time is measured from the start of analysis, and the video timeline uses the recording's presentation time. [Pipeline Builder plan](docs/plans/rd-pipeline-builder.md)
+Load a local AVC recording, run the graph and select a step in the canvas or **Execution Gantt**. The inspector follows that step or port. The viewer can show its court evidence, person boxes, or tracks against the source frame. **Export diagnostics** saves the run's node statuses and timing. Gantt time is measured from the start of analysis, and the video timeline uses the recording's presentation time. [SmartFlow plan](docs/plans/rd-pipeline-builder.md)
 
 ## Local R&D viewer
 

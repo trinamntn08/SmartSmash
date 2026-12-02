@@ -231,7 +231,7 @@ export function PipelineBuilder() {
 
   return <main className="pipeline-app" onKeyDown={keyboard}>
     <header className="pipeline-header">
-      <div className="pipeline-identity"><span className="brand-mark" aria-hidden="true" /><div><small>SmartSmash R&amp;D</small><h1>Pipeline Builder</h1></div></div>
+      <div className="pipeline-identity"><span className="brand-mark" aria-hidden="true" /><div><small>SmartSmash R&amp;D</small><h1>SmartFlow</h1></div></div>
       <div className="pipeline-file-actions">
         <button type="button" disabled={Boolean(recording.loading)} onClick={() => fileInput.current?.click()}>Load local file</button>
         <input ref={fileInput} type="file" accept="video/mp4,.mp4" aria-label="Local MP4" hidden onChange={(event) => {

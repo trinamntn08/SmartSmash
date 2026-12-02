@@ -1,4 +1,4 @@
-# Local Pipeline Builder
+# Local SmartFlow
 
 ## Outcome
 
@@ -9,7 +9,7 @@ Open a supported local AVC recording in a dedicated Windows window, edit and sav
 - Start with the near-side player graph. Add, move, wire, reconnect and remove typed nodes with undo and redo. Save and reopen the graph and its workspace layout. Accept the existing SmartSmash graph JSON files.
 - Inspect court fit and sampled person boxes from the selected branch in the exact-frame viewer. Show missing inputs, unsampled frames and unavailable evidence explicitly. Keep the graph, viewer, inspector and timeline on the same run and node.
 - Record scheduler readiness, invocation and terminal timestamps on a monotonic run clock. Reused, blocked and cancelled-before-start steps have no invocation span. Export a diagnostic trace for completed, failed and cancelled runs.
-- Open the Pipeline Builder separately on Windows through `npm.cmd run rd:pipeline`. A dedicated browser session serves the R&D build and local model over loopback. Normal web and Android replay use their bundled graph from one recording.
+- Open SmartFlow separately on Windows through `npm.cmd run smartflow`. A dedicated browser session serves the R&D build and local model over loopback. Normal web and Android replay use their bundled graph from one recording.
 
 ## Steps and dependencies
 
@@ -20,7 +20,7 @@ Open a supported local AVC recording in a dedicated Windows window, edit and sav
 
 ## Verification
 
-- Before loading a recording, Chrome showed all 14 connections in the near-side preset and all 31 in the full badminton preset. The inspector supported keyboard reconnection. The Pipeline Builder regression imports a custom graph, wires a missing input, checks undo and redo, then opens a clip and runs the edited graph. Type checking, 171 unit tests, the Pipeline Builder and analysis flow Chrome specs, and the production build passed.
+- Before loading a recording, Chrome showed all 14 connections in the near-side preset and all 31 in the full badminton preset. The inspector supported keyboard reconnection. The SmartFlow regression imports a custom graph, wires a missing input, checks undo and redo, then opens a clip and runs the edited graph. Type checking, 171 unit tests, the SmartFlow and analysis flow Chrome specs, and the production build passed.
 
 - `npm.cmd run rd:pipeline` opened a dedicated Chrome window. Closing the window stopped its loopback listener and removed its temporary profile and build. `npm.cmd run build` produced the ordinary app entry.
 - On the full 2,079-frame `aTuan.mp4` recording, two detector nodes shared the same upstream evidence and a 700 ms sampling plan. The near-side crop produced four boxes at frame 1. The full-frame detector produced five at the same decoded frame ID. Each Gantt row selected its own node and overlay. The exported trace put both nodes at the same dependency-ready instant and placed the full-frame invocation after the near-side invocation. The sparse run withheld player tracking. Chrome reported no page errors or external HTTP origins during the run.

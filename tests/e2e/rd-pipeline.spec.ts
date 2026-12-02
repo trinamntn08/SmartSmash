@@ -32,6 +32,8 @@ async function downloadJson(page: Page, button: Locator) {
 
 test('shows and edits graph connections before loading a recording, then runs the saved workspace', async ({ page }) => {
   await page.goto('/rd-pipeline.html');
+  await expect(page).toHaveTitle('SmartFlow · SmartSmash');
+  await expect(page.getByRole('heading', { level: 1, name: 'SmartFlow', exact: true })).toBeVisible();
   const graph = page.getByRole('region', { name: 'Pipeline graph', exact: true });
   const run = page.getByRole('button', { name: 'Run analysis', exact: true });
   const wires = graph.locator('.pipeline-wires path');
@@ -39,6 +41,8 @@ test('shows and edits graph connections before loading a recording, then runs th
   await expect(graph.locator('.pipeline-wires .is-selected').first()).toBeVisible();
   await expect(graph.getByRole('button', { name: 'samples source input (recording@1)', exact: true })).toHaveAttribute('data-connected', 'true');
   await expect(run).toBeDisabled();
+  await openWorkspace(page, { workspaceVersion: 2 });
+  await expect(page.getByRole('alert')).toHaveText('Unsupported SmartFlow workspace version.');
   await openWorkspace(page, preset);
   await expect(wires).toHaveCount(1);
   const diagnostics = page.getByText('Graph needs attention', { exact: true });

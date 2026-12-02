@@ -17,7 +17,7 @@ flowchart TD
     Workflows --> Rally[Rally analysis]
     Workflows --> Reference[Reference rally]
     Workflows --> Host[Browser analysis adapter]
-    Pipeline[Pipeline Builder page] --> Host
+    Pipeline[SmartFlow page] --> Host
     Host --> Badminton[Portable badminton stages and presets]
     Badminton --> Engine[Flow engine]
     Pipeline --> Media
@@ -46,7 +46,7 @@ flowchart TD
     Court --> Projective
 ```
 
-The review layer coordinates user actions, recording lifecycle, and presentation. Media adapters use the shared frame and timing contracts and implement browser I/O. The `src/analysis/` modules group court detection and calibration, player tracking and movement, and rally metrics. `src/analysis/badminton/` connects those stages as a typed graph for product replay and the browser-based development workspaces. Flight-plane and court-floor calibration share projective math and apply their own calibration rules. The Pipeline Builder and the native viewer are development hosts and stay out of the web and Android bundles. [Review boundary decision](decisions/0006-separate-algorithms-from-review.md) · [Recording analysis module decision](decisions/0010-organize-recording-analysis.md) · [Local R&D hosts](#local-rd-hosts)
+The review layer coordinates user actions, recording lifecycle, and presentation. Media adapters use the shared frame and timing contracts and implement browser I/O. The `src/analysis/` modules group court detection and calibration, player tracking and movement, and rally metrics. `src/analysis/badminton/` connects those stages as a typed graph for product replay and the browser-based development workspaces. Flight-plane and court-floor calibration share projective math and apply their own calibration rules. SmartFlow and the native viewer are development hosts and stay out of the web and Android bundles. [Review boundary decision](decisions/0006-separate-algorithms-from-review.md) · [Recording analysis module decision](decisions/0010-organize-recording-analysis.md) · [Local R&D hosts](#local-rd-hosts)
 
 ## From recording to result
 
@@ -67,7 +67,7 @@ In the packaged app, the document reads the bundled model and WebAssembly files 
 
 Both hosts run on Windows for algorithm inspection.
 
-The Pipeline Builder is a second React entry, `rd-pipeline.html`, built with Vite's `rd-pipeline` mode. Its launcher prepares the player model, builds the page into a temporary folder, serves it on loopback and opens Chrome in app mode with a temporary profile. Closing the window stops the server and removes the session folder. The page opens recordings through the same local media adapter and creates the development flow with inspection on, which adds each step's output and run-relative timings to the run. The workspace document stores the graph, node positions and panel layout. Run records stay in memory until exported. [Builder](../src/rd-pipeline/PipelineBuilder.tsx) · [Workspace document](../src/rd-pipeline/workspace-document.ts) · [Launcher](../scripts/rd/launch-pipeline.mjs) · [Host decision](decisions/0013-use-a-local-chrome-pipeline-workspace.md)
+SmartFlow is a second React entry, `rd-pipeline.html`, built with Vite's `rd-pipeline` mode. Its launcher prepares the player model, builds the page into a temporary folder, serves it on loopback and opens Chrome in app mode with a temporary profile. Closing the window stops the server and removes the session folder. The page opens recordings through the same local media adapter and creates the development flow with inspection on, which adds each step's output and run-relative timings to the run. The workspace document stores the graph, node positions and panel layout. Run records stay in memory until exported. [SmartFlow](../src/rd-pipeline/PipelineBuilder.tsx) · [Workspace document](../src/rd-pipeline/workspace-document.ts) · [Launcher](../scripts/rd/launch-pipeline.mjs) · [Host decision](decisions/0013-use-a-local-chrome-pipeline-workspace.md)
 
 The native viewer is a Python desktop window that decodes and plays the recording itself. It starts two Node helpers. The court helper samples frames with FFmpeg and runs the shared TypeScript court fitter. The replay helper opens headless Chrome on a loopback Vite server and runs the app's indexer, player tracker and active-play analysis against the native court fit. The viewer looks up those results at the displayed frame, and its person boxes come from the same EfficientDet model through the Python runtime. [Viewer](../scripts/rd/viewer.py) · [Analysis bridge](../scripts/rd/rd_analysis.py) · [Court helper](../scripts/rd/court-cli.mjs) · [Replay helper](../scripts/rd/replay-cli.mjs) · [Runtime decision](decisions/0011-use-a-native-rd-viewer.md)
 
@@ -93,11 +93,11 @@ The [flow engine](../src/flow/README.md) can be copied on its own into another T
 | --- | --- |
 | Connect steps in the near-side or full badminton graph | [Development presets](../src/analysis/badminton/preset.ts) |
 | Define a step or add an algorithm | [Recording and frame sampling](../src/analysis/badminton/stages/frames.ts), [court and net](../src/analysis/badminton/stages/court.ts), [players](../src/analysis/badminton/stages/players.ts), [shuttle](../src/analysis/badminton/stages/shuttle.ts), [audio, contacts and rallies](../src/analysis/badminton/stages/rally.ts), [replay output](../src/analysis/badminton/stages/replay.ts) |
-| Expose a stage in the Pipeline Builder catalog | [Stage registry](../src/analysis/badminton/stages/index.ts) |
+| Expose a stage in the SmartFlow catalog | [Stage registry](../src/analysis/badminton/stages/index.ts) |
 | Change trusted automatic replay | [Product preset](../src/analysis/badminton/automatic-preset.ts) and [product stages](../src/analysis/badminton/stages/automatic-replay.ts) |
 | Change shared validation, scheduling or cancellation | [Graph validator](../src/flow/validate-flow.ts) and [runner](../src/flow/run-flow.ts) |
 
 1. Add the output type to `FlowPortValues` under a versioned schema name when the step produces a new kind of evidence. Keep the value compact and JSON-serializable, with frame IDs and presentation microseconds for anything tied to a frame. [Flow port types](../src/analysis/badminton/ports.ts)
 2. Declare the step with `defineNode.contract` in the corresponding stage module: its typed inputs, the optional ones, and a version and validated settings for each algorithm. Add the code with the contract's `implement`, one `run` function per algorithm that returns an outcome. List the contract and its implementation in the development registry, which builds the catalog from the contracts. Return `insufficient-evidence` or `unsupported-input` with a reason when the step cannot produce a result. [Node definitions](../src/flow/registry.ts) · [Stage registry](../src/analysis/badminton/stages/index.ts)
 3. Connect the step in a preset when it belongs in the default graphs, and add its output to the replay step's inputs when the workspace should display it. Product replay changes go through the trusted preset and its existing measurement checks. [Presets](../src/analysis/badminton/preset.ts) · [Trusted flow](../src/analysis/flow/browser/automatic.ts)
-4. Cover validation, caching and cancellation with runner fixtures, then run the step through the flow workspace and the Pipeline Builder. [Flow unit tests](../tests/unit/analysis-flow.test.ts) · [Flow workspace scenarios](../tests/e2e/analysis-flow.spec.ts) · [Pipeline Builder scenarios](../tests/e2e/rd-pipeline.spec.ts)
+4. Cover validation, caching and cancellation with runner fixtures, then run the step through the flow workspace and SmartFlow. [Flow unit tests](../tests/unit/analysis-flow.test.ts) · [Flow workspace scenarios](../tests/e2e/analysis-flow.spec.ts) · [SmartFlow scenarios](../tests/e2e/rd-pipeline.spec.ts)

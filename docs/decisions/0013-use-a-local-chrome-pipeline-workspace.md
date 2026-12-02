@@ -1,8 +1,8 @@
-# 0013. Host the local Pipeline Builder in a dedicated Chrome window
+# 0013. Host SmartFlow in a dedicated Chrome window
 
 ## Context
 
-The R&D workspace needs Studio Engine-style graph editing, split displays, source-frame inspection and execution profiling. SmartSmash's AVC and analysis workers already share the browser presentation index. The checked Studio Engine widgets and their copies in SmartFlow have a proprietary notice.
+The R&D workspace needs Studio Engine-style graph editing, split displays, source-frame inspection and execution profiling. SmartSmash's AVC and analysis workers already share the browser presentation index. The checked Studio Engine widgets and their copies in the standalone SmartFlow repository have a proprietary notice.
 
 ## Options considered
 

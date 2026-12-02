@@ -82,7 +82,7 @@ The [graph contracts](../src/flow/contracts.ts) define the graph document. The [
 
 Product replay runs the trusted `automatic-replay-v1` graph, which wraps the existing court, player and active-play workers and forwards their progressive results unchanged. It runs two steps at a time on desktop and one in the packaged Android app, without caching. [Trusted flow](../src/analysis/flow/browser/automatic.ts) · [Replay flow tests](../tests/unit/automatic-replay-flow.test.ts)
 
-The development registry provides these steps for the flow workspace and the Pipeline Builder. Each stage declares its contract apart from its code, so the catalog and graph validation need no open recording. The `nearSideFlow` preset connects the first seven rows, and `fullBadmintonFlow` adds the net, shuttle, audio, contact and rally steps. [Development registry](../src/analysis/badminton/stages/index.ts) · [Stage modules](architecture.md#add-an-analysis-graph-step) · [Presets](../src/analysis/badminton/preset.ts)
+The development registry provides these steps for the flow workspace and SmartFlow. Each stage declares its contract apart from its code, so the catalog and graph validation need no open recording. The `nearSideFlow` preset connects the first seven rows, and `fullBadmintonFlow` adds the net, shuttle, audio, contact and rally steps. [Development registry](../src/analysis/badminton/stages/index.ts) · [Stage modules](architecture.md#add-an-analysis-graph-step) · [Presets](../src/analysis/badminton/preset.ts)
 
 | Contract | Algorithms | Inputs | Output |
 | --- | --- | --- | --- |

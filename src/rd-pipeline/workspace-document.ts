@@ -41,7 +41,7 @@ const bounded = (value: number, min: number, max: number) => Math.min(max, Math.
 export function readWorkspace(input: unknown): WorkspaceDocument {
   if (!input || typeof input !== 'object' || !('workspaceVersion' in input)) return defaultDocument(readFlowGraph(input));
   const value = input as Partial<WorkspaceDocument>;
-  if (value.workspaceVersion !== 1) throw new Error('Unsupported Pipeline Builder workspace version.');
+  if (value.workspaceVersion !== 1) throw new Error('Unsupported SmartFlow workspace version.');
   const graph = readFlowGraph(value.graph);
   const defaults = defaultDocument(graph);
   const positions = Object.fromEntries(graph.nodes.map(({ id }, index) => {
