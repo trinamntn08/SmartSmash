@@ -295,7 +295,7 @@ The box labels came from the original images before opening the detector overlay
 
 A second development recording with a rear-corner view, adjacent court and burned-in overlays was evaluated from `9e722c6`. Both variants evaluated the same 659 frames. Each matched seven of seven boxes at IoU ≥ 0.50 on four sampled frames. The crop variant matched four of eight independently marked foot positions, and full frame matched seven. The median error among matched points was 7.2 px for crop and 8.3 px for full frame. An occluded box was marked as an ignore region. The scores use the visible players as the reference. The burned-in times and measurements supply no benchmark labels. Both exports carried the same verified source fingerprint. These first-pass development labels are stored in the evaluation worktree’s ignored `.tmp/flow-evidence/`.
 
-From the implementation checkout on Windows, use Node.js 24, Chrome, FFmpeg and FFprobe as in the [development guide](../../README.md#development). Run `npm.cmd ci` if dependencies need installing.
+From the implementation checkout on Windows, use Node.js 24, Chrome, FFmpeg and FFprobe as in the [development guide](../../DEVELOPMENT.md#development). Run `npm.cmd ci` if dependencies need installing.
 
 ```powershell
 npm.cmd run typecheck

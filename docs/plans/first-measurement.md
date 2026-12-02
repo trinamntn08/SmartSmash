@@ -89,7 +89,7 @@ WebCodecs decodes configured chunks and works in a worker on a secure context. I
 
 ### 3. Implement the measurement contract and fixtures
 
-**Depends on** the agreed metric. Synthetic inputs exercise the core before choosing the production decoder. The app uses Node.js 24 LTS, pure TypeScript and Vitest for the core and adapter tests, Vite and React for the local desktop interface, and Playwright with branded Chrome for the browser journey. Keep DOM, codecs and disk or browser state at the edges so adapters can be replaced without changing the metric. See the [development commands](../../README.md#development).
+**Depends on** the agreed metric. Synthetic inputs exercise the core before choosing the production decoder. The app uses Node.js 24 LTS, pure TypeScript and Vitest for the core and adapter tests, Vite and React for the local desktop interface, and Playwright with branded Chrome for the browser journey. Keep DOM, codecs and disk or browser state at the edges so adapters can be replaced without changing the metric. See the [development commands](../../DEVELOPMENT.md#development).
 
 ```mermaid
 flowchart LR

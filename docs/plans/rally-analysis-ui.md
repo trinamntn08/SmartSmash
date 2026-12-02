@@ -1,6 +1,6 @@
 # Rally analysis interface
 
-SmartSmash opens with a court view based on a local design reference in `docs/UI_mockup/`, which Git ignores. Expand **Synthetic measurement tools**, open a synthetic fixture with its timing manifest, then choose **Rally analysis**. [Fixture rehearsal](../../README.md#development) The original Pixel 6 footage route still requires device qualification.
+SmartSmash opens with a court view based on a local design reference in `docs/UI_mockup/`, which Git ignores. Expand **Synthetic measurement tools**, open a synthetic fixture with its timing manifest, then choose **Rally analysis**. [Fixture rehearsal](../../DEVELOPMENT.md#development) The original Pixel 6 footage route still requires device qualification.
 
 ## Feature list
 

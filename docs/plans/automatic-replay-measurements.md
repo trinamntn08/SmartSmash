@@ -21,7 +21,7 @@ A player opens one recording and sees cumulative racket–shuttle contacts and a
 
 ## Verification
 
-- Run `npm run typecheck` and `npm run test:unit` for benchmark and contract changes. Use the [benchmark commands](../../README.md#stroke-detector-benchmark) for source identity, time export, counts and legacy baseline reproduction.
+- Run `npm run typecheck` and `npm run test:unit` for benchmark and contract changes. Use the [benchmark commands](../../DEVELOPMENT.md#stroke-detector-benchmark) for source identity, time export, counts and legacy baseline reproduction.
 - Before publishing either stat, exercise the normal recording picker and the proposed supported and rejection cohorts. Use the benchmark output to report contact, count and coverage errors together.
 
 ### First benchmark run
@@ -40,11 +40,11 @@ A player opens one recording and sees cumulative racket–shuttle contacts and a
 
 ### Paired speed scoring
 
-The [paired speed benchmark](../../README.md#paired-smash-speed-benchmark) checks source and metric agreement, counts abstentions, and scores accuracy, uncertainty and invalid controls for one capture setup. The tests use generated estimates to exercise the gates. The project has no eligible same-shot physical pairs yet.
+The [paired speed benchmark](../../DEVELOPMENT.md#paired-smash-speed-benchmark) checks source and metric agreement, counts abstentions, and scores accuracy, uncertainty and invalid controls for one capture setup. The tests use generated estimates to exercise the gates. The project has no eligible same-shot physical pairs yet.
 
 ### YOLO contact comparison
 
-- **SmartSmash implementation.** Pose-only proposals use shoulder-relative wrist and elbow motion across three associated frames. Shuttle-only proposals use detected box centres to fit trajectory turns and detect departures. Fusion requires a flight proposal and nearby arm motion. The same fusion can use TrackNet observations. These are development proposal rules. Their frame times are estimates and their internal scores are uncalibrated. [Benchmark commands](../../README.md#yolo-contact-experiments)
+- **SmartSmash implementation.** Pose-only proposals use shoulder-relative wrist and elbow motion across three associated frames. Shuttle-only proposals use detected box centres to fit trajectory turns and detect departures. Fusion requires a flight proposal and nearby arm motion. The same fusion can use TrackNet observations. These are development proposal rules. Their frame times are estimates and their internal scores are uncalibrated. [Benchmark commands](../../DEVELOPMENT.md#yolo-contact-experiments)
 - **Published approaches.** YOLO11 Pose produces human keypoints, and the Good-Badminton release supplies badminton shuttle box weights. TrackNetV3 uses consecutive images and trajectory inpainting for shuttle localization. MonoTrack uses 2D shuttle tracks and player positions to estimate hit frames. These sources motivate the different inputs to the comparison. [YOLO11](https://docs.ultralytics.com/models/yolo11/) · [Good-Badminton](https://github.com/yo-WASSUP/Good-Badminton/releases/tag/v0.1.0) · [TrackNetV3](https://people.cs.nycu.edu.tw/~yushuen/data/TrackNetV3.pdf) · [MonoTrack](https://arxiv.org/html/2204.01899#S4.SS4)
 - **Hypotheses to test.** Court and player association may reject detections from adjacent courts. A temporal detector may recover motion-blurred shuttles and short occlusions. Audio may help distinguish nearby contact from a swing when its timing agrees with the target-court trajectory. Test each cue on separate sessions with reviewed no-contact intervals, simultaneous play and occlusions.
 
@@ -64,7 +64,7 @@ With the full frame, 640-pixel model input and 67 ms matching tolerance, the Win
 
 ### Local YOLO preview
 
-The opt-in Vite preview runs one or both models when a local presentation recording opens. The server is bound to loopback and accepts recording data from its own origin. It probes and analyzes a bounded prefix and sends its observed frame counts and presentation-time proposals to the replay workspace. Replacing a recording or clearing it cancels its run. This allows inspection of the experimental output while the normal replay worker retains its own qualification state. [Launch commands](../../README.md#launch-the-local-yolo-preview)
+The opt-in Vite preview runs one or both models when a local presentation recording opens. The server is bound to loopback and accepts recording data from its own origin. It probes and analyzes a bounded prefix and sends its observed frame counts and presentation-time proposals to the replay workspace. Replacing a recording or clearing it cancels its run. This allows inspection of the experimental output while the normal replay worker retains its own qualification state. [Launch commands](../../DEVELOPMENT.md#launch-the-local-yolo-preview)
 
 Chrome exercised the recording picker with the rendered two-serve control. Playback started during the scan. The real model runs reported 120 frames, with zero Pose candidates, two shuttle candidates and zero fused candidates. A separate run cleared the session during analysis and verified removal of the temporary recording. The standard production build completed with the preview disabled.
 

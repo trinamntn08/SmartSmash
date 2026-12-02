@@ -1,6 +1,6 @@
 # 0003. Package the Android preview
 
-The preview now uses the system picker to open local recordings and decodes them through WebCodecs. The bundled demo decision below describes the original preview. [Current preview setup](../../README.md#browser-and-android-previews)
+The preview now uses the system picker to open local recordings and decodes them through WebCodecs. The bundled demo decision below describes the original preview. [Current preview setup](../../DEVELOPMENT.md#browser-and-android-previews)
 
 ## Context
 

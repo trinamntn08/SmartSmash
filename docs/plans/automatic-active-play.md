@@ -34,4 +34,4 @@ Type checking, 126 unit tests, the production build, the public Collet reference
 
 The current detector is an experimental estimate. It uses a fixed or nearly fixed viewpoint, court alignment, player boxes and coherent contrasts across several shuttle frames. Sharp clothing highlights and adjacent-court activity can resemble a flight. Small, blurred, obscured or low-contrast shuttles fragment otherwise continuous play. The end estimator looks for visible landing evidence, so decisive faults and failed returns with hidden shuttle motion may end a partial interval without a confirmed boundary. Repeated-frame detection catches some visibly retimed recordings. Smooth retiming without a known mapping can pass the presentation-time assumption. The small benchmark provides no basis for a production boundary-accuracy claim.
 
-[Replay regression](../../tests/e2e/active-play.spec.ts) · [Benchmark command](../../README.md#automatic-active-play-timing)
+[Replay regression](../../tests/e2e/active-play.spec.ts) · [Benchmark command](../../DEVELOPMENT.md#automatic-active-play-timing)

@@ -4,7 +4,7 @@ These optional tools ship with SmartSmash. Run commands from the repository root
 
 ## Verify a change
 
-Set up Node 24 and run `npm ci` as described in the [development guide](../README.md#development). Then run the combined local check.
+Set up Node 24 and run `npm ci` as described in the [development guide](../DEVELOPMENT.md#development). Then run the combined local check.
 
 ```sh
 python tools/project.py check
