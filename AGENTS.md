@@ -20,6 +20,7 @@ Codex, Gemini (Antigravity) and Claude Code share these instructions. [Codex set
 | `src/media/` | Recording sources, frame readers, media worker and contracts | `domain-builder` |
 | `tests/unit/`, `tests/reference/` | Vitest suites | Owner of the code under test |
 | `tests/e2e/` | Playwright Chrome specs | Owner of the journey under test |
+| `tests/fixtures/` | Shared timing, geometry, measurement and browser fixtures, and the portable flow consumer | Owner of the code under test |
 | `scripts/` | Fixtures, model preparation, benchmarks and the Android build. `scripts/rd/` holds the native R&D viewer and the Pipeline Builder launcher | Primary agent |
 | `android/` | Gradle project for the offline Android preview | Primary agent |
 | `integrations/project-starter/`, `tools/` | Optional [local workflows and document tooling](docs/local-setup.md) | Primary agent |

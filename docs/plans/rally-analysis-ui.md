@@ -1,6 +1,6 @@
 # Rally analysis interface
 
-SmartSmash opens with a court view based on the reference in `docs/UI_mockup/`. Open the synthetic demo or a compatible local recording with its timing manifest, then choose **Rally analysis**. The original Pixel 6 footage route still requires device qualification.
+SmartSmash opens with a court view based on a local design reference in `docs/UI_mockup/`, which Git ignores. Expand **Synthetic measurement tools**, open a synthetic fixture with its timing manifest, then choose **Rally analysis**. [Fixture rehearsal](../../README.md#development) The original Pixel 6 footage route still requires device qualification.
 
 ## Feature list
 
@@ -22,7 +22,7 @@ SmartSmash opens with a court view based on the reference in `docs/UI_mockup/`. 
 
 The current editor keeps one rally in the open recording session.
 
-For a distance check in the synthetic demo, set the rally to frames 1–41 and mark the [fixture rectangle corners](../../tests/fixtures/browser-v1.json) as the court. Mark Player 1 at source coordinates (180, 220) on frame 1 and (391.2, 220) on frame 41. The final distance reads 2.4 m with 100% tracking coverage.
+For a distance check on the synthetic fixture, set the rally to frames 1–41 and mark the [fixture rectangle corners](../../tests/fixtures/browser-v1.json) as the court. Mark Player 1 at source coordinates (180, 220) on frame 1 and (391.2, 220) on frame 41. The final distance reads 2.4 m with 100% tracking coverage.
 
 ## Verification
 

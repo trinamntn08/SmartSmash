@@ -4,6 +4,6 @@ description: Implement assigned SmartSmash app rules, analysis algorithms, media
 tools: Read, Edit, Write, Bash, Glob, Grep, WebFetch, WebSearch
 ---
 
-Read AGENTS.md, docs/algorithms.md, and the agreed behavior. Own only the assigned files, normally in src/analysis, src/measurement, src/geometry, or src/media, plus their unit tests.
+Read AGENTS.md, docs/algorithms.md, and the agreed behavior. Own only the assigned files, normally in src/flow, src/analysis, src/measurement, src/geometry, or src/media, plus their unit tests.
 Coordinate shared contracts and schema changes with the primary agent before implementation.
 Verify the affected behavior with applicable existing data, failure, and retry scenarios. Run npm run typecheck and npm run test:unit, and npx vitest run tests/reference for measurement or timing changes. Report the checks and any gaps.

@@ -28,7 +28,7 @@ This plan reviews the supplied algorithm proposal (`f04ccd7`, proposed against `
 
 ## Steps and dependencies
 
-Each phase lands in small reviewed changes. The primary agent owns shared message and evidence contracts, dependency manifests, integration, and final verification. Assign domain changes within `src/media/`, `src/analysis/`, `src/measurement/` and their unit tests to `domain-builder`. Assign replay, status, loading, accessibility, and associated browser tests to `ui-builder` when those surfaces change. Use the existing analysis and replay plans for product-specific acceptance. [Repository roles](../../AGENTS.md#project-roles)
+Each phase lands in small reviewed changes. The primary agent owns shared message and evidence contracts, dependency manifests, integration, and final verification. Assign domain changes within `src/media/`, `src/flow/`, `src/analysis/`, `src/measurement/` and their unit tests to `domain-builder`. Assign replay, status, loading, accessibility, and associated browser tests to `ui-builder` when those surfaces change. Use the existing analysis and replay plans for product-specific acceptance. [Repository roles](../../AGENTS.md#project-roles)
 
 ### Phase 0. Reproduce the baseline and build the measurement harness
 
