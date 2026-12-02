@@ -75,7 +75,7 @@ SmartFlow opens with the near-side player graph already connected. You can edit 
 
 Load a local AVC recording, run the graph and select a step in the canvas or **Execution Gantt**. The inspector follows that step or port. The viewer can show its court evidence, person boxes, or tracks against the source frame. **Export diagnostics** saves the run's node statuses and timing. Gantt time is measured from the start of analysis, and the video timeline uses the recording's presentation time. [SmartFlow plan](docs/plans/rd-pipeline-builder.md)
 
-In **Graph**, the **Frame viewer** follows the step you select in the graph or **Execution Gantt**. Select **Recording** for the original picture. Choose **Results** in the top toolbar for a larger replay with player distances, coverage and a court map beside the video. Switching back to **Graph** keeps your place in the recording and restores the selected step.
+The **Frame viewer** follows the step you select in the graph or **Execution Gantt**. Select **Recording** for the original picture. Choose **Results** in a panel’s display dropdown to see player distances, coverage and the court map for the current video frame. To keep all four existing panels open, choose **Results** from **Add panel** in the top toolbar. SmartFlow remembers the arrangement when you reopen it.
 
 Use **Previous sample** and **Next sample** above the video to jump to a processed frame. The court outline appears when the fit is ready. **Player detection** processes aligned samples and **Player tracking** follows those detections. Player labels and movement estimates appear as identities become available. The replay step completes when all connected inputs have settled.
 

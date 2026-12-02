@@ -17,7 +17,8 @@ import type { Display, GraphLayout, Position, WorkspaceDocument } from './worksp
 
 type Session = { readonly media: PresentationReviewMedia; readonly flow: ReturnType<typeof createAnalysisFlow> };
 type History = { past: GraphLayout[]; future: GraphLayout[] };
-const panelSlots = ['graph-slot', 'viewer-slot', 'gantt-slot', 'inspector-slot'];
+const panelSlots = ['graph-slot', 'viewer-slot', 'gantt-slot', 'inspector-slot', 'side-slot'];
+const panelTypes = Object.keys(displays) as Display[];
 const presets = [
   { value: 'near', label: 'Near-side players', graph: nearSideFlow },
   { value: 'full', label: 'Full badminton', graph: fullBadmintonFlow },
@@ -29,6 +30,7 @@ export function PipelineBuilder() {
   const history = useRef<History>({ past: [], future: [] });
   const [session, setSession] = useState<Session | null>(null);
   const [viewerKey, setViewerKey] = useState(0);
+  const [resultsHost, setResultsHost] = useState<HTMLDivElement | null>(null);
   const [run, setRun] = useState<FlowRun | null>(null);
   const [running, setRunning] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -53,7 +55,7 @@ export function PipelineBuilder() {
 
   const active = session?.media === media ? session.flow : null;
   const { graph, positions, selection } = workspace;
-  const results = workspace.layout === 'results';
+  const closedPanels = panelTypes.filter((id) => !workspace.panels.includes(id));
   const replay = graph.nodes.find(({ contract, id }) => contract.id === 'replay.output' && id === selection)
     ?? graph.nodes.find(({ contract }) => contract.id === 'replay.output');
   const activePreset = useMemo(() => presetByContent.get(canonical(graph)), [graph]);
@@ -93,7 +95,7 @@ export function PipelineBuilder() {
   }
 
   function keyboard(event: KeyboardEvent) {
-    if (results || !event.ctrlKey || event.altKey || !(event.target instanceof HTMLElement)
+    if (!event.ctrlKey || event.altKey || !(event.target instanceof HTMLElement)
       || event.target.closest('input, textarea, select, [contenteditable=true]')) return;
     const key = event.key.toLowerCase();
     if (key !== 'z' && key !== 'y') return;
@@ -179,7 +181,8 @@ export function PipelineBuilder() {
     setWorkspace((previous) => {
       const panels = [...previous.panels];
       const other = panels.indexOf(panel);
-      [panels[slot], panels[other]] = [panels[other], panels[slot]];
+      if (other !== -1) panels[other] = panels[slot];
+      panels[slot] = panel;
       return { ...previous, panels };
     });
   }
@@ -198,7 +201,9 @@ export function PipelineBuilder() {
       onPointerMove={(event) => {
         if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
         const bounds = dock.current!.getBoundingClientRect();
-        resize(split, vertical ? 100 * (event.clientX - bounds.left) / bounds.width : 100 * (event.clientY - bounds.top) / bounds.height);
+        const side = dock.current!.querySelector('[data-slot="4"]')?.getBoundingClientRect();
+        const adjustableWidth = side ? side.left - bounds.left : bounds.width;
+        resize(split, vertical ? 100 * (event.clientX - bounds.left) / adjustableWidth : 100 * (event.clientY - bounds.top) / bounds.height);
       }} onKeyDown={(event) => {
         const change = event.key === (vertical ? 'ArrowLeft' : 'ArrowUp') ? -3 : event.key === (vertical ? 'ArrowRight' : 'ArrowDown') ? 3 : 0;
         if (change) { event.preventDefault(); resize(split, workspace[split] + change); }
@@ -224,14 +229,15 @@ export function PipelineBuilder() {
         onConnect={connect} onMessage={setMessage} onMove={(id, position) => edit({ graph, positions: { ...positions, [id]: position } }, id)} />
       {message && <p className="pipeline-canvas-message" role="status">{message}</p>}
     </>,
-    viewer: media ? <PipelineViewer key={viewerKey} media={media} run={run} results={results}
-      selected={results ? replay?.id ?? selection : selection} /> : <div className="pipeline-media-empty">
+    viewer: media ? <PipelineViewer key={viewerKey} media={media} run={run} selected={selection}
+      visible={workspace.panels.includes('viewer')} resultsHost={resultsHost} resultNode={replay?.id ?? selection} /> : <div className="pipeline-media-empty">
       <span className="brand-mark" aria-hidden="true" />
       <h3>Open a badminton recording</h3>
       <p>Choose an H.264 MP4 to inspect the source frames and run your pipeline.</p>
       <button type="button" className="primary" disabled={Boolean(recording.loading)} onClick={() => fileInput.current?.click()}>Choose recording</button>
     </div>,
     gantt: <ExecutionGantt key={run?.id} run={run} selected={selection} onSelect={select} />,
+    results: <div ref={setResultsHost} className="pipeline-player-results">{!media && <p>Open a recording to see player results.</p>}</div>,
     inspector: <StepInspector graph={graph} catalog={catalog} selected={selection} run={run} onRemove={removeNode}
       onEdit={(node) => changeGraph({ ...graph, nodes: graph.nodes.map((current) => current.id === node.id ? node : current) })}
       onConnect={connect} onDisconnect={(to) => changeGraph({ ...graph, edges: graph.edges.filter((edge) => !sameEndpoint(edge.to, to)) })} />,
@@ -244,10 +250,6 @@ export function PipelineBuilder() {
   return <main className="pipeline-app" onKeyDown={keyboard}>
     <header className="pipeline-header">
       <div className="pipeline-identity"><span className="brand-mark" aria-hidden="true" /><div><small>SmartSmash R&amp;D</small><h1>SmartFlow</h1></div></div>
-      <div className="pipeline-layout-switch" role="group" aria-label="Workspace layout">
-        {(['graph', 'results'] as const).map((layout) => <button key={layout} type="button" aria-pressed={workspace.layout === layout}
-          onClick={() => setWorkspace((previous) => ({ ...previous, layout }))}>{layout === 'graph' ? 'Graph' : 'Results'}</button>)}
-      </div>
       <div className="pipeline-file-actions">
         <button type="button" disabled={Boolean(recording.loading)} onClick={() => fileInput.current?.click()}>Load local file</button>
         <input ref={fileInput} type="file" accept="video/mp4,.mp4" aria-label="Local MP4" hidden onChange={(event) => {
@@ -266,6 +268,13 @@ export function PipelineBuilder() {
         <button type="button" onClick={() => saveFlowJson(`${graph.id}.workspace.json`, workspace)}>Save workspace</button>
         <button type="button" onClick={() => saveFlowJson(`${graph.id}.json`, graph)}>Save graph JSON</button>
       </div>
+      <select aria-label="Add panel" value="" disabled={!closedPanels.length} onChange={(event) => {
+        const panel = event.currentTarget.value as Display;
+        setWorkspace((previous) => ({ ...previous, panels: [...previous.panels, panel] }));
+      }}>
+        <option value="" disabled>Add panel</option>
+        {closedPanels.map((id) => <option key={id} value={id}>{displays[id]}</option>)}
+      </select>
       <span className="local-status"><span aria-hidden="true" />Local session</span>
     </header>
     <div className="pipeline-runbar">
@@ -275,7 +284,7 @@ export function PipelineBuilder() {
       <button type="button" disabled={!run || running} onClick={() => run && saveFlowJson(`${graph.id}.run.json`, run)}>Export diagnostics</button>
       <label className="pipeline-preset"><span>Preset</span><select aria-label="Graph preset" value={activePreset ?? ''} onChange={(event) => {
         const preset = presets.find(({ value }) => value === event.target.value);
-        if (preset) loadWorkspace({ ...defaultDocument(preset.graph), layout: workspace.layout });
+        if (preset) loadWorkspace({ ...defaultDocument(preset.graph), panels: workspace.panels, column: workspace.column, row: workspace.row });
       }}>
         {!activePreset && <option value="" disabled>Custom graph</option>}
         {presets.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
@@ -290,22 +299,29 @@ export function PipelineBuilder() {
       <summary>Graph needs attention</summary>
       <ul>{[...new Set([...diagnostics, ...(run?.diagnostics ?? [])])].map((issue) => <li key={issue}>{issue}</li>)}</ul>
     </details>}
-    <div ref={dock} className="pipeline-dock" data-layout={workspace.layout} style={{ '--columns': `${workspace.column}fr`, '--other-column': `${100 - workspace.column}fr`,
+    <div ref={dock} className="pipeline-dock" data-count={workspace.panels.length} style={{ '--columns': `${workspace.column}fr`, '--other-column': `${100 - workspace.column}fr`,
       '--rows': `${workspace.row}fr`, '--other-row': `${100 - workspace.row}fr` } as CSSProperties}>
-      {(Object.keys(displays) as Display[]).map((id) => {
+      {panelTypes.map((id) => {
         const slot = workspace.panels.indexOf(id);
-        const title = results && id === 'viewer' ? 'Analysis results' : displays[id];
-        return <section key={id} className={`pipeline-panel pipeline-${id}-panel`} style={{ gridArea: panelSlots[slot] }} aria-label={title}>
+        // Keep the frame session mounted when its pane is closed. Results still uses its displayed frame.
+        if (slot < 0 && id !== 'viewer') return null;
+        const title = displays[id];
+        return <section key={id} hidden={slot < 0} data-slot={slot} className={`pipeline-panel pipeline-${id}-panel`}
+          style={{ gridArea: panelSlots[slot], order: slot }} aria-label={title}>
           <header className="pipeline-panel-header">
             <h2>{title}</h2>
-            {!results && <select aria-label={`${displays[id]} display`} value={id} onChange={(event) => switchDisplay(slot, event.target.value as Display)}>
+            <select aria-label={`${title} display`} value={id} onChange={(event) => switchDisplay(slot, event.target.value as Display)}>
               {Object.entries(displays).map(([name, label]) => <option key={name} value={name}>{label}</option>)}
-            </select>}
+            </select>
+            <button type="button" className="pipeline-close-panel" title={`Close ${title} panel`} aria-label={`Close ${title} panel`}
+              disabled={workspace.panels.length === 1} onClick={() => setWorkspace((previous) => ({
+                ...previous, panels: previous.panels.filter((panel) => panel !== id),
+              }))}>×</button>
           </header>
           <div className="pipeline-panel-content">{panels[id]}</div>
         </section>;
       })}
-      {separator('column')}{separator('row')}
+      {workspace.panels.length > 1 && separator('column')}{workspace.panels.length > 2 && separator('row')}
     </div>
   </main>;
 }

@@ -1,48 +1,25 @@
-import { useMemo, useState } from 'react';
-import type { FlowPortValues, FlowRun, FlowSchema } from '../analysis/badminton';
+import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import type { FlowRun } from '../analysis/badminton';
 import { createCourtFrameAligner } from '../analysis/court/court-alignment';
-import { playerMovementAt } from '../analysis/players/player-movement';
 import type { PresentationReviewMedia } from '../media/contracts';
 import { flowNodeLabel } from '../review/AnalysisFlowGraphEditor';
 import { DetectionOverlay, NetOverlay, ShuttleOverlay } from '../review/AnalysisFlowWorkspace';
 import { FrameViewer } from '../review/FrameViewer';
-import { PlayerAnalytics } from '../review/RallyOverlays';
+import { PipelineResults } from './PipelineResults';
+import { frameMap, playersAt, useBranchArtifacts } from './branch-artifacts';
 import { useRecordingPlayback } from '../review/useRecordingPlayback';
 
-/** Use the chosen step and its inputs, even when another branch emits values of the same type. */
-function ancestors(run: FlowRun | null, selected: string | null) {
-  if (!run || !selected || run.phase === 'cancelled') return [];
-  const replay = run.graph.nodes.some(({ id, contract }) => id === selected && contract.id === 'replay.output');
-  const inputs = (id: string) => run.graph.edges.filter(({ to }) => to.node === id).map(({ from }) => from.node);
-  const pending = replay ? [selected, ...inputs(selected)] : [selected];
-  const visited = new Set<string>();
-  const artifacts = [];
-  for (const id of pending) {
-    if (visited.has(id)) continue;
-    visited.add(id);
-    const artifact = run.artifacts?.find(({ nodeId }) => nodeId === id);
-    if (artifact) artifacts.push(artifact);
-    if (!replay) pending.push(...inputs(id));
-  }
-  return artifacts;
-}
-
-function frameMap<T extends { readonly frameId: string }>(rows: readonly T[] | undefined) {
-  return new Map(rows?.map((row) => [row.frameId, row]));
-}
-
-export function PipelineViewer({ media, run, selected, results }: {
+export function PipelineViewer({ media, run, selected, visible, resultsHost, resultNode }: {
   readonly media: PresentationReviewMedia;
   readonly run: FlowRun | null;
   readonly selected: string | null;
-  readonly results: boolean;
+  readonly visible: boolean;
+  readonly resultsHost: HTMLElement | null;
+  readonly resultNode: string | null;
 }) {
   const [position, setPosition] = useState(0);
-  const upstream = useMemo(() => ancestors(run, selected), [run, selected]);
-  function value<Schema extends FlowSchema>(schema: Schema): FlowPortValues[Schema] | undefined {
-    const outcome = upstream.find((artifact) => artifact.schema === schema)?.outcome;
-    return outcome?.status === 'ok' ? outcome.value as FlowPortValues[Schema] : undefined;
-  }
+  const { value, schema: selectedSchema } = useBranchArtifacts(run, selected);
   const court = value('court-fit@1') ?? null;
   const net = value('net-evidence@1');
   const alignment = value('frame-evidence@1');
@@ -67,7 +44,6 @@ export function PipelineViewer({ media, run, selected, results }: {
   const frameAlignment = useMemo(() => frameMap(alignment), [alignment]);
   const shuttleCandidates = useMemo(() => frameMap(candidateOutput), [candidateOutput]);
   const shuttleTracks = useMemo(() => frameMap(trackOutput), [trackOutput]);
-  const selectedSchema = upstream.find(({ nodeId }) => nodeId === selected)?.schema;
   const sampleRows = selectedNode?.contract.id === 'player.detect' ? detectorOutput
     : inspectingTracker ? playerTracks?.sourceFrames
     : selectedSchema === 'court-fit@1' ? framePlan?.court
@@ -81,6 +57,9 @@ export function PipelineViewer({ media, run, selected, results }: {
   }, [court, width, height]);
   const playback = useRecordingPlayback(media, setPosition, alignCourt);
 
+  const { pause } = playback;
+  useEffect(() => { if (!visible) pause(); }, [visible, pause]);
+
   function navigate(next: number) {
     if (next < 0 || next >= frames.length) return;
     playback.pause();
@@ -93,8 +72,7 @@ export function PipelineViewer({ media, run, selected, results }: {
       court: net && court ? { ...court, net: undefined } : court,
       alignCourt,
       courtOffsetAt: (frameId) => frameAlignment.get(frameId)?.offset,
-      playersAt: (timeUs) => tracked?.status === 'tracked' && timeUs >= tracked.startUs && timeUs <= tracked.endUs
-        ? playerMovementAt(tracked.tracks, tracked.startUs, timeUs) : undefined,
+      playersAt: (timeUs) => playersAt(tracked, timeUs),
       togglePlayback: () => {
         if (playback.playing) { playback.pause(); return; }
         const start = position === frames.length - 1 ? 0 : position;
@@ -114,7 +92,7 @@ export function PipelineViewer({ media, run, selected, results }: {
           <ShuttleOverlay candidates={shuttleCandidates.get(id)} track={shuttleTracks.get(id)} width={width} height={height} />
         </>;
       },
-      renderWorkspace: (viewer, { players, frame, aligned }) => {
+      renderWorkspace: (viewer, { players, frame, aligned, image }) => {
         const previous = samplePositions.findLast((index) => index < position);
         const next = samplePositions.find((index) => index > position);
         const detection = frame ? detections.get(frame.id) : undefined;
@@ -147,19 +125,9 @@ export function PipelineViewer({ media, run, selected, results }: {
               <button type="button" disabled={next === undefined} onClick={() => next !== undefined && navigate(next)}>Next sample</button>
             </div>}
           </div>
-          <div className="pipeline-viewer-body">
-            {viewer}
-            {results && <aside className="pipeline-player-results" aria-label="Player results">
-              {tracked?.status === 'tracked'
-                ? <PlayerAnalytics players={aligned ? players : undefined} presentation scope="recording" trackingInProgress={trackingInProgress}
-                  netY={net?.floorYM ?? court?.netY} />
-                : <div className="pipeline-results-empty"><h3>Player tracking</h3><p>{!run
-                  ? 'Run analysis to see player distances and the court map.'
-                  : run.phase === 'running' ? 'Waiting for tracked players.'
-                  : run.phase === 'cancelled' ? 'Run analysis again to see player results.'
-                  : 'Player tracks are unavailable for this output.'}</p></div>}
-            </aside>}
-          </div>
+          <div className="pipeline-viewer-body">{viewer}</div>
+          {resultsHost && createPortal(<PipelineResults run={run} node={resultNode} frame={frame} image={image}
+            width={width} height={height} viewerCourt={court} viewerAlignment={alignment} viewerAligned={aligned} />, resultsHost)}
         </div>;
       },
       video: { ref: playback.videoRef, position: playback.presentedFrame?.position ?? null, courtOffset: playback.presentedFrame?.courtOffset },

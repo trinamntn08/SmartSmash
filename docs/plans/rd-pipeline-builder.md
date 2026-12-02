@@ -34,13 +34,13 @@ SmartFlow reopens at the last graph layout, including fractional zoom, pan, node
 
 An exported seven-node workspace matched its original JSON after closing and reopening Chrome. The restart tests compared node rectangles and connections at 53% zoom and covered an unreadable save and a canvas panned beyond the file-import bounds. Type checking, both builds and all 33 Chrome tests passed. A second launcher invocation recognized the open session.
 
-## Results layout
+## Results panel
 
-The **Graph** workspace serves editing and step inspection. **Results** uses the full workspace for the recording, sample navigation and frame-synchronized player metrics. The layouts share one viewer and the active analysis run. The workspace remembers the selected layout and opens older version-1 files in Graph.
+The panel picker includes **Results**. It shares the viewer’s current frame and the active analysis run, so player distances and the court map can update alongside the graph, video, Gantt and inspector. **Add panel** opens a fifth view on the right. The workspace saves the chosen panels and their order. The previous full-screen Results setting opens with Results docked.
 
-On the 5,445-frame recording, the video, sample buttons, player distances, court map and playback controls were visible together at 1900 × 1000, 1440 × 900 and 1280 × 720. Selecting Recording in Graph and then opening Results displayed the replay overlays. Advancing to the next sample and switching back kept frame 6 and the original graph selection.
+On the 5,445-frame recording, all five views fit together at 1900 × 1000 and 1440 × 900. With Recording selected, seeking beyond the tracked interval hid the player map and returning to frame 6 restored it. Chrome used one video element. An exported four-panel workspace reopened with its original positions and 53% zoom, and all five panels returned after saving the new arrangement. The Chrome regressions also cover swapping Results into the inspector’s slot, closing and reopening panels during playback, and the stacked mobile layout.
 
-The browser regression also verified switching during playback, reopening in Results, and the stacked layout at 390 × 844. Type checking, all 35 Chrome tests, the production build and the SmartFlow build passed.
+Type checking, all 36 Chrome tests, the production build and the SmartFlow build passed.
 
 ## Handoff
 

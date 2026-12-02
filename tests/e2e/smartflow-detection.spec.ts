@@ -70,8 +70,8 @@ test('shows sampled boxes and supported player labels as alignment, detection, t
   const player = page.locator('.rally-player-pin .player-tag').filter({ hasText: 'Player 1' });
   const boxes = page.getByRole('img', { name: '1 person box', exact: true });
   const frame = page.getByTestId('review-frame');
-  const graphLayout = page.getByRole('button', { name: 'Graph', exact: true });
-  const resultsLayout = page.getByRole('button', { name: 'Results', exact: true });
+  const addPanel = page.getByRole('combobox', { name: 'Add panel' });
+  const results = page.getByRole('region', { name: 'Results', exact: true });
   await run.click();
   await detector.press('Enter');
   await expect(boxes).toBeVisible();
@@ -110,11 +110,18 @@ test('shows sampled boxes and supported player labels as alignment, detection, t
   const source = page.getByRole('button', { name: 'Select Recording (recording) in run' });
   await source.press('Enter');
   await expect(player).toHaveCount(0);
-  await resultsLayout.press('Enter');
+  await addPanel.selectOption({ label: 'Results' });
+  await expect(source).toHaveAttribute('aria-pressed', 'true');
+  await expect(player).toHaveCount(0);
+  await expect(results.getByText('Player 1', { exact: true })).toBeVisible();
+  await replay.press('Enter');
   await expect(player).toBeVisible();
   await expect(page.getByText(/^Tracking in progress\./)).toBeVisible();
   for (const viewport of [{ width: 1440, height: 900 }, { width: 1900, height: 1000 }]) {
     await page.setViewportSize(viewport);
+    for (const name of ['Pipeline graph', 'Frame viewer', 'Execution Gantt', 'Step inspector', 'Results']) {
+      await expect(page.getByRole('region', { name, exact: true })).toBeInViewport({ ratio: 1 });
+    }
     for (const control of [page.getByRole('button', { name: 'Next sample', exact: true }), field,
       page.getByRole('region', { name: 'Estimated player distances' }), page.getByRole('region', { name: 'Court map' }), frame]) {
       await expect(control).toBeInViewport({ ratio: 1 });
@@ -123,8 +130,9 @@ test('shows sampled boxes and supported player labels as alignment, detection, t
   await page.getByRole('button', { name: 'Next sample' }).press('Enter');
   await expect(frame).not.toHaveAttribute('data-frame-id', firstFrameId);
   const sampleFrame = await frame.getAttribute('data-frame-id');
-  await graphLayout.press('Enter');
-  await expect(source).toHaveAttribute('aria-pressed', 'true');
+  await page.getByLabel('Step inspector display').selectOption({ label: 'Results' });
+  await expect(results).toHaveCSS('grid-area', 'inspector-slot');
+  await expect(page.getByRole('region', { name: 'Step inspector' })).toHaveCSS('grid-area', 'side-slot');
   await expect(frame).toHaveAttribute('data-frame-id', sampleFrame!);
   await tracking.press('Enter');
   await expect(player).toBeVisible();
@@ -137,12 +145,15 @@ test('shows sampled boxes and supported player labels as alignment, detection, t
   await field.press('Enter');
   await expect(player).toHaveCount(0);
   await expect(page.getByText(/^Player tracking has reached/)).toBeVisible();
+  await expect(results.getByText('Distance estimates will appear when tracking reaches this frame.')).toBeVisible();
+  await expect(results.getByRole('region', { name: 'Court map' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Cancel run', exact: true }).click();
   await expect(page.getByText('Analysis cancelled.', { exact: true })).toBeVisible();
   await field.fill('1');
   await field.press('Enter');
   await expect(boxes).toHaveCount(0);
   await expect(player).toHaveCount(0);
+  await expect(results.getByText('Run analysis again to see player results.')).toBeVisible();
 
   await replay.press('Enter');
   await run.click();
@@ -166,19 +177,20 @@ test('shows sampled boxes and supported player labels as alignment, detection, t
   await expect(replay).toContainText('Cached');
   await expect(player).toBeVisible();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
-  await resultsLayout.click();
+  await page.getByLabel('Close Results panel').click();
+  await addPanel.selectOption({ label: 'Results' });
   const pause = page.getByRole('button', { name: 'Pause', exact: true });
   await expect(pause).toBeVisible();
   await pause.click();
   await page.setViewportSize({ width: 390, height: 844 });
-  const stats = page.getByRole('complementary', { name: 'Player results' });
+  const stats = results;
   await expect(stats).toBeVisible();
   const statsBox = (await stats.boundingBox())!;
   const frameBox = (await frame.boundingBox())!;
   expect(statsBox.y).toBeGreaterThanOrEqual(frameBox.y + frameBox.height);
   expect(statsBox.x + statsBox.width).toBeLessThanOrEqual(390);
-  await expect(page.getByRole('button', { name: 'Next sample', exact: true })).toBeInViewport({ ratio: 1 });
   await page.reload();
-  await expect(resultsLayout).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('region', { name: 'Analysis results' }).getByRole('button', { name: 'Choose recording' })).toBeVisible();
+  await expect(page.getByLabel('Results display')).toHaveValue('results');
+  await expect(results.getByText('Open a recording to see player results.')).toBeVisible();
+  await expect(addPanel).toBeDisabled();
 });

@@ -72,6 +72,29 @@ test('recovers from an unreadable saved workspace and remembers the next edit', 
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
+test('replaces, adds and closes dock panels and restores an older Results layout', async ({ page }) => {
+  await page.goto('/rd-pipeline.html');
+  await expect(page.getByRole('button', { name: 'Results', exact: true })).toHaveCount(0);
+  const addPanel = page.getByLabel('Add panel', { exact: true });
+  await page.getByLabel('Step inspector display').selectOption({ label: 'Results' });
+  await expect(page.getByLabel('Step inspector display')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Results', exact: true })).toHaveCSS('grid-area', 'inspector-slot');
+  await addPanel.selectOption({ label: 'Step inspector' });
+  await expect(addPanel).toBeDisabled();
+  await page.getByLabel('Close Results panel').click();
+  await page.reload();
+  await expect(page.getByLabel('Step inspector display')).toHaveValue('inspector');
+  await expect(page.getByLabel('Results display')).toHaveCount(0);
+  const saved = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), storageKey);
+  await page.getByLabel('Workspace JSON').setInputFiles({
+    name: 'previous-results.workspace.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ ...saved, layout: 'results' })),
+  });
+  await expect(page.getByLabel('Results display')).toHaveValue('results');
+  await expect(page.getByLabel('Frame viewer display')).toHaveValue('viewer');
+  await expect(addPanel).toBeDisabled();
+});
+
 test('preserves canvas movement beyond the bounds applied to imported files', async ({ page }) => {
   await page.goto('/rd-pipeline.html');
   const workspace = {

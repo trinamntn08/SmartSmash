@@ -44,6 +44,7 @@ interface FrameViewerProps {
       readonly players: readonly RallyPlayerView[] | undefined;
       readonly hasImage: boolean;
       readonly frame: IndexedFrame | null;
+      readonly image: HTMLCanvasElement | HTMLVideoElement | null;
       readonly aligned: boolean;
     }) => ReactNode;
     readonly alignCourt?: ReturnType<typeof createCourtFrameAligner>;
@@ -357,5 +358,6 @@ export function FrameViewer({
       </form>}
     </section>
   );
-  return automatic ? automatic.renderWorkspace(viewer, { players, hasImage, frame: displayedFrame, aligned: showOverlays }) : viewer;
+  return automatic ? automatic.renderWorkspace(viewer, { players, hasImage, frame: displayedFrame, aligned: showOverlays,
+    image: nativeVisible ? automatic.video.ref.current : canvas.current }) : viewer;
 }
