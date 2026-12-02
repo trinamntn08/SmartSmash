@@ -1,42 +1,38 @@
 # SmartSmash
 
-SmartSmash analyzes badminton from one phone or pocket-camera recording. The desktop browser prototype detects the court and net, estimates movement for players on the half nearest the camera, and estimates active-play time. Contact counts are experimental, and smash speed stays unavailable until a recording supplies verified capture timing and flight geometry. The same replay runs offline in the Android preview. A local Pipeline Builder and a native viewer support algorithm R&D on Windows.
+**See where you moved during a rally.**
 
-## Start here
+Open a badminton recording from behind the baseline. SmartSmash finds the court and follows the players nearest the camera, so you can pause at a return and see where you and your partner were standing. Analysis runs locally in the desktop browser and in the offline Android preview.
 
-- [Project goals](GOALS.md) captures the app brief and initial success criteria.
-- [Current status](docs/status.md) records the verified baseline and next milestone.
-- [Automatic analysis plan](docs/plans/automatic-court-analysis.md) covers the active-court milestone and the steps toward player tracking, rally analysis and validated speed.
-- [Algorithm and workflow improvement plan](docs/plans/algorithm-improvements.md) sets the phased order for upcoming algorithm work. It starts with the labeled baseline in the [algorithm benchmark plan](docs/plans/algorithm-benchmarks.md).
-- [Development plan](PLANS.md) describes how to plan and verify later work.
-- Copy the graph engine into another TypeScript project. [Flow engine](src/flow/README.md) · [Badminton pipeline and host contracts](src/analysis/badminton/README.md)
-- Trace the recording and review workflows and look up the calculation inputs, outputs, and fixtures. [Architecture](docs/architecture.md) · [Algorithm contracts](docs/algorithms.md)
-- Find the repository instructions, custom agents and shared skills for your client. [Codex setup](docs/codex-setup.md) · [Gemini setup](docs/gemini-setup.md) · [Claude Code setup](docs/claude-setup.md)
-- [Prompt examples](PROMPTS.md) provides starting points for planning, implementation, and review.
-- [Local workflows and document tools](docs/local-setup.md) covers the optional Project Starter plugin, a combined local check, and tools for Word, PDF, PowerPoint, and Excel.
+[Try it with your recording](#development) · [Explore the Pipeline Builder](#local-pipeline-builder) · [See the SmartFlow example](#a-worked-example-from-smartflow) · [Read the project status](docs/status.md)
+
+## Inside the replay
+
+| What you can review | What the replay shows |
+| --- | --- |
+| **Court position** | Step through a rally with court lines and a net overlay aligned to the video. |
+| **Near-side footwork** | Follow player positions on the overhead court map. Estimated distances include tracking coverage so you can see how much of the recording supports each estimate. |
+| **Time in play** | Seek to a frame to see the estimated active-play time so far. Export the rally intervals to inspect their boundaries. |
+
+Contact counts are experimental. A physical smash-speed estimate requires verified capture timing and flight geometry. [Measurement criteria](docs/decisions/0001-first-smash-metric.md)
 
 ## Development
 
-Open the Git root in your editor, Codex, Antigravity, or Claude Code. Check the working branch and local edits before starting.
+To try your first replay, use Node.js 24, npm and desktop Google Chrome. Run these commands from the repository root.
 
-```powershell
-git status --short --branch
-git log -1 --oneline
-```
-
-Keep original videos in a private folder outside the repository. The [measurement fixtures](docs/plans/first-measurement.md#3-implement-the-measurement-contract-and-fixtures) support development of physical speed measurement.
-
-Use Node.js 24 LTS, npm, and installed Google Chrome. The fixture generator needs FFmpeg with `libx264` and FFprobe on the path. Dependency versions are pinned in [package.json](package.json).
-
-```powershell
+```sh
 npm ci
-npm run fixture:browser
 npm run dev -- --host 127.0.0.1
 ```
 
-Open the local URL printed by Vite, choose **Load local file**, and select an H.264 MP4. Analysis starts automatically and runs locally. The desktop preview supports regular and fragmented MP4 files with a fixed orientation, up to 1080p, 128 MiB and 30,000 frames. Use a fixed rear view that clearly shows the court lines. If the video gives insufficient or ambiguous evidence, SmartSmash explains which result is unavailable and lets you review the video.
+Open the URL printed by Vite, choose **Load local file**, and select an H.264 MP4. A fixed camera behind the baseline with visible court lines works best. Press **Play** while analysis runs, or pause and step through individual frames.
 
-Choose **Play** beside the timeline to watch at the original rate while analysis runs. Use the timeline or frame number to inspect individual frames. Near-side player tracking runs once after court detection. When it finishes, the map and distances follow the displayed frame, with coverage for each estimated distance. The first development run downloads and verifies the player model. The build serves the model and its WebAssembly runtime with the app. [Object Detector model](https://huggingface.co/litert-community/MediaPipe-ObjectDetector-EfficientDet-Lite0)
+The desktop preview accepts regular and fragmented MP4s with a fixed orientation, up to 1080p, 128 MiB and 30,000 frames. The first development run downloads and verifies the player model. The packaged app includes the model and its WebAssembly runtime. [Model details](https://huggingface.co/litert-community/MediaPipe-ObjectDetector-EfficientDet-Lite0) · [Build the offline Android preview](#browser-and-android-previews)
+
+<details>
+<summary>Other inputs, synthetic fixtures and contributor checks</summary>
+
+Keep original recordings in a private folder outside the repository. To generate the synthetic fixtures, install FFmpeg with `libx264` and FFprobe on your path, then run `npm run fixture:browser`.
 
 For development of the speed calculation, expand **Synthetic measurement tools**. Select `.tmp/browser-fixtures/synthetic-smashes.mp4` and its matching `synthetic-smashes.timing.json`, then choose **Open recording**.
 
@@ -58,6 +54,18 @@ npm run build
 The browser suite generates its own recording and starts its own local server on port 4173. It covers the app and the Pipeline Builder page. Once the fixture exists, `npx playwright test --workers=1` reruns the suite without regenerating it. Generated media in `.tmp/browser-fixtures/` stays out of Git. The [first measurement plan](docs/plans/first-measurement.md#exact-calculation-and-adapter-fixtures) describes the expected results. [When to run each check](AGENTS.md#commands)
 
 The Git remote `origin` points to the [SmartSmash GitHub repository](https://github.com/trinamntn08/SmartSmash). After verification, push the completed topic branch, merge it directly into `main`, and push `main` to `origin`. See the [commit and push workflow](AGENTS.md#git-and-delegation) for the trailer and verification steps.
+
+</details>
+
+## A worked example from SmartFlow
+
+Open `data.smartflow` in the SmartFlow data app. Its **Sample table → Filter rows → Summary** workflow starts with six values. Pin the filter output to see which two survive the cutoff, then pin the summary to see their average. [Open the example project](https://github.com/trinamntn08/SmartFlow/blob/ee3ca513a225a9441d02a64e8ffa16d9ec7a195a/examples/data.smartflow)
+
+| Sample table | Filter rows · minimum 30 | Summary |
+| --- | --- | --- |
+| 12, 25, 7, 48, 31, 19 | 48, 31 | 2 rows · total 79 · mean 39.5 |
+
+In SmartSmash's **Pipeline Builder**, you can do the same kind of inspection with a recording. Load a local recording, run the **Near-side players** preset and select the detection step to see person boxes on a source frame. Then select the tracking step to see how those detections become player tracks. SmartSmash implements its own recording-analysis graph. [Launch the builder](#local-pipeline-builder) · [Graph design](docs/decisions/0012-use-versioned-recording-analysis-flows.md)
 
 ## Browser and Android previews
 
@@ -160,6 +168,9 @@ The recordings and tables are in `.tmp/reference/collet-18142286/`, and the resu
 
 ## Replay baseline benchmark
 
+<details>
+<summary>Run a replay baseline and score court and player estimates</summary>
+
 Run the production browser replay against a local clip manifest with Node 24, FFmpeg and FFprobe on `PATH`, and desktop Chrome installed. The runner starts its own loopback preview, opens each clip through **Load local file**, and saves source-linked timelines, paired playback measurements, and available analysis exports. [Manifest format and benchmark workflow](docs/plans/algorithm-benchmarks.md#record-a-replay-baseline)
 
 ```powershell
@@ -180,7 +191,12 @@ Score source-linked player positions and, for a measured walking clip, compare c
 node scripts/benchmark-players.mjs --report .tmp/benchmarks/baseline/report.json --clip rear-view --labels .tmp/benchmarks/player-labels.json
 ```
 
+</details>
+
 ## Stroke detector benchmark
+
+<details>
+<summary>Score contact events, prepare labels and run YOLO experiments</summary>
 
 Use the development benchmark to compare detector timestamps against a reference on the same video. It reads presentation timestamps with FFprobe and emits a JSON report with the video hash, one-to-one precision and recall, and timing error. Use `--reference` and `--candidates` for strictly increasing arrays of presentation microseconds. For a reference with a static burned-in stroke counter, `--counter` accepts the crop as `width:height:x:y` and `--expected-count` checks the total extracted transitions. This supplies provisional labels for evaluation.
 
@@ -258,7 +274,12 @@ npm run dev:yolo
 
 Open `http://127.0.0.1:4191/` and choose **Load local file**. YOLO analyzes up to the first 120 frames by default. Set `SMARTSMASH_YOLO_FRAMES` to an integer from 1 to 900 before launch to change the limit. The preview handles recordings up to 1 GB and keeps its processing on the computer that runs the browser and server. The experiment reports candidate contacts and leaves the replay's accuracy and speed requirements in place.
 
+</details>
+
 ## Paired smash speed benchmark
+
+<details>
+<summary>Prepare paired measurements and score speed estimates</summary>
 
 Score each recording setup separately. Pair each candidate with an independently measured cork-centre path speed for the same shot, from 15 to 45 ms after contact onset. Keep every eligible attempt in the file, including attempts the app withheld. Treat low-rate, unknown-retime and off-plane controls as deliberate invalid inputs. Use independent clock, camera calibration and contact alignment records to prepare the pairs. [Validation plan](docs/plans/automatic-replay-measurements.md)
 
@@ -288,3 +309,15 @@ node scripts/benchmark-speed.mjs --pairs path/to/paired-smash-measurements.json
 ```
 
 Use `estimate: null` for an abstention. For a deliberately invalid control, use `reference: null` and record `controlReason`. The report includes coverage, speed error and bias, overlap with independent uncertainty, measured range widths and false measurements on invalid controls. Its thresholds score the supplied cohort and rely on verified reference provenance.
+
+</details>
+
+## Start here
+
+| Contributor goal | Read |
+| --- | --- |
+| See what works today and what comes next | [Current status](docs/status.md) · [Project goals](GOALS.md) · [Automatic analysis plan](docs/plans/automatic-court-analysis.md) |
+| Understand or reuse the analysis engine | [Architecture](docs/architecture.md) · [Algorithm contracts](docs/algorithms.md) · [Flow engine](src/flow/README.md) · [Badminton stages](src/analysis/badminton/README.md) |
+| Improve or benchmark a detector | [Algorithm improvement plan](docs/plans/algorithm-improvements.md) · [Benchmark plan](docs/plans/algorithm-benchmarks.md) |
+| Contribute a change | [Development plan](PLANS.md) · [Local workflows](docs/local-setup.md) · [Prompt examples](PROMPTS.md) |
+| Set up a coding assistant | [Codex](docs/codex-setup.md) · [Gemini](docs/gemini-setup.md) · [Claude Code](docs/claude-setup.md) |
