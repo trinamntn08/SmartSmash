@@ -15,6 +15,7 @@
     "validate:reference": "npm run build && vitest run tests/reference",
     "benchmark:strokes": "node scripts/benchmark-strokes.mjs",
     "rd:viewer": "node scripts/rd/launch-viewer.mjs",
+    "rd:pipeline": "node scripts/rd/launch-pipeline.mjs",
     "test:e2e": "npm run fixture:browser && playwright test",
     "predev": "npm run model:player",
     "dev": "vite",

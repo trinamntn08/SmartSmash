@@ -1,0 +1,110 @@
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import type { FlowGraph, FlowRun } from '../../src/analysis/flow/contracts';
+
+const recording = fileURLToPath(new URL('../../.tmp/browser-fixtures/fragmented-avc.mp4', import.meta.url));
+const noCourt = fileURLToPath(new URL('../../.tmp/browser-fixtures/unverified-retimed.mp4', import.meta.url));
+const preset: FlowGraph = {
+  schemaVersion: 1, id: 'alternate-sampling',
+  nodes: [
+    { id: 'source', contract: { id: 'recording.input', version: 1 }, algorithm: { id: 'local-avc', version: 1 }, params: {} },
+    ...['fast', 'slow'].map((id) => ({
+      id, contract: { id: 'frames.plan', version: 1 }, algorithm: { id: 'court-and-player-samples', version: 1 },
+      params: { periodUs: id === 'fast' ? 166_667 : 700_000 },
+    })),
+  ],
+  edges: [{ from: { node: 'source', port: 'source' }, to: { node: 'fast', port: 'source' } }],
+};
+
+async function openWorkspace(page: Page, workspace: unknown) {
+  await page.getByLabel('Workspace JSON', { exact: true }).setInputFiles({
+    name: 'alternate-sampling.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(workspace)),
+  });
+}
+
+async function downloadJson(page: Page, button: Locator) {
+  const pending = page.waitForEvent('download');
+  await button.click();
+  return JSON.parse(await readFile((await (await pending).path())!, 'utf8'));
+}
+
+test('wires a branch, saves and reopens its layout, and selects results from the measured timeline', async ({ page }) => {
+  await page.goto('/rd-pipeline.html');
+  await page.getByLabel('Local MP4', { exact: true }).setInputFiles(recording);
+  const frame = page.getByTestId('review-frame');
+  await expect(frame).toHaveAttribute('data-frame-id', /:\d+$/);
+  const frameId = await frame.getAttribute('data-frame-id');
+  await openWorkspace(page, preset);
+
+  const graph = page.getByRole('region', { name: 'Pipeline graph', exact: true });
+  const run = page.getByRole('button', { name: 'Run analysis', exact: true });
+  const slowInput = page.locator('[data-port-node="slow"][data-input-port="source"]');
+  const sourceOutput = page.locator('[data-port-node="source"][data-output-port="source"]');
+  await expect(slowInput).toHaveAttribute('data-connected', 'false');
+  await expect(run).toBeDisabled();
+  await page.getByRole('button', { name: 'Fit graph', exact: true }).click();
+  const start = (await sourceOutput.boundingBox())!;
+  const end = (await slowInput.boundingBox())!;
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(slowInput).toHaveAttribute('data-connected', 'true');
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(slowInput).toHaveAttribute('data-connected', 'false');
+  await page.getByRole('button', { name: 'Redo', exact: true }).click();
+  await expect(slowInput).toHaveAttribute('data-connected', 'true');
+
+  const slowNode = graph.locator('[data-node-id="slow"]');
+  const previousPosition = await slowNode.getAttribute('style');
+  const heading = (await slowNode.getByRole('button', { name: 'Select Frame sampling (slow)', exact: true }).boundingBox())!;
+  await page.mouse.move(heading.x + heading.width / 2, heading.y + heading.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(heading.x + heading.width / 2 - 20, heading.y + heading.height / 2 + 20, { steps: 6 });
+  await page.mouse.up();
+  await expect(slowNode).not.toHaveAttribute('style', previousPosition!);
+
+  const saved = await downloadJson(page, page.getByRole('button', { name: 'Save workspace', exact: true }));
+  expect(saved).toMatchObject({ workspaceVersion: 1, graph: { edges: [...preset.edges,
+    { from: { node: 'source', port: 'source' }, to: { node: 'slow', port: 'source' } },
+  ] } });
+  expect(saved.positions.slow).toEqual({ x: expect.any(Number), y: expect.any(Number) });
+  await openWorkspace(page, preset);
+  await expect(run).toBeDisabled();
+  await openWorkspace(page, saved);
+  await expect(run).toBeEnabled();
+  expect(await slowNode.evaluate((node: HTMLElement) => ({
+    x: Number.parseFloat(node.style.left), y: Number.parseFloat(node.style.top),
+  }))).toEqual(saved.positions.slow);
+  await run.click();
+
+  const fast = page.getByRole('button', { name: 'Select Frame sampling (fast) in run', exact: true });
+  const slow = page.getByRole('button', { name: 'Select Frame sampling (slow) in run', exact: true });
+  await expect(graph.locator('[data-node-id="slow"]')).toHaveAttribute('data-status', 'complete');
+  await slow.click();
+  await expect(slow).toHaveAttribute('aria-pressed', 'true');
+  await expect(graph.locator('[data-node-id="slow"]')).toHaveAttribute('data-active', 'true');
+  await fast.click();
+  await expect(graph.locator('[data-node-id="fast"]')).toHaveAttribute('data-active', 'true');
+  await expect(frame).toHaveAttribute('data-frame-id', frameId!);
+
+  const trace = await downloadJson(page, page.getByRole('button', { name: 'Export diagnostics', exact: true }));
+  const nodes: FlowRun['nodes'] = trace.nodes;
+  expect(nodes.map(({ id }) => id)).toEqual(['source', 'fast', 'slow']);
+  const [record, first, second] = nodes;
+  expect(first.readyMs).toBeGreaterThanOrEqual(record.finishedMs!);
+  expect(second.startedMs).toBeGreaterThanOrEqual(first.finishedMs!);
+  expect(first.artifactKey).not.toBe(second.artifactKey);
+
+  await run.click();
+  await expect(graph.locator('[data-node-id="slow"]')).toHaveAttribute('data-status', 'reused');
+  const cached = await downloadJson(page, page.getByRole('button', { name: 'Export diagnostics', exact: true }));
+  expect((cached.nodes as FlowRun['nodes']).every((node) => node.status === 'reused' && node.startedMs === undefined)).toBe(true);
+
+  await page.goto('/');
+  await page.getByLabel('Local MP4', { exact: true }).setInputFiles(noCourt);
+  await expect(page.getByRole('heading', { name: 'Automatic court analysis' })).toBeVisible();
+  await expect(page.getByText('Court unavailable', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Run analysis', exact: true })).toHaveCount(0);
+});

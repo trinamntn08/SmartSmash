@@ -152,6 +152,14 @@ export type FlowOutcome<T> =
   | { readonly status: 'insufficient-evidence' | 'unsupported-input'; readonly reason: string }
   | { readonly status: 'execution-error'; readonly reason: string };
 
+export interface FlowNodeArtifact {
+  readonly nodeId: string;
+  readonly port: string;
+  readonly key: string;
+  readonly schema: FlowSchema;
+  readonly outcome: FlowOutcome<FlowPortValues[FlowSchema]> | { readonly status: 'blocked'; readonly reason: string };
+}
+
 export interface FlowNodeReport {
   readonly id: string;
   readonly status: 'waiting' | 'running' | 'complete' | 'reused' | 'blocked' | 'unavailable' | 'failed' | 'cancelled';
@@ -160,6 +168,10 @@ export interface FlowNodeReport {
   readonly done?: number;
   readonly total?: number | null;
   readonly timingMs?: number;
+  /** Relative to the run's monotonic clock. Reused and unstarted nodes have no invocation start. */
+  readonly readyMs?: number;
+  readonly startedMs?: number;
+  readonly finishedMs?: number;
   readonly artifactKey?: string;
   readonly inputKeys?: Readonly<Record<string, string>>;
 }
@@ -173,6 +185,8 @@ export interface FlowRun {
   readonly provenance: FlowParameters;
   readonly phase: 'running' | 'complete' | 'cancelled' | 'failed';
   readonly nodes: readonly FlowNodeReport[];
+  readonly elapsedMs?: number;
+  readonly artifacts?: readonly FlowNodeArtifact[];
   readonly diagnostics?: readonly string[];
   readonly framePlan?: FramePlan;
   readonly court?: AutomaticCourtResult;

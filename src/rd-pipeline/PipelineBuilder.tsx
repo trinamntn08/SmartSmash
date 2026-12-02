@@ -1,0 +1,291 @@
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
+import { createAnalysisFlow } from '../analysis/flow/browser';
+import type { Endpoint, FlowGraph, FlowNode, FlowRun } from '../analysis/flow/contracts';
+import { fullBadmintonFlow, nearSideFlow } from '../analysis/flow/preset';
+import type { PresentationReviewMedia } from '../media/contracts';
+import { flowNodeLabel, saveFlowJson } from '../review/AnalysisFlowGraphEditor';
+import { useRecordingImport } from '../review/useRecordingImport';
+import { ExecutionGantt } from './ExecutionGantt';
+import { PipelineCanvas } from './PipelineCanvas';
+import { PipelineViewer } from './PipelineViewer';
+import { StepInspector } from './StepInspector';
+import { connectionIssue, defaultDocument, displays, readWorkspace, sameEndpoint } from './workspace-document';
+import type { Display, GraphLayout, Position, WorkspaceDocument } from './workspace-document';
+
+type Session = { readonly media: PresentationReviewMedia; readonly flow: ReturnType<typeof createAnalysisFlow> };
+type History = { past: GraphLayout[]; future: GraphLayout[] };
+const panelSlots = ['graph-slot', 'viewer-slot', 'gantt-slot', 'inspector-slot'];
+
+export function PipelineBuilder() {
+  const [workspace, setWorkspace] = useState(defaultDocument);
+  const history = useRef<History>({ past: [], future: [] });
+  const [session, setSession] = useState<Session | null>(null);
+  const [viewerKey, setViewerKey] = useState(0);
+  const [run, setRun] = useState<FlowRun | null>(null);
+  const [running, setRunning] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [message, setMessage] = useState('');
+  const [fileError, setFileError] = useState('');
+  const [runError, setRunError] = useState('');
+  const [addType, setAddType] = useState('');
+  const request = useRef<object | null>(null);
+  const workspaceRequest = useRef(0);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const workspaceInput = useRef<HTMLInputElement>(null);
+  const dock = useRef<HTMLDivElement>(null);
+  const recording = useRecordingImport();
+  const media = recording.media?.timeline === 'presentation' ? recording.media : null;
+
+  useLayoutEffect(() => {
+    if (!media) { setSession(null); return; }
+    const flow = createAnalysisFlow(media, { inspection: true });
+    setSession({ media, flow });
+    return () => { request.current = null; flow.dispose(); };
+  }, [media]);
+
+  const active = session?.media === media ? session.flow : null;
+  const catalog = active?.catalog ?? [];
+  const { graph, positions, selection } = workspace;
+  const diagnostics = useMemo(() => active?.validate(graph) ?? [], [active, graph]);
+
+  function invalidateRun() {
+    request.current = null;
+    active?.cancel();
+    setRun(null);
+    setRunError('');
+    setRunning(false);
+    setCancelling(false);
+  }
+
+  function select(selection: string | null) { setWorkspace((previous) => ({ ...previous, selection })); }
+
+  function applyLayout(layout: GraphLayout, selected = selection) {
+    if (layout.graph !== graph) invalidateRun();
+    setMessage('');
+    setWorkspace((previous) => ({ ...previous, ...layout,
+      selection: layout.graph.nodes.some(({ id }) => id === selected) ? selected : layout.graph.nodes[0]?.id ?? null }));
+  }
+
+  function edit(layout: GraphLayout, selected = selection) {
+    history.current.past.push({ graph, positions });
+    if (history.current.past.length > 100) history.current.past.shift();
+    history.current.future = [];
+    applyLayout(layout, selected);
+  }
+
+  function undo(redo = false) {
+    const { past, future } = history.current;
+    const snapshot = (redo ? future : past).pop();
+    if (!snapshot) return;
+    (redo ? past : future).push({ graph, positions });
+    applyLayout(snapshot);
+  }
+
+  function keyboard(event: KeyboardEvent) {
+    if (!event.ctrlKey || event.altKey || !(event.target instanceof HTMLElement)
+      || event.target.closest('input, textarea, select, [contenteditable=true]')) return;
+    const key = event.key.toLowerCase();
+    if (key !== 'z' && key !== 'y') return;
+    event.preventDefault();
+    undo(key === 'y' || event.shiftKey);
+  }
+
+  function loadWorkspace(next: WorkspaceDocument) {
+    workspaceRequest.current++;
+    history.current = { past: [], future: [] };
+    invalidateRun();
+    setFileError('');
+    setMessage('');
+    setWorkspace(next);
+  }
+
+  async function openWorkspace(file: File) {
+    const token = ++workspaceRequest.current;
+    setFileError('');
+    try {
+      if (file.size > 2_000_000) throw new Error('Choose a workspace or graph JSON file under 2 MB.');
+      const next = readWorkspace(JSON.parse(await file.text()));
+      if (token === workspaceRequest.current) loadWorkspace(next);
+    } catch (error) {
+      if (token === workspaceRequest.current) setFileError(error instanceof SyntaxError ? 'The file does not contain valid JSON.'
+        : error instanceof Error ? error.message : 'The workspace could not be opened.');
+    }
+  }
+
+  function changeGraph(next: FlowGraph) { edit({ graph: next, positions }); }
+
+  function addNode() {
+    const definition = catalog.find(({ contract }) => `${contract.id}@${contract.version}` === addType);
+    const algorithm = definition?.algorithms[0];
+    if (!definition || !algorithm || graph.nodes.length >= 64) return;
+    const baseId = definition.contract.id.replaceAll('.', '-');
+    let id = baseId;
+    let counter = 2;
+    while (graph.nodes.some((node) => node.id === id)) id = `${baseId}-${counter++}`;
+    const node: FlowNode = { id, contract: definition.contract, algorithm: algorithm.ref, params: algorithm.defaults };
+    const origin: Position = selection && Object.hasOwn(positions, selection) ? positions[selection] : { x: 16, y: 20 };
+    let y = origin.y + 156;
+    while (Object.values(positions).some((other) => Math.abs(other.x - origin.x) < 198 && Math.abs(other.y - y) < 140)) y += 156;
+    edit({ graph: { ...graph, nodes: [...graph.nodes, node] }, positions: { ...positions, [id]: { x: origin.x, y } } }, id);
+  }
+
+  function removeNode(id: string) {
+    const nodes = graph.nodes.filter((node) => node.id !== id);
+    if (!nodes.length) return;
+    const nextPositions = { ...positions };
+    delete nextPositions[id];
+    edit({ graph: { ...graph, nodes, edges: graph.edges.filter(({ from, to }) => from.node !== id && to.node !== id) }, positions: nextPositions });
+  }
+
+  function connect(from: Endpoint, to: Endpoint, previous?: Endpoint) {
+    const existing = graph.edges.find((edge) => sameEndpoint(edge.to, to));
+    if (existing && sameEndpoint(existing.from, from) && (!previous || sameEndpoint(previous, to))) { setMessage(''); return; }
+    const issue = connectionIssue(graph, catalog, from, to);
+    if (issue) { setMessage(issue); return; }
+    const edges = graph.edges.filter((edge) => !sameEndpoint(edge.to, to) && !(previous && sameEndpoint(edge.to, previous)));
+    if (edges.length >= 256) { setMessage('A graph supports up to 256 connections.'); return; }
+    edit({ graph: { ...graph, edges: [...edges, { from, to }] }, positions }, to.node);
+  }
+
+  async function runAnalysis() {
+    if (!active || diagnostics.length || request.current) return;
+    const token = {};
+    request.current = token;
+    setRunning(true);
+    setRun(null);
+    setRunError('');
+    setMessage('');
+    const publish = (next: FlowRun) => { if (request.current === token) setRun(next); };
+    try { publish(await active.run(graph, publish)); }
+    catch (error) {
+      if (request.current === token) setRunError(error instanceof Error ? error.message : 'Analysis could not finish.');
+    } finally {
+      if (request.current === token) { request.current = null; setRunning(false); setCancelling(false); }
+    }
+  }
+
+  function switchDisplay(slot: number, panel: Display) {
+    setWorkspace((previous) => {
+      const panels = [...previous.panels];
+      const other = panels.indexOf(panel);
+      [panels[slot], panels[other]] = [panels[other], panels[slot]];
+      return { ...previous, panels };
+    });
+  }
+
+  function resize(split: 'column' | 'row', size: number) {
+    const [min, max] = split === 'column' ? [27, 73] : [30, 75];
+    setWorkspace((previous) => ({ ...previous, [split]: Math.max(min, Math.min(max, size)) }));
+  }
+
+  function separator(split: 'column' | 'row') {
+    const vertical = split === 'column';
+    return <div role="separator" tabIndex={0} className={`pipeline-divider pipeline-divider-${split}`}
+      aria-orientation={vertical ? 'vertical' : 'horizontal'} aria-label={vertical ? 'Resize columns' : 'Resize rows'}
+      aria-valuenow={Math.round(workspace[split])} aria-valuemin={vertical ? 27 : 30} aria-valuemax={vertical ? 73 : 75}
+      onPointerDown={(event) => { if (event.button === 0) event.currentTarget.setPointerCapture(event.pointerId); }}
+      onPointerMove={(event) => {
+        if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+        const bounds = dock.current!.getBoundingClientRect();
+        resize(split, vertical ? 100 * (event.clientX - bounds.left) / bounds.width : 100 * (event.clientY - bounds.top) / bounds.height);
+      }} onKeyDown={(event) => {
+        const change = event.key === (vertical ? 'ArrowLeft' : 'ArrowUp') ? -3 : event.key === (vertical ? 'ArrowRight' : 'ArrowDown') ? 3 : 0;
+        if (change) { event.preventDefault(); resize(split, workspace[split] + change); }
+      }} />;
+  }
+
+  const panels: Record<Display, ReactNode> = {
+    graph: <>
+      <div className="pipeline-graph-toolbar">
+        <label className="sr-only" htmlFor="pipeline-step-type">Step type</label>
+        <select id="pipeline-step-type" value={addType} disabled={!catalog.length} onChange={(event) => setAddType(event.target.value)}>
+          <option value="">Choose a step</option>
+          {catalog.map(({ contract }) => <option key={contract.id} value={`${contract.id}@${contract.version}`}>{flowNodeLabel(contract.id)}</option>)}
+        </select>
+        <button type="button" disabled={!addType || !catalog.length || graph.nodes.length >= 64} onClick={addNode}>Add node</button>
+        <div className="pipeline-edit-history">
+          <button type="button" disabled={!history.current.past.length} onClick={() => undo()} title="Ctrl+Z">Undo</button>
+          <button type="button" disabled={!history.current.future.length} onClick={() => undo(true)} title="Ctrl+Y">Redo</button>
+        </div>
+      </div>
+      <PipelineCanvas graph={graph} catalog={catalog} positions={positions} viewport={workspace.viewport} selected={selection} reports={run?.nodes ?? []}
+        onSelect={select} onViewport={(viewport) => setWorkspace((previous) => ({ ...previous, viewport }))}
+        onConnect={connect} onMessage={setMessage} onMove={(id, position) => edit({ graph, positions: { ...positions, [id]: position } }, id)} />
+      {message && <p className="pipeline-canvas-message" role="status">{message}</p>}
+    </>,
+    viewer: media ? <PipelineViewer key={viewerKey} media={media} run={run} selected={selection} /> : <div className="pipeline-media-empty">
+      <span className="brand-mark" aria-hidden="true" />
+      <h3>Open a badminton recording</h3>
+      <p>Choose an H.264 MP4 to inspect the source frames and run your pipeline.</p>
+      <button type="button" className="primary" disabled={Boolean(recording.loading)} onClick={() => fileInput.current?.click()}>Choose recording</button>
+    </div>,
+    gantt: <ExecutionGantt key={run?.id} run={run} selected={selection} onSelect={select} />,
+    inspector: <StepInspector graph={graph} catalog={catalog} selected={selection} run={run} onRemove={removeNode}
+      onEdit={(node) => changeGraph({ ...graph, nodes: graph.nodes.map((current) => current.id === node.id ? node : current) })}
+      onConnect={connect} onDisconnect={(to) => changeGraph({ ...graph, edges: graph.edges.filter((edge) => !sameEndpoint(edge.to, to)) })} />,
+  };
+  const status = cancelling ? 'Cancelling analysis…' : running ? 'Analysis running…'
+    : run?.phase === 'complete' ? 'Analysis complete.' : run?.phase === 'cancelled' ? 'Analysis cancelled.'
+      : run?.phase === 'failed' || runError ? 'Analysis could not finish.'
+        : media ? 'Ready to analyze.' : 'No recording open.';
+
+  return <main className="pipeline-app" onKeyDown={keyboard}>
+    <header className="pipeline-header">
+      <div className="pipeline-identity"><span className="brand-mark" aria-hidden="true" /><div><small>SmartSmash R&amp;D</small><h1>Pipeline Builder</h1></div></div>
+      <div className="pipeline-file-actions">
+        <button type="button" disabled={Boolean(recording.loading)} onClick={() => fileInput.current?.click()}>Load local file</button>
+        <input ref={fileInput} type="file" accept="video/mp4,.mp4" aria-label="Local MP4" hidden onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (!file) return;
+          invalidateRun();
+          void recording.openRecording({ kind: 'local', recording: file, manifest: null }, () => setViewerKey((key) => key + 1));
+        }} />
+        <button type="button" onClick={() => workspaceInput.current?.click()}>Open workspace</button>
+        <input ref={workspaceInput} type="file" accept="application/json,.json" aria-label="Workspace JSON" hidden onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (file) void openWorkspace(file);
+        }} />
+        <button type="button" onClick={() => saveFlowJson(`${graph.id}.workspace.json`, workspace)}>Save workspace</button>
+        <button type="button" onClick={() => saveFlowJson(`${graph.id}.json`, graph)}>Save graph JSON</button>
+      </div>
+      <span className="local-status"><span aria-hidden="true" />Local session</span>
+    </header>
+    <div className="pipeline-runbar">
+      <button type="button" className="primary" disabled={!active || running || diagnostics.length > 0 || Boolean(recording.loading)}
+        onClick={() => void runAnalysis()}>Run analysis</button>
+      <button type="button" disabled={!running || cancelling} onClick={() => { setCancelling(true); active?.cancel(); }}>Cancel run</button>
+      <button type="button" disabled={!run || running} onClick={() => run && saveFlowJson(`${graph.id}.run.json`, run)}>Export diagnostics</button>
+      <label className="pipeline-preset"><span>Preset</span><select aria-label="Graph preset" value="" onChange={(event) => {
+        if (event.target.value) loadWorkspace(defaultDocument(event.target.value === 'full' ? fullBadmintonFlow : nearSideFlow));
+      }}><option value="">Choose preset</option><option value="near">Near-side players</option><option value="full">Full badminton</option></select></label>
+      <div className="pipeline-run-status" role="status">
+        <span>{recording.loading ? 'Checking recording…' : status}</span>
+        {media && <span className="pipeline-recording-name" title={media.label}>{media.label}</span>}
+      </div>
+    </div>
+    {(recording.importIssue || fileError || runError) && <p className="pipeline-banner" role="alert">{recording.importIssue?.message ?? (fileError || runError)}</p>}
+    {(diagnostics.length > 0 || Boolean(run?.diagnostics?.length)) && <details className="pipeline-banner" open>
+      <summary>Graph needs attention</summary>
+      <ul>{[...new Set([...diagnostics, ...(run?.diagnostics ?? [])])].map((issue) => <li key={issue}>{issue}</li>)}</ul>
+    </details>}
+    <div ref={dock} className="pipeline-dock" style={{ '--columns': `${workspace.column}fr`, '--other-column': `${100 - workspace.column}fr`,
+      '--rows': `${workspace.row}fr`, '--other-row': `${100 - workspace.row}fr` } as CSSProperties}>
+      {(Object.keys(displays) as Display[]).map((id) => {
+        const slot = workspace.panels.indexOf(id);
+        return <section key={id} className={`pipeline-panel pipeline-${id}-panel`} style={{ gridArea: panelSlots[slot] }} aria-label={displays[id]}>
+          <header className="pipeline-panel-header">
+            <h2>{displays[id]}</h2>
+            <select aria-label={`${displays[id]} display`} value={id} onChange={(event) => switchDisplay(slot, event.target.value as Display)}>
+              {Object.entries(displays).map(([name, label]) => <option key={name} value={name}>{label}</option>)}
+            </select>
+          </header>
+          <div className="pipeline-panel-content">{panels[id]}</div>
+        </section>;
+      })}
+      {separator('column')}{separator('row')}
+    </div>
+  </main>;
+}

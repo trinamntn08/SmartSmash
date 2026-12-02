@@ -28,7 +28,7 @@ function detectorNode(graph: FlowGraph) {
   return nodes.find(({ id }) => id === replayDetector) ?? nodes[0];
 }
 
-function DetectionOverlay({ sample, width, height }: {
+export function DetectionOverlay({ sample, width, height }: {
   readonly sample: PlayerDetectionSample;
   readonly width: number;
   readonly height: number;
@@ -43,7 +43,7 @@ function DetectionOverlay({ sample, width, height }: {
   </svg>;
 }
 
-function NetOverlay({ net, offset, width, height }: {
+export function NetOverlay({ net, offset, width, height }: {
   readonly net: FlowNet;
   readonly offset: Point | null | undefined;
   readonly width: number;
@@ -57,7 +57,7 @@ function NetOverlay({ net, offset, width, height }: {
   </svg>;
 }
 
-function ShuttleOverlay({ candidates, track, width, height }: {
+export function ShuttleOverlay({ candidates, track, width, height }: {
   readonly candidates: ShuttleCandidateSample | undefined;
   readonly track: ShuttleTrackSample | undefined;
   readonly width: number;

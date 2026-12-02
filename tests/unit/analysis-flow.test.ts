@@ -82,13 +82,23 @@ describe('analysis flow execution', () => {
     const graph: FlowGraph = { id: 'independent', schemaVersion: 1, edges: [], nodes: ['first', 'second'].map((id) => ({
       id, contract: { id: 'work', version: 1 }, algorithm: { id, version: 1 }, params: {},
     })) };
-    const runner = createFlowRunner(new Map([[work.id, work]]), { source, frames: [] }, {});
+    const runner = createFlowRunner(new Map([[work.id, work]]), { source, frames: [] }, {}, { inspection: true });
     const result = runner.run(graph, () => {});
     await entered.promise;
     try { expect(second).not.toHaveBeenCalled(); }
     finally { release.resolve(); }
-    expect((await result).phase).toBe('complete');
+    const run = await result;
+    expect(run.phase).toBe('complete');
+    const [first, queued] = run.nodes;
+    expect(queued.readyMs).toBe(first.readyMs);
+    expect(queued.startedMs).toBeGreaterThanOrEqual(first.finishedMs!);
+    expect(run.elapsedMs).toBeGreaterThanOrEqual(queued.finishedMs!);
     expect(second).toHaveBeenCalledOnce();
+
+    const cached = await runner.run(graph, () => {});
+    expect(cached.nodes.every((node) =>
+      node.status === 'reused' && node.readyMs !== undefined && node.startedMs === undefined && node.finishedMs !== undefined,
+    )).toBe(true);
   });
 
   it('reuses unchanged upstream work and invalidates exactly the variant and consumers', async () => {
@@ -110,15 +120,21 @@ describe('analysis flow execution', () => {
     const { registry, graph, useVariant } = fixture();
     const optional = graph.nodes[2];
     const dependent = { ...graph.nodes[1], id: 'required' };
-    const runner = createFlowRunner(registry, { source, frames: [] }, {});
+    const runner = createFlowRunner(registry, { source, frames: [] }, {}, { inspection: true });
     const missing = await runner.run({ ...useVariant('empty'), nodes: [...useVariant('empty').nodes, dependent],
       edges: [...graph.edges, { ...graph.edges[1], to: { node: dependent.id, port: 'source' } }] }, () => {});
     expect(missing.phase).toBe('complete');
     expect(missing.nodes.find(({ id }) => id === optional.id)?.status).toBe('complete');
-    expect(missing.nodes.find(({ id }) => id === dependent.id)).toMatchObject({ status: 'blocked', reason: expect.stringContaining('occluded') });
+    const blocked = missing.nodes.find(({ id }) => id === dependent.id)!;
+    expect(blocked).toMatchObject({ status: 'blocked', reason: expect.stringContaining('occluded') });
+    expect(blocked.startedMs).toBeUndefined();
+    expect(blocked.readyMs).toBeGreaterThanOrEqual(missing.nodes[1].finishedMs!);
+    expect(missing.artifacts?.find(({ nodeId }) => nodeId === dependent.id)?.outcome.status).toBe('blocked');
     const failed = await runner.run(useVariant('fail'), () => {});
     expect(failed.phase).toBe('failed');
     expect(failed.nodes.at(-1)?.status).toBe('complete');
+    expect(failed.artifacts?.map(({ nodeId, outcome }) => [nodeId, outcome.status]))
+      .toEqual([['source', 'ok'], ['middle', 'execution-error'], ['last', 'ok']]);
     const retried = await runner.run(useVariant('fail'), () => {});
     expect(retried.nodes[1].status).toBe('failed');
   });
@@ -138,14 +154,19 @@ describe('analysis flow execution', () => {
       return { status: 'ok', value: source };
     } });
     registry.set('analysis', { ...record, algorithms });
-    const runner = createFlowRunner(registry, { source, frames: [] }, {});
+    const runner = createFlowRunner(registry, { source, frames: [] }, {}, { inspection: true });
     const updates: FlowRun[] = [];
     const prior = runner.run(useVariant('slow'), (snapshot) => updates.push(snapshot));
     await started;
     const present = await runner.run(graph, (snapshot) => updates.push(snapshot));
     const count = updates.length;
     release();
-    expect((await prior).phase).toBe('cancelled');
+    const cancelled = await prior;
+    expect(cancelled.phase).toBe('cancelled');
+    expect(cancelled.nodes[1]).toMatchObject({ status: 'cancelled', startedMs: expect.any(Number), finishedMs: expect.any(Number) });
+    expect(cancelled.nodes[2]).toMatchObject({ status: 'cancelled', finishedMs: expect.any(Number) });
+    expect(cancelled.nodes[2].startedMs).toBeUndefined();
+    expect(cancelled.artifacts?.map(({ nodeId }) => nodeId)).toEqual(['source']);
     expect(updates).toHaveLength(count);
     expect(updates.at(-1)).toBe(present);
   });
@@ -169,8 +190,17 @@ describe('analysis flow execution', () => {
       { id: 'estimated', contract: { id: 'net', version: 1 }, algorithm: { id: 'estimated', version: 1 }, params: {} },
       { id: 'replay', contract: { id: 'output', version: 1 }, algorithm: { id: 'default', version: 1 }, params: {} },
     ], edges: [{ from: { node: 'observed', port: 'net' }, to: { node: 'replay', port: 'net' } }] };
-    const runner = createFlowRunner(new Map([[net.id, net], [replay.id, replay]]), { source, frames: [] }, {});
-    expect((await runner.run(graph, () => {})).net?.kind).toBe('observed');
+    const registry = new Map([[net.id, net], [replay.id, replay]]);
+    const runner = createFlowRunner(registry, { source, frames: [] }, {}, { inspection: true });
+    const run = await runner.run(graph, () => {});
+    expect(run.net?.kind).toBe('observed');
+    expect(run.artifacts?.filter(({ schema }) => schema === 'net-evidence@1')).toMatchObject([
+      { nodeId: 'observed', port: 'net', outcome: { status: 'ok', value: { kind: 'observed' } } },
+      { nodeId: 'estimated', port: 'net', outcome: { status: 'ok', value: { kind: 'estimated' } } },
+    ]);
     expect((await runner.run({ ...graph, edges: [] }, () => {})).net).toBeUndefined();
+    const legacy = await createFlowRunner(registry, { source, frames: [] }, {}).run(graph, () => {});
+    expect(legacy.artifacts).toBeUndefined();
+    expect(legacy.elapsedMs).toBeUndefined();
   });
 });

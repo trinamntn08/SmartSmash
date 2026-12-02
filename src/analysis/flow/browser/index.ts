@@ -69,7 +69,7 @@ async function mediaOutcome<T>(work: () => Promise<T>): Promise<FlowOutcome<T>> 
   }
 }
 
-export function createAnalysisFlow(media: PresentationReviewMedia) {
+export function createAnalysisFlow(media: PresentationReviewMedia, { inspection = false } = {}) {
   const { frames, clip, timeBase } = media.index;
   const source: FlowSource = {
     ...clip, timeBase, byteLength: media.byteLength, codec: media.codec, framingId: media.framingId,
@@ -209,7 +209,7 @@ export function createAnalysisFlow(media: PresentationReviewMedia) {
     playerModel: 'efficientdet_lite0_int8.tflite',
     playerModelSha256: '0720bf247bd76e6594ea28fa9c6f7c5242be774818997dbbeffc4da460c723bb',
     tracker: { matcher: defaultPlayerIdentityTuning, maxGroundGapUs },
-  });
+  }, { inspection });
   return {
     run: runner.run, cancel: runner.cancel,
     catalog,

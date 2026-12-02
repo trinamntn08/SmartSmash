@@ -72,6 +72,21 @@ npm run apk
 
 Install `.tmp/deliverables/SmartSmash-preview.apk` on the test phone, open **SmartSmash Preview**, and tap **Load local file** to choose an MP4 from the phone. The APK is debug-signed and runs offline. Local decoding depends on the device’s WebView support for H.264 via WebCodecs. [Android preview decision](docs/decisions/0003-package-the-android-preview.md)
 
+## Local Pipeline Builder
+
+On Windows, install Node.js 24 and desktop Google Chrome, then launch the builder.
+
+```powershell
+npm.cmd ci
+npm.cmd run rd:pipeline
+```
+
+The launcher opens a dedicated Chrome window and serves the builder on loopback. The first launch prepares the verified player model and its local runtime. Close the window to end the session.
+
+Open a local AVC recording and start from the near-side player graph. Add a node and connect an output to a compatible input by dragging between ports or choosing the connection in the inspector. Use **Save workspace** to keep the graph and display layout. **Open workspace** also accepts existing SmartSmash graph JSON.
+
+Run the graph and select a step in the canvas or **Execution Gantt**. The inspector follows that step or port. The viewer can show its court evidence, person boxes, or tracks against the source frame. **Export diagnostics** saves the run's node statuses and timing. Gantt time is measured from the start of analysis, and the video timeline uses the recording's presentation time. [Pipeline Builder plan](docs/plans/rd-pipeline-builder.md)
+
 ## Local R&D viewer
 
 From a Windows checkout with Node.js 24, Python 3.10, FFmpeg and FFprobe on PATH, install the project dependencies and launch the viewer. Desktop Google Chrome is used in the background for replay analysis.

@@ -1,0 +1,31 @@
+# Local Pipeline Builder
+
+## Outcome
+
+Open a supported local AVC recording in a dedicated Windows window, edit and save a branched badminton analysis graph, and inspect each branch against the same source frame. Select a step in the execution Gantt to inspect its inputs and output.
+
+## First milestone
+
+- Start with the near-side player graph. Add, move, wire, reconnect and remove typed nodes with undo and redo. Save and reopen the graph and its workspace layout. Accept the existing SmartSmash graph JSON files.
+- Inspect court fit and sampled person boxes from the selected branch in the exact-frame viewer. Show missing inputs, unsampled frames and unavailable evidence explicitly. Keep the graph, viewer, inspector and timeline on the same run and node.
+- Record scheduler readiness, invocation and terminal timestamps on a monotonic run clock. Reused, blocked and cancelled-before-start steps have no invocation span. Export a diagnostic trace for completed, failed and cancelled runs.
+- Open the Pipeline Builder separately on Windows through `npm.cmd run rd:pipeline`. A dedicated browser session serves the R&D build and local model over loopback. Normal web and Android replay use their bundled graph from one recording.
+
+## Steps and dependencies
+
+1. Add opt-in inspection to the existing runner. Share node and port artifact IDs and run-relative times with the UI. Keep artifact payloads outside the semantic graph, and keep the original replay projection for existing consumers.
+2. The UI builder owns the new canvas, viewer, split panels, inspector and workspace document under `src/rd-pipeline/`. The launcher and Vite mode build and serve only this entry and its model files. The primary agent owns the shared contracts and integration.
+3. Use a generated fragmented or no-court control for portable workflow checks and an authorized rear-court clip for exact-frame output. Check queue and invocation ordering through controlled runner fixtures. Run the existing automatic replay and media checks.
+4. In a later milestone, verify resource ownership before allowing heavyweight branches to overlap. Exercise full badminton branches and compare advanced Studio Engine profiling and partial execution gestures against a multi-step native reference.
+
+## Verification
+
+- `npm.cmd run rd:pipeline` opened a dedicated Chrome window. Closing the window stopped its loopback listener and removed its temporary profile and build. `npm.cmd run build` produced the ordinary app entry.
+- On the full 2,079-frame `aTuan.mp4` recording, two detector nodes shared the same upstream evidence and a 700 ms sampling plan. The near-side crop produced four boxes at frame 1. The full-frame detector produced five at the same decoded frame ID. Each Gantt row selected its own node and overlay. The exported trace put both nodes at the same dependency-ready instant and placed the full-frame invocation after the near-side invocation. The sparse run withheld player tracking. Chrome reported no page errors or external HTTP origins during the run.
+- On the controlled rally, normal production replay detected the court, completed tracking and exported two intervals automatically. Running an experimental recording-only graph in the separate workspace between two ordinary opens produced byte-identical normal replay exports. The ordinary production build ignored the experimental query parameter.
+- The standalone Chrome regression exercises pointer wiring and node movement, undo and redo, workspace round-trip, frame retention, Gantt selection and cached rerun. The flow unit checks cover readiness while queued, independent results after failure, and cancellation before or during invocation.
+- `npm.cmd run typecheck`, `npm.cmd run test:unit` (171 tests), `npm.cmd exec -- playwright test --workers=1` (30 tests), and the production build passed.
+
+## Handoff
+
+The first Windows milestone was implemented on `feat/rd-pipeline-builder` from SmartSmash `4fb1392`. The open follow-up is the multi-step reference comparison and resource-aware parallel execution in step 4. [Host decision](../decisions/0013-use-a-local-chrome-pipeline-workspace.md)
