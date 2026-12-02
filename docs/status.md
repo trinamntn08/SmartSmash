@@ -71,6 +71,8 @@
 
 ## Next milestone
 
+Extract the pipeline into a portable top-level `src/flow/` module. The plan covers both the graph engine and the reusable badminton pipeline, with an isolated consumer test for the repository boundary. [Portable flow module plan](plans/portable-flow-module.md)
+
 Start Phase 0 of the algorithm and workflow improvement plan. It establishes source-linked labels, a session-disjoint holdout and stage timings so later changes can be compared on the same footage. The first proposed app change passes the detected net position to active play so rally side assignment matches player tracking. The plan's investigation ran against `main` at `b69de34`, where type checking, 144 unit tests and 10 focused Chrome tests passed. [Algorithm improvement plan](plans/algorithm-improvements.md)
 
 Extend the replay benchmark with independently labeled centered and rear-corner sessions, a measured walking route, and held-out recordings. The first pilot gives us a repeatable baseline for playback and observed analysis output on local footage. [Algorithm benchmark plan](plans/algorithm-benchmarks.md)
