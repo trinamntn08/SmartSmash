@@ -4,6 +4,10 @@
 
 Open a badminton recording from behind the baseline. SmartSmash finds the court and follows the players nearest the camera, so you can pause at a return and see where you and your partner were standing. Analysis runs locally in the desktop browser and in the offline Android preview.
 
+![Three frames from C.-L. Wang's smash, from the shuttle at the racket face to the shuttle in flight](docs/images/wang-smash-sequence.webp)
+
+*C.-L. Wang's smash, frame by frame. Three cropped stills from Eric Collet's reference recording, Video 2.* [Watch the source video](https://zenodo.org/records/18142286/files/Video2Smash.mp4) · [Dataset](https://zenodo.org/records/18142286) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
 [Try it with your recording](#development) · [Explore the Pipeline Builder](#local-pipeline-builder) · [See the SmartFlow example](#a-worked-example-from-smartflow) · [Read the project status](docs/status.md)
 
 ## Inside the replay
@@ -60,6 +64,8 @@ The Git remote `origin` points to the [SmartSmash GitHub repository](https://git
 ## A worked example from SmartFlow
 
 Open `data.smartflow` in the SmartFlow data app. Its **Sample table → Filter rows → Summary** workflow starts with six values. Pin the filter output to see which two survive the cutoff, then pin the summary to see their average. [Open the example project](https://github.com/trinamntn08/SmartFlow/blob/ee3ca513a225a9441d02a64e8ffa16d9ec7a195a/examples/data.smartflow)
+
+![SmartFlow desktop with Filter rows selected, its minimum set to 30 in the inspector, and the summary table open below the graph](docs/images/smartflow-data.png)
 
 | Sample table | Filter rows · minimum 30 | Summary |
 | --- | --- | --- |
