@@ -6,4 +6,6 @@ The [badminton entry point](index.ts) exports the near-side and full presets, st
 
 For progressive automatic replay, use [automatic.ts](automatic.ts). Supply an `AutomaticReplayHost` and an update callback to `automaticReplayStages`, register those definitions, and run the `automaticReplay` preset with `createBadmintonRunner`. The consumer owns the recording, models and worker lifetimes.
 
+For progressive detection in an editable graph, implement `detectPlayersStream` and publish ordered alignment batches from `prepareFrames`. Pass `{ progressivePlayers: true }` to `createStageRegistry` as its second argument and enable `streaming` in the runner options. Both detector algorithms verify each batch against their own connected frame plan. Tracking uses the final detection artifact.
+
 When updating an existing copy of this module, rename the badminton runner import from `createFlowRunner` to `createBadmintonRunner`. A custom `BadmintonStageHost.detectContacts` now receives the shuttle flight, tracked players and audio transients. Use the scale from your host's shuttle detector if contact analysis needs it.

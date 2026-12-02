@@ -13,6 +13,12 @@ Import `createNodeFactory`, `compileFlow` and `createFlowRunner` from [index.ts]
 
 An algorithm returns `ok` with a value, or `insufficient-evidence`, `unsupported-input` or `execution-error` with a `reason` for a person. Add a `code` when callers need to branch on the cause.
 
+## Stream one input
+
+Set `streaming: true` on the runner. A producer can call `context.publishPartial?.(value)` with successive immutable, cumulative prefixes of its output. A consumer opts in with the required port name in its algorithm's `streamInput` or in the second argument to a stage contract's `implement`. Once the producer has published and all other connected inputs are settled, the runner can overlap that consumer with the producer. With the default single execution slot, only this pair can overlap.
+
+When `context.inputUpdates` is available, iterate `context.inputUpdates(port)` to read cumulative values through completion. A slow consumer may skip intermediate prefixes. Use the ordinary input value when all producers have finished. Inspection exposes provisional artifacts while the step is running. The terminal outcomes determine cache entries and release downstream batch steps.
+
 ## Declare a node before its code
 
 `defineNode.contract({...})` declares a node's ID, version, ports, and each algorithm's version and settings. Call the contract's `implement` with one `run` function per algorithm to get a runnable definition. `compileFlow` accepts a registry of contracts, so an editor can list and validate nodes before the services they need exist.

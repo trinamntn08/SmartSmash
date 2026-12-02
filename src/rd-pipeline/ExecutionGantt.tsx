@@ -52,7 +52,8 @@ export function ExecutionGantt({ run, selected, onSelect }: {
             start !== undefined && `Started at ${timeLabel(start)}`, node.finishedMs !== undefined && `Finished at ${timeLabel(node.finishedMs)}`,
             node.reason].filter(Boolean).join('\n');
           return <button type="button" className="pipeline-timing-row" key={node.id} data-node-id={node.id}
-            aria-label={`Select ${label} (${node.id}) in run`} aria-pressed={selected === node.id} onClick={() => onSelect(node.id)} title={details}>
+            aria-label={`Select ${label} (${node.id}) in run`} aria-description={details} aria-pressed={selected === node.id}
+            onClick={() => onSelect(node.id)} title={details}>
             <span className="pipeline-timing-step">{label}<small>{node.id}</small></span>
             <span className="pipeline-state" data-status={node.status}>{reportLabels[node.status]}</span>
             <span className="pipeline-bar-area" aria-hidden="true">

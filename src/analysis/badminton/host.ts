@@ -20,9 +20,15 @@ export interface BadmintonStageHost extends Recording, ActivePlayHost {
   fitCourt(frames: readonly IndexedFrame[], signal: AbortSignal): Promise<AutomaticCourtResult>;
   projectNet(court: DetectedCourt): Quad<Point> | undefined;
   prepareFrames(court: DetectedCourt, frames: readonly IndexedFrame[], cutPeriodUs: number,
-    signal: AbortSignal, progress: FlowProgress): Promise<FlowOutcome<readonly PlayerFrameEvidence[]>>;
+    signal: AbortSignal, progress: FlowProgress, onChunk?: (rows: readonly PlayerFrameEvidence[]) => void
+  ): Promise<FlowOutcome<readonly PlayerFrameEvidence[]>>;
   detectPlayers(court: DetectedCourt, frames: readonly IndexedFrame[], evidence: readonly PlayerFrameEvidence[],
-    settings: PlayerDetectorSettings, signal: AbortSignal, progress: FlowProgress): Promise<FlowOutcome<readonly PlayerDetectionSample[]>>;
+    settings: PlayerDetectorSettings, signal: AbortSignal, progress: FlowProgress,
+    onChunk?: (rows: readonly PlayerDetectionSample[]) => void): Promise<FlowOutcome<readonly PlayerDetectionSample[]>>;
+  /** Consume ordered, disjoint batches and finish only after the producer closes its stream successfully. */
+  detectPlayersStream?(court: DetectedCourt, frames: readonly IndexedFrame[], evidence: AsyncIterable<readonly PlayerFrameEvidence[]>,
+    settings: PlayerDetectorSettings, signal: AbortSignal, progress: FlowProgress,
+    onChunk?: (rows: readonly PlayerDetectionSample[]) => void): Promise<FlowOutcome<readonly PlayerDetectionSample[]>>;
   trackPlayers(court: DetectedCourt, alignedDetections: readonly PlayerDetectionSample[],
     startUs: number, endUs: number): AutomaticPlayersResult;
   detectShuttle(court: DetectedCourt, frames: readonly IndexedFrame[], maxCandidates: number,

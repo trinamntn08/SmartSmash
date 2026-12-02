@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   analysisFlowCatalog, createBadmintonRunner, createStageRegistry, fullBadmintonFlow, nearSideFlow, validateAnalysisFlow,
   type ActivePlayAnalysis, type AutomaticCourtResult, type BadmintonStageHost, type DetectedCourt, type FlowGraph, type FlowSource,
-  type FrameRef,
+  type FlowRun, type FrameRef,
   type IndexedFrame, type PlayerDetectionSample, type PlayerFrameEvidence, type ShuttleCandidateSample,
 } from '../../src/analysis/badminton';
 import { indexedFrames } from '../../src/analysis/badminton/host';
@@ -89,6 +89,47 @@ describe('stage catalog', () => {
 });
 
 describe('running the presets with a deterministic host', () => {
+  it.each([nearSideFlow, fullBadmintonFlow])('detects an aligned prefix while preparation runs in $id', async (graph) => {
+    const batchHost = fakeHost();
+    const finishAlignment = Promise.withResolvers<void>();
+    const host: BadmintonStageHost = {
+      ...batchHost,
+      async prepareFrames(_court, selected, _period, _signal, _progress, publish) {
+        const rows = evidenceFor(selected);
+        publish!(rows.slice(0, 2));
+        await finishAlignment.promise;
+        publish!(rows.slice(2));
+        return { status: 'ok', value: rows };
+      },
+      async detectPlayersStream(court, selected, batches, _settings, _signal, _progress, publish) {
+        const detections: PlayerDetectionSample[] = [];
+        for await (const batch of batches) {
+          const output = await batchHost.detectPlayers(court, selected.slice(detections.length, detections.length + batch.length));
+          publish!(output.value);
+          detections.push(...output.value);
+        }
+        return { status: 'ok', value: detections };
+      },
+    };
+    const runner = createBadmintonRunner(createStageRegistry(() => host, { progressivePlayers: true }),
+      { source, frames }, {}, { inspection: true, streaming: true });
+    const updates: FlowRun[] = [];
+    const running = runner.run(graph, (snapshot) => updates.push(snapshot));
+    try {
+      await expect.poll(() => updates.some((snapshot) => snapshot.detections?.length === 2
+        && snapshot.nodes.find(({ id }) => id === 'alignment')?.status === 'running'
+        && snapshot.nodes.find(({ id }) => id === 'people')?.status === 'running')).toBe(true);
+      expect(batchHost.trackPlayers).not.toHaveBeenCalled();
+    } finally { finishAlignment.resolve(); }
+    const completed = await running;
+    const baseline = await open().runner.run(graph, () => {});
+    expect(completed.phase).toBe('complete');
+    expect(completed.detections).toEqual(baseline.detections);
+    expect(completed.players).toEqual(baseline.players);
+    expect(completed.replay).toEqual(baseline.replay);
+    expect((await runner.run(graph, () => {})).nodes.every(({ status }) => status === 'reused')).toBe(true);
+  });
+
   it('completes the near-side preset and projects the replay branch', async () => {
     const { host, runner } = open();
     const run = await runner.run(nearSideFlow, () => {});
@@ -151,6 +192,27 @@ describe('running the presets with a deterministic host', () => {
     expect(run.nodes.find(({ id }) => id === 'people')).toMatchObject({ status: 'unavailable', code: 'mismatched-frame-evidence' });
     expect(host.detectPlayers).not.toHaveBeenCalled();
     expect(run.nodes.find(({ id }) => id === 'tracks')?.status).toBe('blocked');
+  });
+
+  it('rejects a streamed plan that matches the first input frame and diverges later', async () => {
+    const batchHost = fakeHost();
+    const seen: PlayerFrameEvidence[] = [];
+    const host: BadmintonStageHost = {
+      ...batchHost,
+      async detectPlayersStream(_court, _frames, batches) {
+        for await (const batch of batches) seen.push(...batch);
+        return { status: 'ok', value: [] };
+      },
+    };
+    const registry = createStageRegistry(() => host, { progressivePlayers: true });
+    const algorithm = registry.get('player.detect')!.algorithms.get('efficientdet-full-frame')!;
+    const first = evidenceFor([frames[0]]);
+    const incompatible = evidenceFor([frames[0], frames[2]]);
+    const outcome = await algorithm.run({ court: detected, frames: { court: [], players: frames.map(reference) }, evidence: first },
+      algorithm.settings({}), { source, frames, signal: new AbortController().signal, onProgress() {},
+        async *inputUpdates() { yield first; yield incompatible; } });
+    expect(outcome).toMatchObject({ status: 'unsupported-input', code: 'mismatched-frame-evidence' });
+    expect(seen).toEqual(first);
   });
 });
 

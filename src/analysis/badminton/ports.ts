@@ -140,4 +140,4 @@ export interface RecordingContext {
   readonly frames: readonly IndexedFrame[];
 }
 
-export type FlowContext = RecordingContext & ExecutionContext;
+export type FlowContext<Output = never, Inputs = object> = RecordingContext & ExecutionContext<Output, Inputs>;

@@ -45,6 +45,7 @@ export function openBrowserStageHost(media: PresentationReviewMedia): BadmintonS
     },
     prepareFrames: (...args) => mediaOutcome(() => players.prepare(...args)),
     detectPlayers: (...args) => mediaOutcome(() => players.detect(...args)),
+    detectPlayersStream: (...args) => mediaOutcome(() => players.detectStream(...args)),
     trackPlayers(court, alignedDetections, startUs, endUs) {
       const tracker = createPlayerTracker(court.corners, startUs, { netY: court.netY });
       if (!tracker) return { status: 'unavailable', reason: 'insufficient-evidence' };

@@ -78,7 +78,11 @@ export interface RunSnapshot<Ports, Source> {
   readonly diagnostics?: readonly string[];
 }
 
-export interface ExecutionContext {
+export interface ExecutionContext<Output = never, Inputs = object> {
   readonly signal: AbortSignal;
   readonly onProgress: FlowProgress;
+  /** Publish an immutable cumulative output. Only a terminal success can enter the cache. */
+  readonly publishPartial?: (value: Output) => void;
+  /** For the designated streaming input, yields its latest prefix and eventually its complete value. */
+  readonly inputUpdates?: <K extends keyof Inputs>(port: K) => AsyncIterable<Exclude<Inputs[K], undefined>>;
 }

@@ -18,10 +18,11 @@ export interface AlgorithmContract {
 }
 
 type Run<In, Out, Context> =
-  (input: In, params: FlowParameters, context: Context & ExecutionContext) => Promise<FlowOutcome<Out>> | FlowOutcome<Out>;
+  (input: In, params: FlowParameters, context: Context & ExecutionContext<Out, In>) => Promise<FlowOutcome<Out>> | FlowOutcome<Out>;
 
 export interface Algorithm<In, Out, Context> extends AlgorithmContract {
   readonly run: Run<In, Out, Context>;
+  readonly streamInput?: Extract<keyof In, string>;
 }
 
 /** An algorithm as the runner sees it, after its typed ports have been erased. */
@@ -43,7 +44,8 @@ export type NodeDefinition<Ports, Context> = NodeContract<Ports, RegisteredAlgor
 export interface StageContract<
   Ports, Context, P extends PortSpecs<Ports>, S extends Schema<Ports>, A extends Readonly<Record<string, AlgorithmContract>>,
 > extends NodeContract<Ports> {
-  implement(runs: { readonly [K in keyof A]: Run<PortValues<Ports, P>, Ports[S], Context> }): NodeDefinition<Ports, Context>;
+  implement(runs: { readonly [K in keyof A]: Run<PortValues<Ports, P>, Ports[S], Context> },
+    options?: { readonly streamInput?: Extract<keyof P, string> }): NodeDefinition<Ports, Context>;
 }
 
 /** Bind schema names to their payloads once, then infer each node's inputs and output from its ports. */
@@ -60,7 +62,8 @@ export function createNodeFactory<Ports, Context = object>() {
       algorithms.set(id, {
         ...algorithm,
         // Compilation checks port schemas and execution resolves each required input.
-        run: (input, params, context) => algorithm.run(input as PortValues<Ports, P>, params, context),
+        run: (input, params, context) => algorithm.run(input as PortValues<Ports, P>, params,
+          context as Context & ExecutionContext<Ports[S], PortValues<Ports, P>>),
       });
     }
     return { ...definition, algorithms };
@@ -80,13 +83,15 @@ export function createNodeFactory<Ports, Context = object>() {
     const algorithms = new Map<string, AlgorithmContract>(Object.entries(declared));
     return {
       ...shape, algorithms,
-      implement(runs) {
+      implement(runs, options) {
         const implemented = new Map<string, RegisteredAlgorithm<Ports, Context>>();
         for (const [id, algorithm] of algorithms) {
           const run = runs[id as keyof A];
           implemented.set(id, {
             ...algorithm,
-            run: (input, params, context) => run(input as PortValues<Ports, P>, params, context),
+            ...options,
+            run: (input, params, context) => run(input as PortValues<Ports, P>, params,
+              context as Context & ExecutionContext<Ports[S], PortValues<Ports, P>>),
           });
         }
         return { ...shape, algorithms: implemented };

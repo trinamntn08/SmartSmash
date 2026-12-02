@@ -1,6 +1,6 @@
 import { defineNode, noSettings, numberSettings } from '../define-node.js';
 import { indexedFrames, type RecordingProvider } from '../host.js';
-import { verifyFrameEvidence } from './verify.js';
+import { publishFrameChunks, verifyFrameEvidence } from './verify.js';
 
 export const recordingInput = defineNode.contract({
   id: 'recording.input', version: 1, inputs: {}, output: { port: 'source', schema: 'recording@1' },
@@ -46,10 +46,11 @@ export function recordingStages(recording: RecordingProvider) {
 
 export function frameAlignmentStage(recording: RecordingProvider) {
   return frameAlignment.implement({
-    async 'court-offset-and-cuts'({ frames: plan, court }, params, { signal, onProgress }) {
+    async 'court-offset-and-cuts'({ frames: plan, court }, params, { signal, onProgress, publishPartial }) {
       const host = recording();
       const selected = indexedFrames(host.frames, plan.players);
-      const outcome = await host.prepareFrames(court, selected, Number(params.cutPeriodUs), signal, onProgress);
+      const outcome = await host.prepareFrames(court, selected, Number(params.cutPeriodUs), signal, onProgress,
+        publishFrameChunks(selected, publishPartial));
       return outcome.status === 'ok' ? { status: 'ok', value: verifyFrameEvidence(outcome.value, selected) } : outcome;
     },
   });

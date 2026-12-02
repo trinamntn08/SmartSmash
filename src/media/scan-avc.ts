@@ -35,6 +35,7 @@ export async function scanOpenedAvc(
   receive: (frame: VideoFrame, index: IndexedFrame, progress: number) => void,
   signal: AbortSignal,
   inspectFrame?: (frame: VideoFrame, selected: boolean) => void,
+  beforeSelectedDecode?: (frame: IndexedFrame) => Promise<void>,
 ): Promise<void> {
   signal.throwIfAborted();
   if (!selection.length) return;
@@ -79,6 +80,12 @@ export async function scanOpenedAvc(
     signal.throwIfAborted();
     decoder.configure(source.config);
     for (const sample of source.samples) {
+      // Wait before submitting compressed data so asynchronous inputs never retain decoded frames.
+      // AVC decode order can differ from presentation order, so gate each input by its own timestamp.
+      if (beforeSelectedDecode) {
+        const required = selected.get(sample.timestamp);
+        if (required) await beforeSelectedDecode(required);
+      }
       while (decoder.decodeQueueSize >= 8 && !failure && !signal.aborted) {
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
       }

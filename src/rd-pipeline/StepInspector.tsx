@@ -49,7 +49,9 @@ function ArtifactDetails({ artifact, awaiting }: { readonly artifact?: FlowNodeA
   if (!artifact) return <span className="pipeline-evidence-note">{awaiting ? 'Pending' : 'Run to inspect evidence'}</span>;
   const { outcome } = artifact;
   if (outcome.status !== 'ok') return <span className="pipeline-evidence-note">{outcome.reason}</span>;
-  return <details className="pipeline-artifact"><summary>{Array.isArray(outcome.value) ? `${outcome.value.length} entries` : 'Inspect value'}</summary>
+  const summary = Array.isArray(outcome.value)
+    ? `${outcome.value.length} ${outcome.value.length === 1 ? 'entry' : 'entries'}` : 'Inspect value';
+  return <details className="pipeline-artifact"><summary>{summary}</summary>
     <pre>{JSON.stringify(preview(outcome.value), null, 2)}</pre></details>;
 }
 

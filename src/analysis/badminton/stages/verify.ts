@@ -25,6 +25,20 @@ export function verifyFrameEvidence<T extends PlayerFrameEvidence>(rows: readonl
   return rows;
 }
 
+/** Workers send disjoint batches; inspection and downstream stages see immutable, cumulative prefixes. */
+export function publishFrameChunks<T extends PlayerFrameEvidence>(frames: readonly IndexedFrame[],
+  publish: ((prefix: readonly T[]) => void) | undefined, verify?: (rows: readonly T[], start: number) => void) {
+  if (!publish) return undefined;
+  let prefix: readonly T[] = [];
+  return (rows: readonly T[]) => {
+    if (!rows.length) return;
+    verifyFrameEvidence(rows, frames.slice(prefix.length, prefix.length + rows.length));
+    verify?.(rows, prefix.length);
+    prefix = prefix.concat(rows);
+    publish(prefix);
+  };
+}
+
 /** Detector rows must keep the prepared alignment and hold finite boxes inside the source frame. */
 export function verifyBoxes(rows: readonly PlayerDetectionSample[], evidence: readonly PlayerFrameEvidence[], source: FlowSource) {
   for (const [index, { boxes, players, offset, cutBefore }] of rows.entries()) {

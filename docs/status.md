@@ -6,6 +6,7 @@ The portable graph engine lives in `src/flow/`. SmartSmash owns its badminton st
 
 ### Analysis flow and R&D hosts
 
+- SmartFlow starts player detection as alignment publishes sampled frames. On a 5,445-frame recording, the first five boxes appeared 8.55 seconds into the run while alignment continued. Both the detector and replay nodes expose exact-frame boxes during the run. [Progressive player detection](plans/progressive-player-detection.md)
 - SmartFlow remembers the graph and its layout between launches. A workspace exported by the earlier launcher reopened with the same seven node positions, selection, panel sizes and 53% zoom after restarting Chrome. [Workspace restore](plans/rd-pipeline-builder.md#workspace-restore)
 - SmartFlow is the name of the local SmartSmash workflow editor. Its Windows launcher, window title, workspace messages and launch guide use that name. Type checking, both builds and all 30 Chrome tests passed for the rename. [Open SmartFlow](../DEVELOPMENT.md#local-smartflow)
 - Graph validation now identifies the nodes in each cyclic group. Cancelled runs report every unfinished step, and player detection explains when its two inputs cover different frames. Saved presets and the stage catalog serialize identically to `e7710bf`. [Review follow-up](plans/portable-flow-module.md#review-follow-up)

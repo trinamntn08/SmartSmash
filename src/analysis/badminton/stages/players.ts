@@ -1,9 +1,9 @@
 import { defineNode, noSettings, numberSettings } from '../define-node.js';
 import { indexedFrames, referencedTracks, type RecordingProvider } from '../host.js';
 import type {
-  DetectedCourt, FlowContext, FlowNet, FlowParameters, FramePlan, PlayerDetectorId, PlayerFrameEvidence,
+  DetectedCourt, FlowContext, FlowNet, FlowParameters, FramePlan, PlayerDetectionSample, PlayerDetectorId, PlayerFrameEvidence,
 } from '../ports.js';
-import { sameFrames, verifyBoxes, verifyFrameEvidence } from './verify.js';
+import { publishFrameChunks, sameFrames, verifyBoxes, verifyFrameEvidence } from './verify.js';
 
 const detectorSettings = numberSettings({
   scoreThreshold: { defaultValue: 0.28, min: 0, max: 1 },
@@ -38,34 +38,64 @@ function courtWithNet(court: DetectedCourt, net?: FlowNet): DetectedCourt {
   return { ...court, netY: net.kind === 'observed' ? net.floorYM ?? undefined : undefined };
 }
 
-export function playerStages(recording: RecordingProvider) {
+interface DetectorInputs {
+  readonly frames: FramePlan;
+  readonly court: DetectedCourt;
+  readonly evidence: readonly PlayerFrameEvidence[];
+  readonly net?: FlowNet;
+}
+
+const mismatchedEvidence = {
+  status: 'unsupported-input', code: 'mismatched-frame-evidence',
+  reason: 'The alignment evidence covers different frames. Connect it and the detector to the same frame plan.',
+} as const;
+
+export function playerStages(recording: RecordingProvider, progressivePlayers: boolean) {
   const detect = (id: PlayerDetectorId) => async (
-    { frames: plan, court, evidence, net }: {
-      frames: FramePlan;
-      court: DetectedCourt;
-      evidence: readonly PlayerFrameEvidence[];
-      net?: FlowNet;
-    },
-    params: FlowParameters, { signal, onProgress }: FlowContext,
+    { frames: plan, court, evidence, net }: DetectorInputs, params: FlowParameters,
+    { signal, onProgress, publishPartial, inputUpdates }: FlowContext<readonly PlayerDetectionSample[], DetectorInputs>,
   ) => {
     const host = recording();
     const selected = indexedFrames(host.frames, plan.players);
-    // The frame plan and the alignment evidence arrive on separate ports and must describe the same frames.
-    if (!sameFrames(evidence, selected)) return {
-      status: 'unsupported-input' as const, code: 'mismatched-frame-evidence',
-      reason: 'The alignment evidence covers different frames. Connect it and the detector to the same frame plan.',
-    };
+    const detectionCourt = courtWithNet(court, net);
     const settings = { id, scoreThreshold: Number(params.scoreThreshold), maxResults: Number(params.maxResults) };
-    const outcome = await host.detectPlayers(courtWithNet(court, net), selected, evidence, settings, signal, onProgress);
+    let prepared = evidence;
+    const publishBoxes = publishFrameChunks(selected, publishPartial, (rows, start) =>
+      verifyBoxes(rows, prepared.slice(start, start + rows.length), host.source));
+    let outcome;
+    if (inputUpdates && host.detectPlayersStream) {
+      const updates = inputUpdates('evidence');
+      const mismatch = new Error(mismatchedEvidence.reason);
+      async function* evidenceBatches() {
+        let consumed = 0;
+        for await (const prefix of updates) {
+          const batch = prefix.slice(consumed);
+          if (prefix.length < consumed || !sameFrames(batch, selected.slice(consumed, prefix.length))) throw mismatch;
+          prepared = prefix;
+          consumed = prefix.length;
+          if (batch.length) yield batch;
+        }
+        if (!sameFrames(prepared, selected)) throw mismatch;
+      }
+      try {
+        outcome = await host.detectPlayersStream(detectionCourt, selected, evidenceBatches(), settings, signal, onProgress, publishBoxes);
+      } catch (error) {
+        if (error === mismatch) return mismatchedEvidence;
+        throw error;
+      }
+    } else {
+      if (!sameFrames(evidence, selected)) return mismatchedEvidence;
+      outcome = await host.detectPlayers(detectionCourt, selected, evidence, settings, signal, onProgress, publishBoxes);
+    }
     if (outcome.status !== 'ok') return outcome;
     const rows = verifyFrameEvidence(outcome.value, selected);
-    return { status: 'ok' as const, value: verifyBoxes(rows, evidence, host.source) };
+    return { status: 'ok' as const, value: verifyBoxes(rows, prepared, host.source) };
   };
   return [
     playerDetect.implement({
       'efficientdet-near-crop': detect('efficientdet-near-crop'),
       'efficientdet-full-frame': detect('efficientdet-full-frame'),
-    }),
+    }, progressivePlayers ? { streamInput: 'evidence' } : undefined),
     playerTrack.implement({
       'near-side-identity'({ detections, court, net }) {
         const host = recording();

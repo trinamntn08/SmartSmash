@@ -14,6 +14,8 @@ Use a SmartSmash-owned graph schema with explicit contracts, algorithm versions 
 
 ## Consequences
 
+SmartFlow can overlap alignment with one detector connected to its frame evidence. The two workers scan the recording independently. The detector waits for the alignment of each sampled frame before submitting that frame to its decoder. Either step can publish provisional, source-linked samples for inspection. Tracking and artifact caching use the final validated outputs. [Progressive player detection](../plans/progressive-player-detection.md)
+
 The portable engine owns graph validation, scheduling and caching. Keep domain modules outside `src/flow/` so consumers can copy the engine alone. The [badminton module](../../src/analysis/badminton/README.md) owns schema names, presets and replay projection and imports the public engine API. SmartSmash implements their host contracts for browser and packaged replay. An isolated Node consumer compiles and runs the same source tree to verify this dependency direction. [Module entry points](../../src/flow/README.md) · [Portability test](../../tests/unit/flow-portability.test.ts)
 
 Swapping a detector preserves the selected recording, timeline and court evidence. The worker re-decodes pixels for a different inference pass and reuses the parsed source and model. The same flow can be composed by other hosts after capability and frame-mapping checks. Browser comparisons remain development evidence until validated for the intended product use. [Implementation and evidence](../plans/analysis-flow.md)

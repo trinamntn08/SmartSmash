@@ -1,6 +1,7 @@
 import { createArtifactCache, estimateJsonBytes } from './artifact-cache.js';
 import type { FlowGraph, FlowNodeArtifact, FlowNodeReport, FlowParameters, RunSnapshot, Schema } from './contracts.js';
 import { digest } from './digest.js';
+import { partialOutputs } from './partial-outputs.js';
 import type { NodeDefinition, RegisteredAlgorithm } from './registry.js';
 import { compileFlow, type CompiledNode } from './validate-flow.js';
 
@@ -8,6 +9,8 @@ export interface RunnerOptions {
   readonly concurrency?: 1 | 2;
   readonly cacheResults?: boolean;
   readonly inspection?: boolean;
+  /** Allow one consumer to overlap its active producer on an explicitly streamed input. */
+  readonly streaming?: boolean;
   /**
    * Receives an exception thrown by a run's update callback, so a failing subscriber cannot fail the run.
    * Without a handler the exception is rethrown outside the run and surfaces as an uncaught error.
@@ -29,13 +32,14 @@ function rethrowLater(error: unknown) {
 /** Read a step's inputs from the artifacts of the steps connected to it. */
 function resolveInputs<Ports, Context>(
   { definition, producers }: RunnableNode<Ports, Context>, artifacts: ReadonlyMap<string, FlowNodeArtifact<Ports>>,
+  prefix?: FlowNodeArtifact<Ports>,
 ) {
   const values: Record<string, Ports[Schema<Ports>] | undefined> = Object.create(null);
   const inputKeys: Record<string, string> = Object.create(null);
   let blocked: string | undefined;
   for (const [port, spec] of Object.entries(definition.inputs)) {
     const producer = producers.get(port);
-    const artifact = producer === undefined ? undefined : artifacts.get(producer);
+    const artifact = producer === undefined ? undefined : artifacts.get(producer) ?? (prefix?.nodeId === producer ? prefix : undefined);
     values[port] = artifact?.outcome.status === 'ok' ? artifact.outcome.value : undefined;
     inputKeys[port] = artifact ? `${artifact.outcome.status}:${artifact.key}` : 'unbound';
     if (!spec.optional && artifact?.outcome.status !== 'ok') {
@@ -59,7 +63,7 @@ export function createFlowRunner<Ports, Context extends { readonly source: unkno
 export function createProjectedFlowRunner<Ports, Context extends { readonly source: unknown }, Result>(
   registry: ReadonlyMap<string, NodeDefinition<Ports, Context>>,
   context: Context, provenance: FlowParameters,
-  { concurrency = 1, cacheResults = true, inspection = false, onUpdateError = rethrowLater }: RunnerOptions,
+  { concurrency = 1, cacheResults = true, inspection = false, streaming = false, onUpdateError = rethrowLater }: RunnerOptions,
   project: (
     snapshot: RunSnapshot<Ports, Context['source']>,
     nodes: ReadonlyMap<string, RunnableNode<Ports, Context>>,
@@ -90,6 +94,24 @@ export function createProjectedFlowRunner<Ports, Context extends { readonly sour
     const base = { schemaVersion: 1 as const, id: crypto.randomUUID(), graph: plan.parsed ?? input, source: context.source, provenance };
     const compiled = new Map(plan.ok ? plan.order.map((entry) => [entry.node.id, entry]) : []);
     let projectionFailure: { error: unknown } | undefined;
+    const partial = partialOutputs(artifacts, signal);
+    let firstPrefix = Promise.withResolvers<void>();
+
+    function ready(step: RunnableNode<Ports, Context>) {
+      let usesPrefix = false;
+      let blocked = false;
+      for (const [port, producer] of step.producers) {
+        const final = artifacts.get(producer);
+        const required = !step.definition.inputs[port].optional;
+        if (final) {
+          if (required && final.outcome.status !== 'ok') blocked = true;
+        } else {
+          if (!required || port !== step.algorithm.streamInput || !partial.latest.has(producer)) return false;
+          usesPrefix = true;
+        }
+      }
+      return !(usesPrefix && blocked);
+    }
 
     function markReady() {
       if (!inspection) return;
@@ -98,21 +120,22 @@ export function createProjectedFlowRunner<Ports, Context extends { readonly sour
       for (const [id, step] of compiled) {
         const report = reports.get(id);
         if (report?.status === 'waiting' && report.readyMs === undefined
-          && [...step.producers.values()].every((producer) => artifacts.has(producer))) {
+          && ready(step)) {
           reports.set(id, { ...report, readyMs: now });
         }
       }
     }
 
     function snapshot(phase: RunSnapshot<Ports, Context['source']>['phase'], diagnostics?: readonly string[]): Result {
+      const visible = phase === 'running' && partial.latest.size ? new Map([...artifacts, ...partial.latest]) : artifacts;
       return project({
         ...base, phase, diagnostics, nodes: [...reports.values()],
         ...(inspection && {
           elapsedMs: elapsed(),
-          artifacts: [...artifacts.values()],
+          artifacts: [...visible.values()],
         }),
         resolvedGraph: plan.ok ? plan.graph : undefined,
-      }, compiled, artifacts);
+      }, compiled, visible);
     }
 
     function publish(state: Result) {
@@ -139,15 +162,16 @@ export function createProjectedFlowRunner<Ports, Context extends { readonly sour
       publish(state);
     }
 
-    async function runNode(step: RunnableNode<Ports, Context>, sourceKey: string) {
+    async function runNode(step: RunnableNode<Ports, Context>, sourceKey: string, prefix?: FlowNodeArtifact<Ports>) {
       const { node, definition, algorithm } = step;
       signal.throwIfAborted();
-      const { values, inputKeys, blocked } = resolveInputs(step, artifacts);
-      const key = await digest([sourceKey, node.contract, definition.output.schema, node.algorithm, node.params, inputKeys]);
+      let { values, inputKeys, blocked } = resolveInputs(step, artifacts, prefix);
+      const artifactKey = () => digest([sourceKey, node.contract, definition.output.schema, node.algorithm, node.params, inputKeys]);
+      let key = await artifactKey();
       signal.throwIfAborted();
       const readyMs = reports.get(node.id)?.readyMs;
-      const report = { id: node.id, artifactKey: key, inputKeys, ...(inspection && { readyMs }) };
-      let artifact = blocked ? undefined : cache.recall(key);
+      let report = { id: node.id, artifactKey: key, inputKeys, ...(inspection && { readyMs }) };
+      let artifact = blocked || prefix ? undefined : cache.recall(key);
       const reused = artifact !== undefined;
       const start = performance.now();
       let invocation: { startedMs?: number; finishedMs?: number } = {};
@@ -163,7 +187,26 @@ export function createProjectedFlowRunner<Ports, Context extends { readonly sour
           let lastProgressMs = -Infinity;
           try {
             outcome = await algorithm.run(values, node.params, {
-              ...context, signal, onProgress(done, total) {
+              ...context, signal,
+              ...(streaming && { publishPartial(value: Ports[Schema<Ports>]) {
+                if (signal.aborted || reports.get(node.id)?.status !== 'running') return;
+                const upstream = prefix && artifacts.get(prefix.nodeId);
+                if (upstream && upstream.outcome.status !== 'ok') return;
+                const first = !partial.latest.has(node.id);
+                partial.publish({ nodeId: node.id, port: definition.output.port, key, schema: definition.output.schema,
+                  outcome: { status: 'ok', value } });
+                if (first) {
+                  markReady();
+                  firstPrefix.resolve();
+                  firstPrefix = Promise.withResolvers<void>();
+                }
+                publishRunning();
+              } }),
+              ...(prefix && { inputUpdates(port: string) {
+                if (port !== algorithm.streamInput) throw new Error(`Input ${port} does not accept streaming updates.`);
+                return partial.updates(prefix.nodeId) as AsyncIterable<Exclude<Ports[Schema<Ports>], undefined>>;
+              } }),
+              onProgress(done, total) {
                 const now = performance.now();
                 if (signal.aborted || reports.get(node.id)?.status !== 'running'
                   || now - lastProgressMs < progressIntervalMs && done !== total) return;
@@ -174,6 +217,16 @@ export function createProjectedFlowRunner<Ports, Context extends { readonly sour
             });
           } catch (error) {
             outcome = { status: 'execution-error', reason: error instanceof Error ? error.message : 'Execution could not finish.' };
+          }
+          // A prefix can be inspected immediately, but the upstream terminal outcome governs dependencies and caching.
+          if (prefix) {
+            await jobs.get(prefix.nodeId);
+            ({ inputKeys, blocked } = resolveInputs(step, artifacts));
+            if (blocked) {
+              key = await artifactKey();
+              report = { ...report, inputKeys, artifactKey: key };
+              outcome = { status: 'blocked', reason: blocked };
+            }
           }
           if (inspection) {
             invocation = { ...invocation, finishedMs: elapsed() };
@@ -186,6 +239,13 @@ export function createProjectedFlowRunner<Ports, Context extends { readonly sour
       }
       const { outcome } = artifact;
       artifacts.set(node.id, { ...artifact, nodeId: node.id, port: definition.output.port });
+      partial.finish(node.id);
+      if (outcome.status !== 'ok') {
+        for (const id of partial.latest.keys()) {
+          const consumer = compiled.get(id)!;
+          if (consumer.algorithm.streamInput && consumer.producers.get(consumer.algorithm.streamInput) === node.id) partial.finish(id);
+        }
+      }
       const status = outcome.status === 'execution-error' ? 'failed' : outcome.status === 'blocked' ? 'blocked'
         : reused ? 'reused' : outcome.status === 'ok' ? 'complete' : 'unavailable';
       const code = outcome.status === 'ok' || outcome.status === 'blocked' ? undefined : outcome.code;
@@ -201,24 +261,31 @@ export function createProjectedFlowRunner<Ports, Context extends { readonly sour
     }
 
     const jobs = new Map<string, Promise<string>>();
-    if (!plan.ok) return publish(snapshot('failed', plan.diagnostics));
     try {
+      if (!plan.ok) return publish(snapshot('failed', plan.diagnostics));
       for (const { id } of plan.graph.nodes) reports.set(id, { id, status: 'waiting' });
       markReady();
       publishRunning();
       const sourceKey = await scope;
-      const pending = new Set(plan.order);
+      // Prepare side inputs before starting a streaming pair when both are ready.
+      const sideInputs = new Set(streaming ? plan.order.flatMap(({ algorithm, producers }) => algorithm.streamInput
+        ? [...producers].filter(([port]) => port !== algorithm.streamInput).map(([, id]) => id) : []) : []);
+      const pending = new Set([...plan.order].sort((a, b) => Number(sideInputs.has(b.node.id)) - Number(sideInputs.has(a.node.id))));
       while (pending.size || jobs.size) {
         signal.throwIfAborted();
+        const published = firstPrefix.promise;
         for (const step of pending) {
-          if (jobs.size >= concurrency) break;
-          if ([...step.producers.values()].some((producer) => !artifacts.has(producer))) continue;
+          if (!ready(step)) continue;
+          const producer = step.algorithm.streamInput && step.producers.get(step.algorithm.streamInput);
+          const prefix = producer ? partial.latest.get(producer) : undefined;
+          if (jobs.size >= concurrency && !(jobs.size === 1 && prefix && jobs.has(prefix.nodeId))) continue;
           pending.delete(step);
           const { id } = step.node;
-          jobs.set(id, runNode(step, sourceKey).then(() => id));
+          jobs.set(id, runNode(step, sourceKey, prefix).then(() => id));
         }
         if (!jobs.size) throw new Error('The graph has no ready nodes.');
-        jobs.delete(await Promise.race(jobs.values()));
+        const finished = await Promise.race([...jobs.values(), published]);
+        if (finished !== undefined) jobs.delete(finished);
       }
       signal.throwIfAborted();
     } catch (error) {
@@ -235,7 +302,7 @@ export function createProjectedFlowRunner<Ports, Context extends { readonly sour
       }
       if (!cancelled) return publish(snapshot('failed', [error instanceof Error ? error.message : 'Execution could not finish.']));
       return publish(snapshot('cancelled'));
-    }
+    } finally { partial.dispose(); }
     return publish(snapshot([...reports.values()].some(({ status }) => status === 'failed') ? 'failed' : 'complete'));
   }
 
