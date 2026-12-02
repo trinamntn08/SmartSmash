@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { FlowNodeReport } from '../flow';
 import type { FlowRun } from '../analysis/badminton';
-import { flowNodeLabel } from '../review/AnalysisFlowGraphEditor';
+import { algorithmLabel, stepLabel, taskLabel } from './step-labels';
 
 export const reportLabels: Record<FlowNodeReport['status'], string> = {
   waiting: 'Waiting', running: 'Running', complete: 'Complete', reused: 'Cached',
@@ -41,7 +41,7 @@ export function ExecutionGantt({ run, selected, onSelect }: {
         </div>
         {run.nodes.map((node) => {
           const definition = run.graph.nodes.find(({ id }) => id === node.id);
-          const label = flowNodeLabel(definition?.contract.id ?? node.id);
+          const label = definition ? stepLabel(definition) : node.id;
           const ready = node.readyMs;
           const start = node.startedMs;
           const stop = node.finishedMs ?? run.elapsedMs;
@@ -54,7 +54,8 @@ export function ExecutionGantt({ run, selected, onSelect }: {
           return <button type="button" className="pipeline-timing-row" key={node.id} data-node-id={node.id}
             aria-label={`Select ${label} (${node.id}) in run`} aria-description={details} aria-pressed={selected === node.id}
             onClick={() => onSelect(node.id)} title={details}>
-            <span className="pipeline-timing-step">{label}<small>{node.id}</small></span>
+            <span className="pipeline-timing-step">{definition ? taskLabel(definition.contract.id) : node.id}
+              {definition && <small>{algorithmLabel(definition.algorithm.id)}</small>}</span>
             <span className="pipeline-state" data-status={node.status}>{reportLabels[node.status]}</span>
             <span className="pipeline-bar-area" aria-hidden="true">
               {ready !== undefined && queueEnd !== undefined && queueEnd > ready && <i className="queue-span"

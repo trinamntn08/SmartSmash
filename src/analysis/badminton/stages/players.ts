@@ -18,6 +18,7 @@ export const playerDetect = defineNode.contract({
   algorithms: {
     'efficientdet-near-crop': { version: 1, settings: detectorSettings },
     'efficientdet-full-frame': { version: 1, settings: detectorSettings },
+    'yolo11n-pose': { version: 1, settings: detectorSettings },
   },
 });
 
@@ -63,7 +64,10 @@ export function playerStages(recording: RecordingProvider, progressivePlayers: b
     const publishBoxes = publishFrameChunks(selected, publishPartial, (rows, start) =>
       verifyBoxes(rows, prepared.slice(start, start + rows.length), host.source));
     let outcome;
-    if (inputUpdates && host.detectPlayersStream) {
+    const batchDetector = id === 'yolo11n-pose' ? host.detectYoloPlayers : host.detectPlayers;
+    const streamDetector = id === 'yolo11n-pose' ? host.detectYoloPlayers : host.detectPlayersStream;
+    if (!batchDetector) return { status: 'unsupported-input' as const, reason: 'This host does not provide YOLO player detection.' };
+    if (inputUpdates && streamDetector) {
       const updates = inputUpdates('evidence');
       const mismatch = new Error(mismatchedEvidence.reason);
       async function* evidenceBatches() {
@@ -78,14 +82,14 @@ export function playerStages(recording: RecordingProvider, progressivePlayers: b
         if (!sameFrames(prepared, selected)) throw mismatch;
       }
       try {
-        outcome = await host.detectPlayersStream(detectionCourt, selected, evidenceBatches(), settings, signal, onProgress, publishBoxes);
+        outcome = await streamDetector.call(host, detectionCourt, selected, evidenceBatches(), settings, signal, onProgress, publishBoxes);
       } catch (error) {
         if (error === mismatch) return mismatchedEvidence;
         throw error;
       }
     } else {
       if (!sameFrames(evidence, selected)) return mismatchedEvidence;
-      outcome = await host.detectPlayers(detectionCourt, selected, evidence, settings, signal, onProgress, publishBoxes);
+      outcome = await batchDetector.call(host, detectionCourt, selected, evidence, settings, signal, onProgress, publishBoxes);
     }
     if (outcome.status !== 'ok') return outcome;
     const rows = verifyFrameEvidence(outcome.value, selected);
@@ -95,6 +99,7 @@ export function playerStages(recording: RecordingProvider, progressivePlayers: b
     playerDetect.implement({
       'efficientdet-near-crop': detect('efficientdet-near-crop'),
       'efficientdet-full-frame': detect('efficientdet-full-frame'),
+      'yolo11n-pose': detect('yolo11n-pose'),
     }, progressivePlayers ? { streamInput: 'evidence' } : undefined),
     playerTrack.implement({
       async 'near-side-identity'({ detections, court, net }, _params, { inputUpdates, publishPartial }) {

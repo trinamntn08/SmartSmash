@@ -66,10 +66,10 @@ test.beforeEach(async ({ page }) => {
 test('shows sampled boxes and supported player labels as alignment, detection, tracking and replay overlap', async ({ page }) => {
   await page.getByLabel('Local MP4', { exact: true }).setInputFiles(recording);
   const run = page.getByRole('button', { name: 'Run analysis', exact: true });
-  const detector = page.getByRole('button', { name: 'Select Player detection (people) in run' });
-  const alignment = page.getByRole('button', { name: 'Select Alignment and cuts (alignment) in run' });
-  const tracking = page.getByRole('button', { name: 'Select Player tracking (tracks) in run' });
-  const replay = page.getByRole('button', { name: 'Select Replay overlays (replay) in run' });
+  const detector = page.getByRole('button', { name: 'Select Detect players – EfficientDet Lite0 (near-side crop) (people) in run' });
+  const alignment = page.getByRole('button', { name: 'Select Align frames – Court offsets and cut detection (alignment) in run' });
+  const tracking = page.getByRole('button', { name: 'Select Track players – Near-side identity matching (tracks) in run' });
+  const replay = page.getByRole('button', { name: 'Select Render replay – Near-side overlays (replay) in run' });
   const player = page.locator('.rally-player-pin .player-tag').filter({ hasText: 'Player 1' });
   const boxes = page.getByRole('img', { name: '1 person box', exact: true });
   const frame = page.getByTestId('review-frame');
@@ -134,7 +134,7 @@ test('shows sampled boxes and supported player labels as alignment, detection, t
   await expect(player).toBeVisible();
   await field.fill('1');
   await field.press('Enter');
-  const source = page.getByRole('button', { name: 'Select Recording (recording) in run' });
+  const source = page.getByRole('button', { name: 'Select Open recording – Local H.264 (recording) in run' });
   await source.press('Enter');
   await expect(player).toHaveCount(0);
   await panelDisplay.selectOption({ label: 'Add Results panel' });
@@ -243,13 +243,13 @@ test('keeps competing player branches separate while inspecting their shared ali
   await expect(player).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('finish-alignment')));
   await expect(page.getByText('Analysis complete.', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Select Alignment and cuts (alignment) in run' }).press('Enter');
+  await page.getByRole('button', { name: 'Select Align frames – Court offsets and cut detection (alignment) in run' }).press('Enter');
   await expect(page.getByText('Select a Player detection step to see boxes for its branch.')).toBeVisible();
   await expect(boxes).toHaveCount(0);
   await expect(player).toHaveCount(0);
-  await page.getByRole('button', { name: 'Select Player detection (alternate) in run' }).press('Enter');
+  await page.getByRole('button', { name: 'Select Detect players – EfficientDet Lite0 (near-side crop) (alternate) in run' }).press('Enter');
   await expect(boxes).toBeVisible();
   await expect(player).toHaveCount(0);
-  await page.getByRole('button', { name: 'Select Player detection (people) in run' }).press('Enter');
+  await page.getByRole('button', { name: 'Select Detect players – EfficientDet Lite0 (near-side crop) (people) in run' }).press('Enter');
   await expect(player).toBeVisible();
 });

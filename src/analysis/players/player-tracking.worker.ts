@@ -4,7 +4,8 @@ import { scanAvc } from '../../media/scan-avc';
 import type { PlayerTrackingMessage, PlayerTrackingRequest } from './track-players';
 import { calibrateCourt, courtMidpointY } from '../court/court-geometry';
 import { createPlayerTracker, type PlayerDetection, type TrackedPlayers } from './assemble-player-tracks';
-import { createNearPlayerRegion, createPersonDetector, createPlayerFrameEvidence, projectPlayerDetection } from './player-pixels';
+import { createPersonDetector } from './player-detector';
+import { createPlayerFrameEvidence, createNearPlayerRegion, projectPlayerDetection } from './player-pixels';
 
 const samplingPeriodUs = 166_667;
 const cutSamplingPeriodUs = 66_000;

@@ -75,9 +75,23 @@ Use **Analysis workflow** to choose **Near-side players** or **Full badminton**.
 
 Choose **File → Open recording…**, select a local AVC recording and click **Run analysis**. The same button changes to **Cancel analysis** during the run. After the run ends, **File → Export diagnostics** saves each step’s status and timing. Gantt time is measured from the start of analysis, and the video timeline uses the recording’s presentation time. [SmartFlow plan](docs/plans/rd-pipeline-builder.md)
 
-The **Frame viewer** follows the step you select in the graph or **Execution Gantt**. Select **Recording** for the original picture. Choose **Results** in a panel’s display dropdown to see player distances, coverage and the court map for the current video frame. To keep the existing panels open, choose **Add Results panel** under **Open alongside** in the same dropdown. SmartFlow remembers the arrangement when you reopen it.
+The **Frame viewer** follows the step you select in the graph or **Execution Gantt**. Select **Open recording** for the original picture. Choose **Results** in a panel’s display dropdown to see player distances, coverage and the court map for the current video frame. To keep the existing panels open, choose **Add Results panel** under **Open alongside** in the same dropdown. SmartFlow remembers the arrangement when you reopen it.
 
-While inspecting **Alignment and cuts** or **Player detection**, the viewer shows person boxes on sampled frames and player labels wherever the connected tracker has a supported position. Choose **Nearest frame with boxes** to jump to the closest processed frame with a detection. **Previous sample** and **Next sample** step through the selected node’s samples. If a custom graph connects multiple detectors to the same alignment, select the detector you want to inspect.
+While inspecting **Align frames** or **Detect players**, the viewer shows person boxes on sampled frames and player labels wherever the connected tracker has a supported position. Choose **Nearest frame with boxes** to jump to the closest processed frame with a detection. **Previous sample** and **Next sample** step through the selected node’s samples. If a custom graph connects multiple detectors to the same alignment, select the detector you want to inspect.
+
+### Compare algorithms on the same recording
+
+Select **Full badminton** under **Analysis workflow** to see both detector steps. Click the **Detect players** or **Detect shuttle** node, choose an **Algorithm** in the step inspector, then click **Run analysis**. The node keeps its connections and its title shows the selected algorithm. Select the step and use **Previous sample** and **Next sample** in the frame viewer to review its output. Switch the algorithm and run again on the same recording.
+
+| Step | Algorithms to compare |
+| --- | --- |
+| Detect players | EfficientDet Lite0 on the near-side crop, EfficientDet Lite0 on the full frame, or YOLO11n Pose on the full frame |
+| Detect shuttle | Bright motion or YOLO11s shuttle |
+| Find contact candidates | YOLO pose motion, YOLO shuttle flight, or YOLO pose + shuttle |
+
+For contact experiments, choose **Find contact candidates** with the desired algorithm in **Choose a step**, click **Add node**, and connect its **frames** input to the **Sample frames** output (`samples.plan` in the presets) in the inspector. Run the graph and select the new node to review possible contact times. Player and shuttle detection also work as parallel branches when you add a second algorithm and give it the same inputs.
+
+SmartFlow looks for the YOLO Python environment and checkpoints in `.tmp/yolo-contact-lab/{.venv,models}` or the [YOLO experiment setup](#yolo-contact-experiments). To use a different installation, set `SMARTSMASH_YOLO_PYTHON`, `SMARTSMASH_YOLO_POSE_MODEL` or `SMARTSMASH_YOLO_SHUTTLE_MODEL` before launching SmartFlow. Only the selected checkpoints need to be installed. The local process runs inference on the graph's sampled frames.
 
 ## Local R&D viewer
 

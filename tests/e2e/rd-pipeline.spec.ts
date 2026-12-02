@@ -96,6 +96,84 @@ test('shows the active workflow after switching, editing and restoring the graph
   await expect(selected).toHaveText('Custom graph');
 });
 
+test('swaps detector algorithms in place and adds a named YOLO branch', async ({ page }) => {
+  await page.goto('/rd-pipeline.html');
+  await page.getByRole('combobox', { name: 'Analysis workflow' }).selectOption({ label: 'Full badminton' });
+  const graph = page.getByRole('region', { name: 'Pipeline graph', exact: true });
+  const inspector = page.getByRole('region', { name: 'Step inspector' });
+  const algorithm = inspector.getByRole('combobox', { name: 'Algorithm' });
+  const choose = page.getByRole('combobox', { name: 'Step type' });
+  const wires = graph.locator('.pipeline-wires path');
+  const playerNode = graph.locator('[data-node-id="people"]');
+  const shuttleNode = graph.locator('[data-node-id="shuttle"]');
+  await playerNode.getByRole('button', { name: /^Select Detect players/ }).press('Enter');
+  await algorithm.selectOption({ label: 'YOLO11n Pose' });
+  await expect(inspector.getByRole('heading', { name: 'Detect players – YOLO11n Pose' })).toBeVisible();
+  await expect(playerNode).toContainText('YOLO11n Pose');
+  await expect(inspector.getByLabel('frames input')).toHaveValue('samples');
+  await expect(wires).toHaveCount(fullBadmintonFlow.edges.length);
+  await shuttleNode.getByRole('button', { name: /^Select Detect shuttle/ }).press('Enter');
+  await algorithm.selectOption({ label: 'YOLO11s shuttle' });
+  await expect(shuttleNode).toContainText('YOLO11s shuttle');
+  await page.reload();
+  await expect(algorithm.locator('option:checked')).toHaveText('YOLO11s shuttle');
+  await expect(playerNode).toContainText('YOLO11n Pose');
+  await expect(wires).toHaveCount(fullBadmintonFlow.edges.length);
+  await algorithm.selectOption({ label: 'Bright motion' });
+  await expect(shuttleNode).toContainText('Bright motion');
+  await expect(page.getByText('Graph needs attention', { exact: true })).toHaveCount(0);
+
+  await choose.selectOption({ label: 'Find contact candidates – YOLO pose + shuttle' });
+  await page.getByRole('button', { name: 'Add node', exact: true }).click();
+  await expect(algorithm.locator('option:checked')).toHaveText('YOLO pose + shuttle');
+  await inspector.getByLabel('frames input').selectOption('samples');
+  await algorithm.selectOption({ label: 'YOLO pose motion' });
+  await expect(inspector.getByLabel('frames input')).toHaveValue('samples');
+  await expect(wires).toHaveCount(fullBadmintonFlow.edges.length + 1);
+  await expect(page.getByText('Graph needs attention', { exact: true })).toHaveCount(0);
+});
+
+test('reviews a YOLO contact candidate on its source frame and swaps the algorithm on the same recording', async ({ page }) => {
+  let shuttleFrame = 0;
+  const requests: string[] = [];
+  await page.route('**/__smartsmash/flow-yolo', (route) => {
+    const { images, model } = route.request().postDataJSON() as { images: string[]; model: string };
+    requests.push(model);
+    const boxes = images.map(() => {
+      if (model !== 'shuttle') return [];
+      const sample = shuttleFrame++;
+      return sample >= 3 && sample <= 7
+        ? [{ x: .2 + (sample - 3) * .02, y: .5, width: .01, height: .01, score: .9 }] : [];
+    });
+    return route.fulfill({ json: { boxes } });
+  });
+  await page.goto('/rd-pipeline.html');
+  await openWorkspace(page, {
+    ...preset, nodes: [preset.nodes[0], { ...preset.nodes[1], params: { periodUs: 32_000, shuttlePeriodUs: 32_000 } }],
+  });
+  const inspector = page.getByRole('region', { name: 'Step inspector' });
+  await page.getByRole('combobox', { name: 'Step type' }).selectOption({ label: 'Find contact candidates – YOLO shuttle flight' });
+  await page.getByRole('button', { name: 'Add node', exact: true }).click();
+  await inspector.getByLabel('frames input').selectOption('fast');
+  await page.getByLabel('Frame viewer display').selectOption({ label: 'Add Results panel' });
+  await page.getByLabel('Local MP4', { exact: true }).setInputFiles(recording);
+  const run = page.getByRole('button', { name: 'Run analysis', exact: true });
+  const results = page.getByRole('region', { name: 'Results', exact: true });
+  await run.click();
+  const candidates = results.getByRole('combobox', { name: 'Review candidate' });
+  await expect(candidates).toBeVisible();
+  expect(new Set(requests)).toEqual(new Set(['shuttle']));
+  const id = await candidates.locator('option:not(:disabled)').first().getAttribute('value');
+  await candidates.selectOption(id!);
+  await expect(page.getByTestId('review-frame')).toHaveAttribute('data-frame-id', id!);
+  await expect(page.getByText('Possible racket–shuttle contact on this frame.')).toBeVisible();
+
+  await inspector.getByRole('combobox', { name: 'Algorithm' }).selectOption({ label: 'YOLO pose motion' });
+  await run.click();
+  await expect(results.getByText('No contact candidates found.')).toBeVisible();
+  expect(requests).toContain('pose');
+});
+
 test('shows and edits graph connections before loading a recording, then runs the saved workspace', async ({ page }) => {
   await page.goto('/rd-pipeline.html');
   await expect(page).toHaveTitle('SmartFlow · SmartSmash');
@@ -142,7 +220,7 @@ test('shows and edits graph connections before loading a recording, then runs th
 
   const slowNode = graph.locator('[data-node-id="slow"]');
   const previousPosition = await slowNode.getAttribute('style');
-  const heading = (await slowNode.getByRole('button', { name: 'Select Frame sampling (slow)', exact: true }).boundingBox())!;
+  const heading = (await slowNode.getByRole('button', { name: 'Select Sample frames – Timed frame sampling (slow)', exact: true }).boundingBox())!;
   await page.mouse.move(heading.x + heading.width / 2, heading.y + heading.height / 2);
   await page.mouse.down();
   await page.mouse.move(heading.x + heading.width / 2 - 20, heading.y + heading.height / 2 + 20, { steps: 6 });
@@ -163,8 +241,8 @@ test('shows and edits graph connections before loading a recording, then runs th
   }))).toEqual(saved.positions.slow);
   await run.click();
 
-  const fast = page.getByRole('button', { name: 'Select Frame sampling (fast) in run', exact: true });
-  const slow = page.getByRole('button', { name: 'Select Frame sampling (slow) in run', exact: true });
+  const fast = page.getByRole('button', { name: 'Select Sample frames – Timed frame sampling (fast) in run', exact: true });
+  const slow = page.getByRole('button', { name: 'Select Sample frames – Timed frame sampling (slow) in run', exact: true });
   await expect(graph.locator('[data-node-id="slow"]')).toHaveAttribute('data-status', 'complete');
   await slow.click();
   await expect(slow).toHaveAttribute('aria-pressed', 'true');

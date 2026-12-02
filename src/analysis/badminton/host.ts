@@ -1,5 +1,5 @@
 import type {
-  ActivePlayAnalysis, AutomaticCourtResult, AutomaticPlayersResult, ContactEvent, DetectedCourt,
+  ActivePlayAnalysis, AutomaticCourtResult, AutomaticPlayersResult, ContactCandidateMode, ContactEvent, DetectedCourt,
   FlowOutcome, FlowProgress, FlowSource, FrameRef, IndexedFrame, PlayerDetectionSample, PlayerDetectorSettings,
   PlayerFrameEvidence, PlayerTrackingProgress, Point, Quad, ShuttleCandidateSample, ShuttleTrackSample, TrackResult,
 } from './ports.js';
@@ -34,12 +34,20 @@ export interface BadmintonStageHost extends Recording, ActivePlayHost {
   detectPlayersStream?(court: DetectedCourt, frames: readonly IndexedFrame[], evidence: AsyncIterable<readonly PlayerFrameEvidence[]>,
     settings: PlayerDetectorSettings, signal: AbortSignal, progress: FlowProgress,
     onChunk?: (rows: readonly PlayerDetectionSample[]) => void): Promise<FlowOutcome<readonly PlayerDetectionSample[]>>;
+  detectYoloPlayers?(court: DetectedCourt, frames: readonly IndexedFrame[],
+    evidence: readonly PlayerFrameEvidence[] | AsyncIterable<readonly PlayerFrameEvidence[]>,
+    settings: PlayerDetectorSettings, signal: AbortSignal, progress: FlowProgress,
+    onChunk?: (rows: readonly PlayerDetectionSample[]) => void): Promise<FlowOutcome<readonly PlayerDetectionSample[]>>;
   trackPlayers(court: DetectedCourt, alignedDetections: readonly PlayerDetectionSample[],
     startUs: number, endUs: number): AutomaticPlayersResult;
   openPlayerTracker?(court: DetectedCourt, startUs: number): PlayerTrackAccumulator | null;
   detectShuttle(court: DetectedCourt, frames: readonly IndexedFrame[], maxCandidates: number,
     signal: AbortSignal, progress: FlowProgress): Promise<FlowOutcome<readonly ShuttleCandidateSample[]>>;
+  detectYoloShuttle?(court: DetectedCourt, frames: readonly IndexedFrame[], maxCandidates: number,
+    scoreThreshold: number, signal: AbortSignal, progress: FlowProgress): Promise<FlowOutcome<readonly ShuttleCandidateSample[]>>;
   trackShuttle(candidates: readonly ShuttleCandidateSample[]): readonly ShuttleTrackSample[];
+  detectContactCandidates?(frames: readonly IndexedFrame[], mode: ContactCandidateMode,
+    signal: AbortSignal, progress: FlowProgress): Promise<FlowOutcome<readonly number[]>>;
   readAudioTransients(signal: AbortSignal): Promise<readonly number[]>;
   detectContacts(flight: readonly ShuttleTrackSample[], players: Extract<AutomaticPlayersResult, { status: 'tracked' }>,
     audio: readonly number[]): readonly ContactEvent[];

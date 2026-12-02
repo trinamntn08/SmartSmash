@@ -79,7 +79,7 @@ export function detectVideoCuts() {
   let previousChange = 0;
   let previousUpperChange = 0;
   const upperPixels = width * 24;
-  return (frame: VideoFrame) => {
+  return (frame: CanvasImageSource) => {
     context.drawImage(frame, 0, 0, width, height);
     const { data } = context.getImageData(0, 0, width, height);
     let upper = 0;

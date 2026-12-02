@@ -1,9 +1,8 @@
-import { FilesetResolver, ObjectDetector, type BoundingBox } from '@mediapipe/tasks-vision';
-import type { PlayerAssets } from './player-assets';
+import type { BoundingBox } from '@mediapipe/tasks-vision';
 import { projectPoint, type Matrix3, type Point, type Quad } from '../../geometry/projective';
-import { createCourtFrameAligner, type CourtAlignment } from '../court/court-alignment';
 import { doublesCourt } from '../court/court-geometry';
 import type { PlayerDetection } from './assemble-player-tracks';
+import { createCourtFrameAligner, type CourtAlignment } from '../court/court-alignment';
 import { detectVideoCuts, readPlayerAppearance } from './player-image-evidence';
 
 export function createPlayerImageRegion(x: number, y: number, width: number, height: number) {
@@ -14,7 +13,7 @@ export function createPlayerImageRegion(x: number, y: number, width: number, hei
   if (!context) throw new Error('Player tracking could not prepare the video image.');
   return {
     x, y, width, height, canvas, context,
-    draw(frame: VideoFrame) {
+    draw(frame: CanvasImageSource) {
       context.drawImage(frame, x, y, width, height, 0, 0, canvas.width, canvas.height);
     },
   };
@@ -34,6 +33,16 @@ export function createNearPlayerRegion(corners: Quad<Point>, toSource: Matrix3, 
 
 export type PlayerImageRegion = ReturnType<typeof createPlayerImageRegion>;
 
+export function regionBox(box: BoundingBox, { x, y, width, height, canvas }: PlayerImageRegion): BoundingBox {
+  return {
+    originX: (box.originX - x) * canvas.width / width,
+    originY: (box.originY - y) * canvas.height / height,
+    width: box.width * canvas.width / width,
+    height: box.height * canvas.height / height,
+    angle: box.angle,
+  };
+}
+
 export function projectPlayerDetection(
   box: BoundingBox, confidence: number, region: PlayerImageRegion,
   toCourt: Matrix3, toSource: Matrix3, netY: number, offset: Point,
@@ -50,17 +59,6 @@ export function projectPlayerDetection(
   const appearance = readPlayerAppearance(box, context, height / canvas.height, depth);
   const headPx = { x: groundPx.x, y: y + box.originY * height / canvas.height - offset.y };
   return { groundPx, headPx, confidence, ...appearance };
-}
-
-export async function createPersonDetector(assets: PlayerAssets, scoreThreshold: number, maxResults: number) {
-  // The resolver adds its own slash. Android's asset loader uses the exact path.
-  const runtime = typeof assets === 'string' ? await FilesetResolver.forVisionTasks(assets.replace(/\/$/, ''), true)
-    : { wasmLoaderPath: assets.wasmLoaderPath, wasmBinaryPath: assets.wasmBinaryPath };
-  const modelAssetPath = typeof assets === 'string' ? new URL('efficientdet_lite0_int8.tflite', assets).href : assets.modelAssetPath;
-  return ObjectDetector.createFromOptions(runtime, {
-    runningMode: 'IMAGE', baseOptions: { modelAssetPath },
-    canvas: new OffscreenCanvas(1, 1), scoreThreshold, maxResults, categoryAllowlist: ['person'],
-  });
 }
 
 export function createPlayerFrameEvidence(alignment: CourtAlignment | undefined, width: number, height: number, periodUs: number) {

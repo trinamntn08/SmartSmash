@@ -1,6 +1,7 @@
 import { compileFlow, type NodeContract } from '../../../flow/index.js';
 import type { RecordingProvider } from '../host.js';
 import type { FlowNodeOption, FlowPortValues } from '../ports.js';
+import { contactCandidates, contactCandidatesStage } from './contact-candidates.js';
 import { courtFit, courtFitStage, net, netStage } from './court.js';
 import { frameAlignment, frameAlignmentStage, framePlan, recordingInput, recordingStages } from './frames.js';
 import { playerDetect, playerStages, playerTrack } from './players.js';
@@ -11,7 +12,7 @@ import { shuttleDetect, shuttleStages, shuttleTrack } from './shuttle.js';
 /** Every editable stage in catalog order. Listing and validating them needs no recording. */
 const contracts: readonly NodeContract<FlowPortValues>[] = [
   recordingInput, framePlan, courtFit, frameAlignment, playerDetect, playerTrack, net,
-  shuttleDetect, shuttleTrack, audioTransients, contactDetect, rallySegment, rallyReference, replayOutput,
+  shuttleDetect, shuttleTrack, audioTransients, contactDetect, rallySegment, rallyReference, contactCandidates, replayOutput,
 ];
 const contractRegistry = new Map(contracts.map((contract) => [contract.id, contract]));
 
@@ -25,6 +26,7 @@ export function createStageRegistry(recording: RecordingProvider, { progressiveP
     netStage(recording),
     ...shuttleStages(recording),
     ...rallyStages(recording),
+    contactCandidatesStage(recording),
     replayOutputStage,
   ];
   return new Map(definitions.map((node) => [node.id, node]));

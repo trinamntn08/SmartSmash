@@ -10,7 +10,7 @@ import type { ContactEvent } from './replay-measurements';
 import { createCourtFrameAligner, readCourtLuminance } from '../court/court-alignment';
 import { calibrateCourt, doublesCourt } from '../court/court-geometry';
 import { detectVideoCuts } from '../players/player-image-evidence';
-import { createPersonDetector } from '../players/player-pixels';
+import { createPersonDetector } from '../players/player-detector';
 import { createShuttleEvidence, type ShuttlePlayer } from './shuttle-flight';
 
 self.fetch = sameOriginFetch(self.fetch.bind(self), self.location.href);

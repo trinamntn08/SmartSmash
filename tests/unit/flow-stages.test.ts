@@ -89,6 +89,36 @@ describe('stage catalog', () => {
   });
 });
 
+describe('experimental contact candidates', () => {
+  const context = { source, frames, signal: new AbortController().signal, onProgress() {} };
+  const host = fakeHost();
+  const mode = 'yolo-pose-shuttle';
+
+  it('uses the frame plan, supplies a dense fallback, and preserves each candidate frame ID', async () => {
+    const detectContactCandidates = vi.fn(async () => ({ status: 'ok' as const, value: [frames[2].presentationUs] }));
+    const sampleFrames = vi.fn(host.sampleFrames);
+    const stage = createStageRegistry(() => ({ ...host, sampleFrames, detectContactCandidates }))
+      .get('contact.candidates')!.algorithms.get(mode)!;
+    const planned = [frames[1], frames[2]];
+    const input = { court: [], players: [] };
+    const expected = { status: 'ok', value: [{ frameId: frames[2].id, timeUs: frames[2].presentationUs }] };
+    expect(await stage.run({ frames: { ...input, shuttle: planned.map(reference) } }, {}, context)).toEqual(expected);
+    expect(detectContactCandidates).toHaveBeenCalledWith(planned, mode, context.signal, context.onProgress);
+    expect(sampleFrames).not.toHaveBeenCalled();
+    expect(await stage.run({ frames: input }, {}, context)).toEqual(expected);
+    expect(sampleFrames).toHaveBeenCalledWith(32_000);
+    detectContactCandidates.mockResolvedValueOnce({ status: 'ok', value: [frames[0].presentationUs] });
+    await expect(stage.run({ frames: { ...input, shuttle: planned.map(reference) } }, {}, context))
+      .rejects.toThrow('sampled frames');
+  });
+
+  it('reports an unavailable inference host without affecting the other algorithms', async () => {
+    const stage = createStageRegistry(() => host).get('contact.candidates')!.algorithms.get(mode)!;
+    expect(await stage.run({ frames: { court: [], players: [] } }, {}, context))
+      .toMatchObject({ status: 'unsupported-input' });
+  });
+});
+
 describe('running the presets with a deterministic host', () => {
   it('streams supported tracks, waits across a cut, and retracts them when coverage drops', async () => {
     const timeline = Array.from({ length: 41 }, (_, i) => ({
@@ -193,6 +223,37 @@ describe('running the presets with a deterministic host', () => {
     expect(run.replay).toEqual({ hasCourt: true, sampledThroughUs: 1_000_000, trackedThroughUs: 1_000_000 });
     // Without a connected net step, the court fit's own observation sets the near-side cutoff.
     expect(host.detectPlayers.mock.calls[0][0]).toMatchObject({ netY: 6.7 });
+  });
+
+  it('swaps YOLO detectors on wired steps and reuses the original results when switching back', async () => {
+    const baseline = fakeHost();
+    const host: BadmintonStageHost = {
+      ...baseline,
+      detectYoloPlayers: vi.fn(baseline.detectPlayers),
+      detectYoloShuttle: vi.fn(baseline.detectShuttle),
+    };
+    const runner = createBadmintonRunner(createStageRegistry(() => host), { source, frames }, {}, { inspection: true });
+    const first = await runner.run(fullBadmintonFlow, () => {});
+    const graph = { ...fullBadmintonFlow, nodes: fullBadmintonFlow.nodes.map((node) => {
+      if (node.id === 'people') return { ...node, algorithm: { id: 'yolo11n-pose', version: 1 } };
+      if (node.id === 'shuttle') return { ...node, algorithm: { id: 'yolo11s-shuttle', version: 1 } };
+      return node;
+    }) };
+    const swapped = await runner.run(graph, () => {});
+    for (const id of ['people', 'shuttle']) {
+      const current = swapped.nodes.find((node) => node.id === id)!;
+      expect(current.status).toBe('complete');
+      expect(current.artifactKey).not.toEqual(first.nodes.find((node) => node.id === id)?.artifactKey);
+    }
+    expect(swapped.nodes.find(({ id }) => id === 'court')?.status).toBe('reused');
+    expect(host.detectYoloPlayers).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.anything(),
+      { id: 'yolo11n-pose', scoreThreshold: 0.28, maxResults: 5 }, expect.any(AbortSignal), expect.any(Function), undefined);
+    expect(host.detectYoloShuttle).toHaveBeenCalledWith(expect.anything(), frames, 12, 0.15, expect.any(AbortSignal), expect.any(Function));
+    expect((await runner.run(fullBadmintonFlow, () => {})).nodes.every(({ status }) => status === 'reused')).toBe(true);
+
+    const legacy = await open().runner.run(graph, () => {});
+    for (const id of ['people', 'shuttle']) expect(legacy.nodes.find((node) => node.id === id))
+      .toMatchObject({ status: 'unavailable', reason: expect.stringContaining('does not provide YOLO') });
   });
 
   it('completes the full preset and takes the cutoff from the connected net', async () => {

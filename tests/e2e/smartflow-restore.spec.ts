@@ -23,7 +23,7 @@ test('restores the arranged graph at 53% after closing and reopening Chrome', as
     const page = context.pages()[0];
     await page.goto('/rd-pipeline.html');
     const canvas = page.getByRole('group', { name: 'Graph canvas' });
-    const heading = page.getByRole('button', { name: 'Select Recording (recording)', exact: true });
+    const heading = page.getByRole('button', { name: 'Select Open recording – Local H.264 (recording)', exact: true });
     const box = (await heading.boundingBox())!;
     const before = await graphView(page);
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -49,7 +49,7 @@ test('restores the arranged graph at 53% after closing and reopening Chrome', as
     await expect(reopened.getByRole('heading', { name: 'SmartFlow', exact: true })).toBeVisible();
     await expect(reopened.locator('.pipeline-canvas-tools output')).toHaveText('53%');
     expect(await graphView(reopened)).toEqual(expected);
-    await expect(reopened.getByRole('button', { name: 'Select Recording (recording)', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(reopened.getByRole('button', { name: 'Select Open recording – Local H.264 (recording)', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(reopened.getByRole('region', { name: 'Step inspector' })).toHaveCSS('grid-area', 'viewer-slot');
     await expect(reopened.getByRole('separator', { name: 'Resize columns' })).toHaveAttribute('aria-valuenow', '59');
     await expect(reopened.getByRole('separator', { name: 'Resize rows' })).toHaveAttribute('aria-valuenow', '60');
@@ -111,7 +111,7 @@ test('preserves canvas movement beyond the bounds applied to imported files', as
   });
   const source = page.locator('[data-node-id="source"]');
   await expect(source).toHaveCSS('left', '10000px');
-  const heading = (await source.getByRole('button', { name: 'Select Recording (source)', exact: true }).boundingBox())!;
+  const heading = (await source.getByRole('button', { name: 'Select Open recording – Local H.264 (source)', exact: true }).boundingBox())!;
   await page.mouse.move(heading.x + 30, heading.y + 30);
   await page.mouse.down();
   await page.mouse.move(heading.x + 110, heading.y + 30);

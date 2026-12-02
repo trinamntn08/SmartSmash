@@ -30,7 +30,7 @@ export interface FramePlan {
   readonly shuttle?: readonly FrameRef[];
 }
 
-export type PlayerDetectorId = 'efficientdet-near-crop' | 'efficientdet-full-frame';
+export type PlayerDetectorId = 'efficientdet-near-crop' | 'efficientdet-full-frame' | 'yolo11n-pose';
 export type DetectedCourt = Extract<AutomaticCourtResult, { status: 'detected' }>;
 
 export interface PlayerDetectorSettings {
@@ -105,8 +105,15 @@ export interface FlowPortValues {
   'shuttle-candidates@1': readonly ShuttleCandidateSample[];
   'shuttle-tracks@1': readonly ShuttleTrackSample[];
   'audio-transients@1': readonly number[];
+  'contact-candidates@1': readonly ContactCandidate[];
   'contact-events@1': readonly ContactEvent[];
   'rally-intervals@1': ActivePlayAnalysis;
+}
+
+export type ContactCandidateMode = 'yolo-pose' | 'yolo-shuttle' | 'yolo-pose-shuttle';
+export interface ContactCandidate {
+  readonly frameId: string;
+  readonly timeUs: number;
 }
 
 export type FlowSchema = keyof FlowPortValues;

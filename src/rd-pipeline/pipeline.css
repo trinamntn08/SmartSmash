@@ -76,7 +76,7 @@
 .pipeline-divider-column::after { width: 2px; height: 20px; top: calc(50% - 10px); left: 3px; }
 
 .pipeline-graph-toolbar { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; padding: .4rem .55rem; border-bottom: 1px solid #273945; }
-.pipeline-graph-toolbar select { max-width: min(19rem, 42%); }
+.pipeline-graph-toolbar select { flex: 1 1 14rem; min-width: 0; max-width: min(30rem, 100%); }
 .pipeline-edit-history { display: flex; gap: .3rem; margin-left: auto; }
 .pipeline-canvas-wrap { flex: 1; position: relative; min-height: 0; }
 .pipeline-canvas {
@@ -139,6 +139,8 @@
 .pipeline-player-results { min-width: 0; padding: .55rem; }
 .pipeline-player-results .rally-analytics { grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); }
 .pipeline-results-empty h3 { font-size: .94rem; }
+.pipeline-contact-results { display: grid; gap: .5rem; }
+.pipeline-contact-results h3 { font-size: .94rem; }
 .pipeline-results-empty p { margin-top: .5rem; color: var(--muted); font-size: .85rem; }
 @container (max-width: 28rem) {
   .pipeline-viewer-notes .pipeline-sample-actions { margin-inline-start: 0; }

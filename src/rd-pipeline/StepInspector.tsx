@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import type { Endpoint, FlowGraph, FlowNode, Json } from '../flow';
 import type { FlowNodeArtifact, FlowNodeOption, FlowRun } from '../analysis/badminton';
-import { flowAlgorithmLabel, flowNodeLabel } from '../review/AnalysisFlowGraphEditor';
+import { algorithmLabel, stepLabel } from './step-labels';
 import { definitionOf, sameEndpoint } from './workspace-document';
 import { reportLabels } from './ExecutionGantt';
 
 const parameterLabels: Record<string, string> = {
   cutPeriodUs: 'Cut sample period (µs)', periodUs: 'Frame sample period (µs)', shuttlePeriodUs: 'Shuttle sample period (µs)',
-  scoreThreshold: 'Person score threshold', maxResults: 'Maximum person boxes',
+  scoreThreshold: 'Detection confidence threshold', maxResults: 'Maximum person boxes',
+  maxCandidates: 'Maximum shuttle candidates per frame',
 };
 
 function ParameterField({ name, value, fallback, onChange }: {
@@ -75,7 +76,7 @@ export function StepInspector({ graph, catalog, selected, run, onEdit, onRemove,
   const awaiting = run?.phase === 'running';
   return <div className="pipeline-inspector">
     <div className="pipeline-step-heading">
-      <div><h3>{flowNodeLabel(node.contract.id)}</h3><span className="pipeline-node-id">{node.id}</span></div>
+      <div><h3>{stepLabel(node)}</h3><span className="pipeline-node-id">{node.id}</span></div>
       {report && <span className="pipeline-state" data-status={report.status}>
         {reportLabels[report.status]}{report.done !== undefined && ` · ${report.done}${report.total ? `/${report.total}` : ''}`}
       </span>}
@@ -89,7 +90,7 @@ export function StepInspector({ graph, catalog, selected, run, onEdit, onRemove,
         onEdit({ ...node, algorithm: next.ref, params });
       }}>
         {!algorithm && <option value={versionKey(node.algorithm)}>{versionKey(node.algorithm)} unavailable</option>}
-        {definition.algorithms.map(({ ref }) => <option key={versionKey(ref)} value={versionKey(ref)}>{flowAlgorithmLabel(ref.id)}</option>)}
+        {definition.algorithms.map(({ ref }) => <option key={versionKey(ref)} value={versionKey(ref)}>{algorithmLabel(ref.id)}</option>)}
       </select></label>
       {Object.entries(algorithm?.defaults ?? {}).map(([name, value]) => <ParameterField key={`${node.id}-${node.algorithm.id}-${name}`}
         name={name} fallback={value} value={Object.hasOwn(node.params, name) ? node.params[name] : value}
@@ -103,21 +104,24 @@ export function StepInspector({ graph, catalog, selected, run, onEdit, onRemove,
         {Object.entries(definition.inputs).map(([port, specification]) => {
           const target = { node: node.id, port };
           const connected = graph.edges.find((edge) => sameEndpoint(edge.to, target))?.from;
-          const sources = graph.nodes.flatMap(({ id }) => {
-            const output = definitionOf(catalog, graph, id)?.output;
-            return output?.schema === specification.schema && id !== node.id ? [{ node: id, port: output.port }] : [];
+          const sources = graph.nodes.flatMap((source) => {
+            const output = definitionOf(catalog, graph, source.id)?.output;
+            return output?.schema === specification.schema && source.id !== node.id
+              ? [{ endpoint: { node: source.id, port: output.port }, label: stepLabel(source) }] : [];
           });
-          const valid = connected && sources.some((source) => sameEndpoint(connected, source));
+          const valid = connected && sources.some(({ endpoint }) => sameEndpoint(connected, endpoint));
           return <div className="pipeline-inspector-port" key={port}>
             <label className="pipeline-field"><span>{port} <small>{specification.schema}{specification.optional ? ' · optional' : ''}</small></span>
               <select aria-label={`${port} input`} value={valid ? connected.node : connected ? '__invalid__' : ''} onChange={(event) => {
                 if (!event.target.value) onDisconnect(target);
-                const source = sources.find(({ node }) => node === event.target.value);
-                if (source) onConnect(source, target);
+                const source = sources.find(({ endpoint }) => endpoint.node === event.target.value);
+                if (source) onConnect(source.endpoint, target);
               }}>
                 <option value="">Disconnected</option>
                 {connected && !valid && <option value="__invalid__">Unavailable connection</option>}
-                {sources.map((source, index) => <option key={`${source.node}-${index}`} value={source.node}>{source.node}.{source.port}</option>)}
+                {sources.map(({ endpoint, label }, index) => <option key={`${endpoint.node}-${index}`} value={endpoint.node}>
+                  {label} ({endpoint.node}.{endpoint.port})
+                </option>)}
               </select>
             </label>
             {connected && <ArtifactDetails artifact={artifact(connected)} awaiting={awaiting} />}

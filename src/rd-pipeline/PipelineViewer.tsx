@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import type { FlowRun } from '../analysis/badminton';
 import { createCourtFrameAligner } from '../analysis/court/court-alignment';
 import type { PresentationReviewMedia } from '../media/contracts';
-import { flowNodeLabel } from '../review/AnalysisFlowGraphEditor';
+import { stepLabel } from './step-labels';
 import { DetectionOverlay, NetOverlay, ShuttleOverlay } from '../review/AnalysisFlowWorkspace';
 import { FrameViewer } from '../review/FrameViewer';
 import { PipelineResults } from './PipelineResults';
@@ -27,6 +27,7 @@ export function PipelineViewer({ media, run, selected, visible, resultsHost, res
   const tracked = playerTracks?.result;
   const detectorOutput = value('player-detections@1');
   const candidateOutput = value('shuttle-candidates@1');
+  const contactCandidates = value('contact-candidates@1');
   const trackOutput = value('shuttle-tracks@1');
   const framePlan = value('frame-plan@1');
   const { width, height } = media.geometry;
@@ -35,12 +36,14 @@ export function PipelineViewer({ media, run, selected, visible, resultsHost, res
   const selectedReport = run?.nodes.find(({ id }) => id === selected);
   const detectorReport = run?.nodes.find(({ id }) => id === detectorId);
   const inspectingTracker = selectedNode?.contract.id === 'player.track';
+  const inspectingContacts = selectedNode?.contract.id === 'contact.candidates';
   const trackingInProgress = run?.nodes.some(({ id, status }) => id === trackerId && status === 'running');
   const detections = useMemo(() => frameMap(detectorOutput), [detectorOutput]);
   const frameAlignment = useMemo(() => frameMap(alignment), [alignment]);
   const shuttleCandidates = useMemo(() => frameMap(candidateOutput), [candidateOutput]);
   const shuttleTracks = useMemo(() => frameMap(trackOutput), [trackOutput]);
   const sampleRows = selectedNode?.contract.id === 'player.detect' ? detectorOutput
+    : inspectingContacts ? contactCandidates
     : inspectingTracker ? playerTracks?.sourceFrames
     : selectedSchema === 'court-fit@1' ? framePlan?.court
       : selectedSchema === 'frame-evidence@1' ? alignment
@@ -100,6 +103,11 @@ export function PipelineViewer({ media, run, selected, visible, resultsHost, res
             < Math.abs(nearest.timeUs - frame.presentationUs) ? sample : nearest) : undefined;
         const boxedPosition = nearestBox && framePositions.get(nearestBox.frameId);
         let frameNote = selectedReport?.reason ?? branchNote;
+        if (!frameNote && inspectingContacts && contactCandidates) {
+          if (!contactCandidates.length) frameNote = 'No contact candidates found.';
+          else if (frame && exactSamples.has(frame.id)) frameNote = 'Possible racket–shuttle contact on this frame.';
+          else frameNote = `${contactCandidates.length} contact ${contactCandidates.length === 1 ? 'candidate' : 'candidates'} in this scan.`;
+        }
         if (!frameNote && frame && trackingInProgress) {
           if (inspectingTracker && tracked?.status !== 'tracked') frameNote = 'Collecting detections to identify near-side players.';
           else if (!showsBoxes && tracked?.status === 'tracked' && frame.presentationUs > tracked.endUs) {
@@ -120,7 +128,7 @@ export function PipelineViewer({ media, run, selected, visible, resultsHost, res
         if (!frameNote && frame && sampleRows && !exactSamples.has(frame.id)) frameNote = 'The selected step has no sample on this frame.';
         return <div className="pipeline-viewer">
           <div className="pipeline-viewer-evidence" data-evidence-node={selectedNode?.id}>
-            <strong>{selectedNode ? `${flowNodeLabel(selectedNode.contract.id)} · ${selectedNode.id}` : media.label}</strong>
+            <strong title={selectedNode?.id}>{selectedNode ? stepLabel(selectedNode) : media.label}</strong>
             {frame && <span>{(frame.presentationUs / 1_000_000).toFixed(3)} s video time</span>}
           </div>
           <div className="pipeline-viewer-notes">
@@ -129,13 +137,29 @@ export function PipelineViewer({ media, run, selected, visible, resultsHost, res
             {(exactSamples.size > 0 || boxedPosition !== undefined) && <div className="pipeline-sample-actions">
               {boxedPosition !== undefined && <button type="button" onClick={() => navigate(boxedPosition)}>Nearest frame with boxes</button>}
               {exactSamples.size > 0 && <>
-                <button type="button" disabled={previous === undefined} onClick={() => previous !== undefined && navigate(previous)}>Previous sample</button>
-                <button type="button" disabled={next === undefined} onClick={() => next !== undefined && navigate(next)}>Next sample</button>
+                <button type="button" disabled={previous === undefined} onClick={() => previous !== undefined && navigate(previous)}>
+                  {inspectingContacts ? 'Previous candidate' : 'Previous sample'}</button>
+                <button type="button" disabled={next === undefined} onClick={() => next !== undefined && navigate(next)}>
+                  {inspectingContacts ? 'Next candidate' : 'Next sample'}</button>
               </>}
             </div>}
           </div>
           <div className="pipeline-viewer-body">{viewer}</div>
-          {resultsHost && createPortal(<PipelineResults run={run} node={resultNode} frame={frame} image={image}
+          {resultsHost && createPortal(inspectingContacts ? <div className="pipeline-contact-results">
+            <h3>Contact candidates{contactCandidates && ` (${contactCandidates.length})`}</h3>
+            {contactCandidates?.length ? <label className="pipeline-field">Review candidate
+              <select value={frame && exactSamples.has(frame.id) ? frame.id : ''} onChange={(event) => {
+                const index = framePositions.get(event.target.value);
+                if (index !== undefined) navigate(index);
+              }}>
+                <option value="" disabled>Choose a frame</option>
+                {samplePositions.map((index) => <option key={frames[index].id} value={frames[index].id}>
+                  {(frames[index].presentationUs / 1_000_000).toFixed(3)} s · frame {index + 1}
+                </option>)}
+              </select>
+            </label> : <p>{selectedReport?.reason ?? (contactCandidates ? 'No contact candidates found.'
+              : run?.phase === 'cancelled' ? 'Run analysis again to see contact candidates.' : 'Waiting for contact candidates.')}</p>}
+          </div> : <PipelineResults run={run} node={resultNode} frame={frame} image={image}
             width={width} height={height} viewerCourt={court} viewerAlignment={alignment} viewerAligned={aligned} />, resultsHost)}
         </div>;
       },

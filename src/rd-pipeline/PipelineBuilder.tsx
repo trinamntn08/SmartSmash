@@ -5,13 +5,14 @@ import type { Endpoint, FlowGraph, FlowNode } from '../flow';
 import { canonical } from '../flow/digest';
 import { analysisFlowCatalog as catalog, fullBadmintonFlow, nearSideFlow, validateAnalysisFlow, type FlowRun } from '../analysis/badminton';
 import type { PresentationReviewMedia } from '../media/contracts';
-import { flowNodeLabel, saveFlowJson } from '../review/AnalysisFlowGraphEditor';
+import { saveFlowJson } from '../review/AnalysisFlowGraphEditor';
 import { useRecordingImport } from '../review/useRecordingImport';
 import { FileMenu } from './FileMenu';
 import { ExecutionGantt } from './ExecutionGantt';
 import { PipelineCanvas } from './PipelineCanvas';
 import { PipelineViewer } from './PipelineViewer';
 import { StepInspector } from './StepInspector';
+import { stepLabel } from './step-labels';
 import { useRememberedWorkspace } from './useRememberedWorkspace';
 import { connectionIssue, defaultDocument, displays, readWorkspace, sameEndpoint } from './workspace-document';
 import type { Display, GraphLayout, Position, WorkspaceDocument } from './workspace-document';
@@ -25,6 +26,10 @@ const presets = [
   { value: 'full', label: 'Full badminton', graph: fullBadmintonFlow },
 ];
 const presetByContent = new Map(presets.map(({ graph, value }) => [canonical(graph), value]));
+const stepChoices = catalog.flatMap(({ contract, algorithms }) => algorithms.map(({ ref, defaults }) => ({
+  key: `${contract.id}@${contract.version}/${ref.id}@${ref.version}`,
+  contract, algorithm: ref, params: defaults,
+})));
 
 export function PipelineBuilder() {
   const { workspace, setWorkspace, storageIssue } = useRememberedWorkspace();
@@ -129,14 +134,13 @@ export function PipelineBuilder() {
   function changeGraph(next: FlowGraph) { edit({ graph: next, positions }); }
 
   function addNode() {
-    const definition = catalog.find(({ contract }) => `${contract.id}@${contract.version}` === addType);
-    const algorithm = definition?.algorithms[0];
-    if (!definition || !algorithm || graph.nodes.length >= 64) return;
-    const baseId = definition.contract.id.replaceAll('.', '-');
+    const choice = stepChoices.find(({ key }) => key === addType);
+    if (!choice || graph.nodes.length >= 64) return;
+    const baseId = choice.contract.id.replaceAll('.', '-');
     let id = baseId;
     let counter = 2;
     while (graph.nodes.some((node) => node.id === id)) id = `${baseId}-${counter++}`;
-    const node: FlowNode = { id, contract: definition.contract, algorithm: algorithm.ref, params: algorithm.defaults };
+    const node: FlowNode = { id, contract: choice.contract, algorithm: choice.algorithm, params: choice.params };
     const origin: Position = selection && Object.hasOwn(positions, selection) ? positions[selection] : { x: 16, y: 20 };
     let y = origin.y + 156;
     while (Object.values(positions).some((other) => Math.abs(other.x - origin.x) < 198 && Math.abs(other.y - y) < 140)) y += 156;
@@ -224,7 +228,7 @@ export function PipelineBuilder() {
         <label className="sr-only" htmlFor="pipeline-step-type">Step type</label>
         <select id="pipeline-step-type" value={addType} onChange={(event) => setAddType(event.target.value)}>
           <option value="">Choose a step</option>
-          {catalog.map(({ contract }) => <option key={contract.id} value={`${contract.id}@${contract.version}`}>{flowNodeLabel(contract.id)}</option>)}
+          {stepChoices.map((choice) => <option key={choice.key} value={choice.key}>{stepLabel(choice)}</option>)}
         </select>
         <button type="button" disabled={!addType || graph.nodes.length >= 64} onClick={addNode}>Add node</button>
         <div className="pipeline-edit-history">

@@ -1,9 +1,9 @@
 import { openPresentationAvcSource } from '../../media/avc-source';
 import { MediaError } from '../../media/media-error';
 import { scanOpenedAvc } from '../../media/scan-avc';
-import { createCourtFrameAligner, readCourtLuminance } from '../court/court-alignment';
+import { readCourtLuminance } from '../court/court-alignment';
 import type { ShuttleCandidate, ShuttleCandidateSample } from '../badminton';
-import { detectVideoCuts } from '../players/player-image-evidence';
+import { createShuttleFrameAlignment } from './shuttle-alignment';
 import { createMovingShuttleDetector } from './shuttle-flight';
 import type { ShuttleFlowReply, ShuttleFlowRequest } from './shuttle-flow';
 
@@ -29,10 +29,7 @@ async function detect({ recording, framingId, playbackOffsetUs, frameCount, cour
   const sy = canvas.height / height;
   const pick = createMovingShuttleDetector(canvas.width, canvas.height,
     court.corners.map(({ x, y }) => ({ x: x * sx, y: y * sy })), maxCandidates);
-  const align = court.alignment && createCourtFrameAligner(court.alignment, width, height);
-  const isCut = detectVideoCuts();
-  let fixedCourtLost = false;
-  let offset = align ? null : { x: 0, y: 0 };
+  const inspectAlignment = createShuttleFrameAlignment(court.alignment, width, height);
   let current = new Uint8Array(canvas.width * canvas.height);
   let previous = new Uint8Array(current.length);
   let previousUs = -Infinity;
@@ -41,16 +38,7 @@ async function detect({ recording, framingId, playbackOffsetUs, frameCount, cour
 
   send({ kind: 'progress', done: 0 });
   await scanOpenedAvc(recording, source, frames, (image, { id, presentationUs }, progress) => {
-    let cutBefore = isCut(image);
-    if (align) {
-      const next = align(image);
-      if (offset && next && Math.hypot(next.x - offset.x, next.y - offset.y) > 3.5) cutBefore = true;
-      offset = next;
-    } else if (cutBefore) {
-      fixedCourtLost = true;
-    }
-    if (fixedCourtLost) offset = null;
-
+    const { offset, cutBefore } = inspectAlignment(image);
     const candidates: ShuttleCandidate[] = [];
     if (cutBefore || !offset) {
       previousUs = -Infinity;

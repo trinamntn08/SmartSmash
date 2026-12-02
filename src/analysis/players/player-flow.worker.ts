@@ -9,10 +9,8 @@ import type { PersonBox, PlayerDetectionSample, PlayerDetectorSettings, PlayerFr
 import type { PlayerDetection } from './assemble-player-tracks';
 import type { PlayerFlowJob, PlayerFlowMessage, PlayerFlowOpen, PlayerFlowRequest } from './player-flow';
 import { PlayerEvidenceStream } from './player-flow-evidence';
-import {
-  createNearPlayerRegion, createPersonDetector, createPlayerFrameEvidence, createPlayerImageRegion,
-  projectPlayerDetection, type PlayerImageRegion,
-} from './player-pixels';
+import { createPersonDetector } from './player-detector';
+import { createPlayerFrameEvidence, createNearPlayerRegion, createPlayerImageRegion, projectPlayerDetection, regionBox, type PlayerImageRegion } from './player-pixels';
 
 self.fetch = sameOriginFetch(self.fetch.bind(self), self.location.href);
 
@@ -55,16 +53,6 @@ function sourceBox(box: BoundingBox, { x, y, width, height, canvas }: PlayerImag
     originY: y + box.originY * height / canvas.height,
     width: box.width * width / canvas.width,
     height: box.height * height / canvas.height,
-    angle: box.angle,
-  };
-}
-
-function regionBox(box: BoundingBox, { x, y, width, height, canvas }: PlayerImageRegion): BoundingBox {
-  return {
-    originX: (box.originX - x) * canvas.width / width,
-    originY: (box.originY - y) * canvas.height / height,
-    width: box.width * canvas.width / width,
-    height: box.height * canvas.height / height,
     angle: box.angle,
   };
 }

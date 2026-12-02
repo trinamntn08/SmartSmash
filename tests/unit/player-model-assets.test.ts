@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { preparePackagedPlayerAssets } from '../../src/analysis/players/player-assets';
-import { createPersonDetector } from '../../src/analysis/players/player-pixels';
+import { createPersonDetector } from '../../src/analysis/players/player-detector';
 
 const { forVisionTasks, createFromOptions } = vi.hoisted(() => ({
   forVisionTasks: vi.fn().mockResolvedValue({ wasmLoaderPath: 'canonical-loader.js' }),

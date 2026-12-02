@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
 import type { Endpoint, FlowGraph, FlowNodeReport } from '../flow';
 import type { FlowNodeOption } from '../analysis/badminton';
-import { flowAlgorithmLabel, flowNodeLabel } from '../review/AnalysisFlowGraphEditor';
+import { algorithmLabel, stepLabel, taskLabel } from './step-labels';
 import { connectionIssue, definitionOf, placeNode, sameEndpoint } from './workspace-document';
 import type { Position, Viewport } from './workspace-document';
 
@@ -194,12 +194,13 @@ export function PipelineCanvas({ graph, catalog, positions, viewport, selected, 
           return <div key={`${node.id}-${index}`} data-node-id={node.id}
             className="pipeline-node" data-active={selected === node.id} data-status={report?.status}
             style={{ left: position.x, top: position.y, width: nodeWidth }}>
-            <button type="button" className="pipeline-node-heading" aria-label={`Select ${flowNodeLabel(node.contract.id)} (${node.id})`}
+            <button type="button" className="pipeline-node-heading" aria-label={`Select ${stepLabel(node)} (${node.id})`}
+              title={`${stepLabel(node)} (${node.id})`}
               aria-pressed={selected === node.id} onClick={() => onSelect(node.id)} onPointerDown={(event) => {
                 onSelect(node.id);
                 begin(event, { kind: 'move', id: node.id, origin: position, start: { x: event.clientX, y: event.clientY } });
               }}>
-              <span>{flowNodeLabel(node.contract.id)}</span><small>{node.id} · {flowAlgorithmLabel(node.algorithm.id)}</small>
+              <span>{taskLabel(node.contract.id)}</span><small>{algorithmLabel(node.algorithm.id)}</small>
             </button>
             {Array.from({ length: Math.max(1, inputs.length) }, (_, row) => {
               const input = inputs[row];
