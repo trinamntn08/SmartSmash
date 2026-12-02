@@ -34,6 +34,14 @@ SmartFlow reopens at the last graph layout, including fractional zoom, pan, node
 
 An exported seven-node workspace matched its original JSON after closing and reopening Chrome. The restart tests compared node rectangles and connections at 53% zoom and covered an unreadable save and a canvas panned beyond the file-import bounds. Type checking, both builds and all 33 Chrome tests passed. A second launcher invocation recognized the open session.
 
+## Results layout
+
+The **Graph** workspace serves editing and step inspection. **Results** uses the full workspace for the recording, sample navigation and frame-synchronized player metrics. The layouts share one viewer and the active analysis run. The workspace remembers the selected layout and opens older version-1 files in Graph.
+
+On the 5,445-frame recording, the video, sample buttons, player distances, court map and playback controls were visible together at 1900 × 1000, 1440 × 900 and 1280 × 720. Selecting Recording in Graph and then opening Results displayed the replay overlays. Advancing to the next sample and switching back kept frame 6 and the original graph selection.
+
+The browser regression also verified switching during playback, reopening in Results, and the stacked layout at 390 × 844. Type checking, all 35 Chrome tests, the production build and the SmartFlow build passed.
+
 ## Handoff
 
 The first Windows milestone was implemented on `feat/rd-pipeline-builder` from SmartSmash `4fb1392`. The open follow-up is the multi-step reference comparison and resource-aware parallel execution in step 4. [Host decision](../decisions/0013-use-a-local-chrome-pipeline-workspace.md)

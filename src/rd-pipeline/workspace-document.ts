@@ -9,6 +9,7 @@ export type GraphLayout = { readonly graph: FlowGraph; readonly positions: Reado
 
 export interface WorkspaceDocument extends GraphLayout {
   readonly workspaceVersion: 1;
+  readonly layout: 'graph' | 'results';
   readonly viewport: Viewport;
   readonly panels: readonly Display[];
   readonly column: number;
@@ -32,7 +33,7 @@ export function placeNode(index: number): Position {
 
 export function defaultDocument(graph: FlowGraph = nearSideFlow): WorkspaceDocument {
   const positions = Object.fromEntries(graph.nodes.map(({ id }, index) => [id, graph === nearSideFlow ? nearSidePositions[id] : placeNode(index)]));
-  return { workspaceVersion: 1, graph, positions, viewport: initialViewport, panels: defaultPanels, column: 56, row: 63,
+  return { workspaceVersion: 1, layout: 'graph', graph, positions, viewport: initialViewport, panels: defaultPanels, column: 56, row: 63,
     selection: graph.nodes.find(({ contract }) => contract.id === 'replay.output')?.id ?? graph.nodes[0]?.id ?? null };
 }
 
@@ -59,6 +60,7 @@ export function readWorkspace(input: unknown, source: 'file' | 'autosave' = 'fil
     && value.panels.every((panel) => Object.hasOwn(displays, panel)) ? value.panels : defaults.panels;
   return {
     ...defaults, positions, viewport, panels,
+    layout: value.layout === 'results' ? 'results' : 'graph',
     column: typeof value.column === 'number' && Number.isFinite(value.column) ? bounded(value.column, 27, 73) : defaults.column,
     row: typeof value.row === 'number' && Number.isFinite(value.row) ? bounded(value.row, 30, 75) : defaults.row,
     selection: value.selection === null || graph.nodes.some(({ id }) => id === value.selection) ? value.selection ?? null : defaults.selection,

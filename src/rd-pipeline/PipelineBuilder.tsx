@@ -53,6 +53,9 @@ export function PipelineBuilder() {
 
   const active = session?.media === media ? session.flow : null;
   const { graph, positions, selection } = workspace;
+  const results = workspace.layout === 'results';
+  const replay = graph.nodes.find(({ contract, id }) => contract.id === 'replay.output' && id === selection)
+    ?? graph.nodes.find(({ contract }) => contract.id === 'replay.output');
   const activePreset = useMemo(() => presetByContent.get(canonical(graph)), [graph]);
   const diagnostics = useMemo(() => validateAnalysisFlow(graph), [graph]);
 
@@ -90,7 +93,7 @@ export function PipelineBuilder() {
   }
 
   function keyboard(event: KeyboardEvent) {
-    if (!event.ctrlKey || event.altKey || !(event.target instanceof HTMLElement)
+    if (results || !event.ctrlKey || event.altKey || !(event.target instanceof HTMLElement)
       || event.target.closest('input, textarea, select, [contenteditable=true]')) return;
     const key = event.key.toLowerCase();
     if (key !== 'z' && key !== 'y') return;
@@ -221,7 +224,8 @@ export function PipelineBuilder() {
         onConnect={connect} onMessage={setMessage} onMove={(id, position) => edit({ graph, positions: { ...positions, [id]: position } }, id)} />
       {message && <p className="pipeline-canvas-message" role="status">{message}</p>}
     </>,
-    viewer: media ? <PipelineViewer key={viewerKey} media={media} run={run} selected={selection} /> : <div className="pipeline-media-empty">
+    viewer: media ? <PipelineViewer key={viewerKey} media={media} run={run} results={results}
+      selected={results ? replay?.id ?? selection : selection} /> : <div className="pipeline-media-empty">
       <span className="brand-mark" aria-hidden="true" />
       <h3>Open a badminton recording</h3>
       <p>Choose an H.264 MP4 to inspect the source frames and run your pipeline.</p>
@@ -240,6 +244,10 @@ export function PipelineBuilder() {
   return <main className="pipeline-app" onKeyDown={keyboard}>
     <header className="pipeline-header">
       <div className="pipeline-identity"><span className="brand-mark" aria-hidden="true" /><div><small>SmartSmash R&amp;D</small><h1>SmartFlow</h1></div></div>
+      <div className="pipeline-layout-switch" role="group" aria-label="Workspace layout">
+        {(['graph', 'results'] as const).map((layout) => <button key={layout} type="button" aria-pressed={workspace.layout === layout}
+          onClick={() => setWorkspace((previous) => ({ ...previous, layout }))}>{layout === 'graph' ? 'Graph' : 'Results'}</button>)}
+      </div>
       <div className="pipeline-file-actions">
         <button type="button" disabled={Boolean(recording.loading)} onClick={() => fileInput.current?.click()}>Load local file</button>
         <input ref={fileInput} type="file" accept="video/mp4,.mp4" aria-label="Local MP4" hidden onChange={(event) => {
@@ -267,7 +275,7 @@ export function PipelineBuilder() {
       <button type="button" disabled={!run || running} onClick={() => run && saveFlowJson(`${graph.id}.run.json`, run)}>Export diagnostics</button>
       <label className="pipeline-preset"><span>Preset</span><select aria-label="Graph preset" value={activePreset ?? ''} onChange={(event) => {
         const preset = presets.find(({ value }) => value === event.target.value);
-        if (preset) loadWorkspace(defaultDocument(preset.graph));
+        if (preset) loadWorkspace({ ...defaultDocument(preset.graph), layout: workspace.layout });
       }}>
         {!activePreset && <option value="" disabled>Custom graph</option>}
         {presets.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
@@ -282,16 +290,17 @@ export function PipelineBuilder() {
       <summary>Graph needs attention</summary>
       <ul>{[...new Set([...diagnostics, ...(run?.diagnostics ?? [])])].map((issue) => <li key={issue}>{issue}</li>)}</ul>
     </details>}
-    <div ref={dock} className="pipeline-dock" style={{ '--columns': `${workspace.column}fr`, '--other-column': `${100 - workspace.column}fr`,
+    <div ref={dock} className="pipeline-dock" data-layout={workspace.layout} style={{ '--columns': `${workspace.column}fr`, '--other-column': `${100 - workspace.column}fr`,
       '--rows': `${workspace.row}fr`, '--other-row': `${100 - workspace.row}fr` } as CSSProperties}>
       {(Object.keys(displays) as Display[]).map((id) => {
         const slot = workspace.panels.indexOf(id);
-        return <section key={id} className={`pipeline-panel pipeline-${id}-panel`} style={{ gridArea: panelSlots[slot] }} aria-label={displays[id]}>
+        const title = results && id === 'viewer' ? 'Analysis results' : displays[id];
+        return <section key={id} className={`pipeline-panel pipeline-${id}-panel`} style={{ gridArea: panelSlots[slot] }} aria-label={title}>
           <header className="pipeline-panel-header">
-            <h2>{displays[id]}</h2>
-            <select aria-label={`${displays[id]} display`} value={id} onChange={(event) => switchDisplay(slot, event.target.value as Display)}>
+            <h2>{title}</h2>
+            {!results && <select aria-label={`${displays[id]} display`} value={id} onChange={(event) => switchDisplay(slot, event.target.value as Display)}>
               {Object.entries(displays).map(([name, label]) => <option key={name} value={name}>{label}</option>)}
-            </select>
+            </select>}
           </header>
           <div className="pipeline-panel-content">{panels[id]}</div>
         </section>;

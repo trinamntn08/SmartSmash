@@ -31,10 +31,11 @@ function frameMap<T extends { readonly frameId: string }>(rows: readonly T[] | u
   return new Map(rows?.map((row) => [row.frameId, row]));
 }
 
-export function PipelineViewer({ media, run, selected }: {
+export function PipelineViewer({ media, run, selected, results }: {
   readonly media: PresentationReviewMedia;
   readonly run: FlowRun | null;
   readonly selected: string | null;
+  readonly results: boolean;
 }) {
   const [position, setPosition] = useState(0);
   const upstream = useMemo(() => ancestors(run, selected), [run, selected]);
@@ -138,7 +139,6 @@ export function PipelineViewer({ media, run, selected }: {
             <strong>{selectedNode ? `${flowNodeLabel(selectedNode.contract.id)} · ${selectedNode.id}` : media.label}</strong>
             {frame && <span>{(frame.presentationUs / 1_000_000).toFixed(3)} s video time</span>}
           </div>
-          {viewer}
           <div className="pipeline-viewer-notes">
             {playback.failure && <p role="alert">Playback is unavailable. You can still review individual frames.</p>}
             {frameNote && <p>{frameNote}</p>}
@@ -147,8 +147,19 @@ export function PipelineViewer({ media, run, selected }: {
               <button type="button" disabled={next === undefined} onClick={() => next !== undefined && navigate(next)}>Next sample</button>
             </div>}
           </div>
-          {tracked?.status === 'tracked' && <PlayerAnalytics players={aligned ? players : undefined} presentation scope="recording" trackingInProgress={trackingInProgress}
-            netY={net?.floorYM ?? court?.netY} />}
+          <div className="pipeline-viewer-body">
+            {viewer}
+            {results && <aside className="pipeline-player-results" aria-label="Player results">
+              {tracked?.status === 'tracked'
+                ? <PlayerAnalytics players={aligned ? players : undefined} presentation scope="recording" trackingInProgress={trackingInProgress}
+                  netY={net?.floorYM ?? court?.netY} />
+                : <div className="pipeline-results-empty"><h3>Player tracking</h3><p>{!run
+                  ? 'Run analysis to see player distances and the court map.'
+                  : run.phase === 'running' ? 'Waiting for tracked players.'
+                  : run.phase === 'cancelled' ? 'Run analysis again to see player results.'
+                  : 'Player tracks are unavailable for this output.'}</p></div>}
+            </aside>}
+          </div>
         </div>;
       },
       video: { ref: playback.videoRef, position: playback.presentedFrame?.position ?? null, courtOffset: playback.presentedFrame?.courtOffset },
