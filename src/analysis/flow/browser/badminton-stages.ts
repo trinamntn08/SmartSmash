@@ -14,8 +14,10 @@ import { defineNode, numberSettings } from '../registry';
 
 const emptySettings = numberSettings();
 
-export function badmintonStages(media: PresentationReviewMedia, indexed: (refs: readonly FrameRef[]) => readonly IndexedFrame[]) {
-  const { width, height } = media.geometry;
+export function badmintonStages(recording: () => {
+  readonly media: PresentationReviewMedia;
+  readonly indexedFrames: (refs: readonly FrameRef[]) => readonly IndexedFrame[];
+}) {
   return [
     defineNode({
       id: 'net.detect', version: 1, inputs: { court: { schema: 'court-fit@1' } }, output: { port: 'net', schema: 'net-evidence@1' },
@@ -25,6 +27,7 @@ export function badmintonStages(media: PresentationReviewMedia, indexed: (refs: 
             : { status: 'insufficient-evidence', reason: 'Visible posts and tape could not be established.' };
         } },
         'projected-net': { version: 1, settings: emptySettings, run({ court }) {
+          const { width, height } = recording().media.geometry;
           const toCourt = calibrateCourt(court.corners);
           const toSource = toCourt && invertMatrix3(toCourt);
           const points = toSource && estimateCourtNet(toSource, width, height);
@@ -41,7 +44,9 @@ export function badmintonStages(media: PresentationReviewMedia, indexed: (refs: 
         version: 1, settings: numberSettings({ maxCandidates: { defaultValue: 12, min: 1, max: 34, integer: true } }),
         async run({ frames, court }, params, { signal, onProgress }) {
           if (!frames.shuttle?.length) return { status: 'unsupported-input', reason: 'Enable shuttle frame sampling in the frame plan.' };
-          const selected = indexed(frames.shuttle);
+          const { media, indexedFrames } = recording();
+          const { width, height } = media.geometry;
+          const selected = indexedFrames(frames.shuttle);
           const limit = Number(params.maxCandidates);
           const rows = await detectShuttleCandidates(media, court, selected, limit, signal, onProgress).catch((error: unknown) => {
             if (error instanceof MediaError) return error;
@@ -73,7 +78,7 @@ export function badmintonStages(media: PresentationReviewMedia, indexed: (refs: 
       output: { port: 'transients', schema: 'audio-transients@1' },
       algorithms: { 'aac-transients': { version: 1, settings: emptySettings,
         async run(_input, _params, { signal }) {
-          const times = await readAudioTransients(media.recording, signal);
+          const times = await readAudioTransients(recording().media.recording, signal);
           return times.length ? { status: 'ok', value: times }
             : { status: 'insufficient-evidence', reason: 'No synchronized AAC transients were found.' };
         },
@@ -89,6 +94,7 @@ export function badmintonStages(media: PresentationReviewMedia, indexed: (refs: 
           if (players?.result.status !== 'tracked' || !audio?.length) return {
             status: 'insufficient-evidence', reason: 'This contact variant requires nearby tracked players and synchronized audio.',
           };
+          const { width, height } = recording().media.geometry;
           return { status: 'ok', value: contactsFromShuttleTrack(flight, players.result, audio, Math.min(1, 960 / Math.max(width, height))) };
         },
       } },
@@ -111,7 +117,7 @@ export function badmintonStages(media: PresentationReviewMedia, indexed: (refs: 
       algorithms: { 'existing-visual-evidence': { version: 1, settings: emptySettings,
         async run({ court }, _params, { signal }) {
           let completed: ActivePlayAnalysis | undefined;
-          await analyzeActivePlay(media, court, (snapshot) => { if (snapshot.complete) completed = snapshot; }, signal);
+          await analyzeActivePlay(recording().media, court, (snapshot) => { if (snapshot.complete) completed = snapshot; }, signal);
           return completed ? { status: 'ok', value: completed }
             : { status: 'insufficient-evidence', reason: 'The reference worker yielded no completed intervals.' };
         },

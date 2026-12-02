@@ -69,7 +69,7 @@ async function mediaOutcome<T>(work: () => Promise<T>): Promise<FlowOutcome<T>> 
   }
 }
 
-export function createAnalysisFlow(media: PresentationReviewMedia, { inspection = false } = {}) {
+function openFlowRecording(media: PresentationReviewMedia) {
   const { frames, clip, timeBase } = media.index;
   const source: FlowSource = {
     ...clip, timeBase, byteLength: media.byteLength, codec: media.codec, framingId: media.framingId,
@@ -82,6 +82,10 @@ export function createAnalysisFlow(media: PresentationReviewMedia, { inspection 
   const frameReference = ({ id }: IndexedFrame): FrameRef => byId.get(id)!;
   const indexedFrames = (references: readonly FrameRef[]) => references.map((reference) => frames[reference.presentationIndex]);
   const host = createPlayerAnalysisHost(media);
+  return { media, source, frames, frameRefs, frameReference, indexedFrames, host };
+}
+
+function createRegistry(recording: () => ReturnType<typeof openFlowRecording>) {
   const detections = (id: PlayerDetectorId) => ({
     version: 1, settings: detectorSettings,
     run: async (
@@ -93,6 +97,7 @@ export function createAnalysisFlow(media: PresentationReviewMedia, { inspection 
       },
       params: FlowParameters, { signal, onProgress }: FlowContext,
     ) => mediaOutcome(async () => {
+      const { indexedFrames, host, source } = recording();
       const selected = indexedFrames(plan.players);
       const settings = { id, scoreThreshold: Number(params.scoreThreshold), maxResults: Number(params.maxResults) };
       const rows = verified(await host.detect(courtWithNet(court, net), selected, evidence, settings, signal, onProgress), selected);
@@ -102,7 +107,7 @@ export function createAnalysisFlow(media: PresentationReviewMedia, { inspection 
   const definitions = [
     defineNode({
       id: 'recording.input', version: 1, inputs: {}, output: { port: 'source', schema: 'recording@1' },
-      algorithms: { 'local-avc': { version: 1, settings: emptySettings, run: () => ({ status: 'ok', value: source }) } },
+      algorithms: { 'local-avc': { version: 1, settings: emptySettings, run: () => ({ status: 'ok', value: recording().source }) } },
     }),
     defineNode({
       id: 'frames.plan', version: 1, inputs: { source: { schema: 'recording@1' } },
@@ -112,13 +117,16 @@ export function createAnalysisFlow(media: PresentationReviewMedia, { inspection 
           periodUs: { defaultValue: 166_667, min: 1, max: 10_000_000, integer: true },
           shuttlePeriodUs: { defaultValue: 0, min: 0, max: 10_000_000, integer: true },
         }),
-        run: (_inputs, params) => ({ status: 'ok', value: {
-          court: selectCourtFrames(frames).map(frameReference),
-          players: selectAvcFrames(frames, Number(params.periodUs)).map(frameReference),
-          ...(Number(params.shuttlePeriodUs) > 0 && {
-            shuttle: selectAvcFrames(frames, Number(params.shuttlePeriodUs)).map(frameReference),
-          }),
-        } }),
+        run(_inputs, params) {
+          const { frames, frameReference } = recording();
+          return { status: 'ok', value: {
+            court: selectCourtFrames(frames).map(frameReference),
+            players: selectAvcFrames(frames, Number(params.periodUs)).map(frameReference),
+            ...(Number(params.shuttlePeriodUs) > 0 && {
+              shuttle: selectAvcFrames(frames, Number(params.shuttlePeriodUs)).map(frameReference),
+            }),
+          } };
+        },
       } },
     }),
     defineNode({
@@ -127,6 +135,7 @@ export function createAnalysisFlow(media: PresentationReviewMedia, { inspection 
       algorithms: { 'active-court-lines': {
         version: 1, settings: emptySettings,
         async run({ frames: plan }, _params, { signal }) {
+          const { media, indexedFrames } = recording();
           const result = await detectCourt(media, signal, indexedFrames(plan.court));
           return result.status === 'detected' ? { status: 'ok', value: result }
             : { status: 'insufficient-evidence', reason: result.reason };
@@ -139,6 +148,7 @@ export function createAnalysisFlow(media: PresentationReviewMedia, { inspection 
       algorithms: { 'court-offset-and-cuts': {
         version: 1, settings: numberSettings({ cutPeriodUs: { defaultValue: 66_000, min: 1, max: 1_000_000, integer: true } }),
         run: ({ frames: plan, court }, params, { signal, onProgress }) => mediaOutcome(async () => {
+          const { indexedFrames, host } = recording();
           const selected = indexedFrames(plan.players);
           return verified(await host.prepare(court, selected, Number(params.cutPeriodUs), signal, onProgress), selected);
         }),
@@ -161,6 +171,7 @@ export function createAnalysisFlow(media: PresentationReviewMedia, { inspection 
       algorithms: { 'near-side-identity': {
         version: 1, settings: emptySettings,
         run({ detections, court, net }) {
+          const { frames, frameRefs } = recording();
           const startUs = frames[0].presentationUs;
           const endUs = frames.at(-1)!.presentationUs;
           const tracker = endUs - startUs >= 750_000
@@ -175,7 +186,7 @@ export function createAnalysisFlow(media: PresentationReviewMedia, { inspection 
         },
       } },
     }),
-    ...badmintonStages(media, indexedFrames),
+    ...badmintonStages(recording),
     defineNode({
       id: 'replay.output', version: 1, inputs: {
         source: { schema: 'recording@1' }, court: { schema: 'court-fit@1', optional: true },
@@ -196,12 +207,26 @@ export function createAnalysisFlow(media: PresentationReviewMedia, { inspection 
       } },
     }),
   ];
-  const registry = new Map(definitions.map((node) => [node.id, node]));
-  const catalog: readonly FlowNodeOption[] = definitions.map(({ id, version, inputs, output, algorithms }) => ({
-    contract: { id, version }, inputs, output, algorithms: Array.from(algorithms, ([id, algorithm]) => ({
-      ref: { id, version: algorithm.version }, defaults: algorithm.settings({}),
-    })),
-  }));
+  return new Map(definitions.map((node) => [node.id, node]));
+}
+
+// Inspecting contracts and validating connections never invokes a node algorithm.
+const editorRegistry = createRegistry(() => { throw new Error('Open a recording to run analysis.'); });
+export const analysisFlowCatalog: readonly FlowNodeOption[] = Array.from(editorRegistry.values(), ({ id, version, inputs, output, algorithms }) => ({
+  contract: { id, version }, inputs, output, algorithms: Array.from(algorithms, ([id, algorithm]) => ({
+    ref: { id, version: algorithm.version }, defaults: algorithm.settings({}),
+  })),
+}));
+
+export function validateAnalysisFlow(input: unknown) {
+  const plan = compileFlow(input, editorRegistry);
+  return plan.ok ? [] : plan.diagnostics;
+}
+
+export function createAnalysisFlow(media: PresentationReviewMedia, { inspection = false } = {}) {
+  const recording = openFlowRecording(media);
+  const registry = createRegistry(() => recording);
+  const { source, frames, host } = recording;
   const runner = createFlowRunner(registry, { source, frames }, {
     qualification: 'development', runtime: 'browser-webcodecs', browser: navigator.userAgent,
     ...flowBuild, build: 'smartsmash-badminton-flow-v1',
@@ -212,11 +237,8 @@ export function createAnalysisFlow(media: PresentationReviewMedia, { inspection 
   }, { inspection });
   return {
     run: runner.run, cancel: runner.cancel,
-    catalog,
-    validate(input: unknown) {
-      const plan = compileFlow(input, registry);
-      return plan.ok ? [] : plan.diagnostics;
-    },
+    catalog: analysisFlowCatalog,
+    validate: validateAnalysisFlow,
     dispose() {
       runner.dispose();
       host.dispose();

@@ -125,7 +125,7 @@ export function StepInspector({ graph, catalog, selected, run, onEdit, onRemove,
         <h4>Output</h4><p>{definition.output.port} <small>{definition.output.schema}</small></p>
         <ArtifactDetails artifact={artifact({ node: node.id, port: definition.output.port })} awaiting={awaiting} />
       </div>
-    </> : <p className="pipeline-evidence-note">{catalog.length ? 'This step version is unavailable.' : 'Open a recording to edit step connections.'}</p>}
+    </> : <p className="pipeline-evidence-note">This step version is unavailable.</p>}
     <button className="pipeline-remove" type="button" disabled={graph.nodes.length <= 1} onClick={() => onRemove(node.id)}>Remove node</button>
   </div>;
 }

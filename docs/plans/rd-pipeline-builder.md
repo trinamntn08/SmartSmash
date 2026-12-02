@@ -20,6 +20,8 @@ Open a supported local AVC recording in a dedicated Windows window, edit and sav
 
 ## Verification
 
+- Before loading a recording, Chrome showed all 14 connections in the near-side preset and all 31 in the full badminton preset. The inspector supported keyboard reconnection. The Pipeline Builder regression imports a custom graph, wires a missing input, checks undo and redo, then opens a clip and runs the edited graph. Type checking, 171 unit tests, the Pipeline Builder and analysis flow Chrome specs, and the production build passed.
+
 - `npm.cmd run rd:pipeline` opened a dedicated Chrome window. Closing the window stopped its loopback listener and removed its temporary profile and build. `npm.cmd run build` produced the ordinary app entry.
 - On the full 2,079-frame `aTuan.mp4` recording, two detector nodes shared the same upstream evidence and a 700 ms sampling plan. The near-side crop produced four boxes at frame 1. The full-frame detector produced five at the same decoded frame ID. Each Gantt row selected its own node and overlay. The exported trace put both nodes at the same dependency-ready instant and placed the full-frame invocation after the near-side invocation. The sparse run withheld player tracking. Chrome reported no page errors or external HTTP origins during the run.
 - On the controlled rally, normal production replay detected the court, completed tracking and exported two intervals automatically. Running an experimental recording-only graph in the separate workspace between two ordinary opens produced byte-identical normal replay exports. The ordinary production build ignored the experimental query parameter.

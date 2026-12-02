@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { FlowGraph, FlowRun } from '../../src/analysis/flow/contracts';
+import { nearSideFlow } from '../../src/analysis/flow/preset';
 
 const recording = fileURLToPath(new URL('../../.tmp/browser-fixtures/fragmented-avc.mp4', import.meta.url));
 const noCourt = fileURLToPath(new URL('../../.tmp/browser-fixtures/unverified-retimed.mp4', import.meta.url));
@@ -29,16 +30,19 @@ async function downloadJson(page: Page, button: Locator) {
   return JSON.parse(await readFile((await (await pending).path())!, 'utf8'));
 }
 
-test('wires a branch, saves and reopens its layout, and selects results from the measured timeline', async ({ page }) => {
+test('shows and edits graph connections before loading a recording, then runs the saved workspace', async ({ page }) => {
   await page.goto('/rd-pipeline.html');
-  await page.getByLabel('Local MP4', { exact: true }).setInputFiles(recording);
-  const frame = page.getByTestId('review-frame');
-  await expect(frame).toHaveAttribute('data-frame-id', /:\d+$/);
-  const frameId = await frame.getAttribute('data-frame-id');
-  await openWorkspace(page, preset);
-
   const graph = page.getByRole('region', { name: 'Pipeline graph', exact: true });
   const run = page.getByRole('button', { name: 'Run analysis', exact: true });
+  const wires = graph.locator('.pipeline-wires path');
+  await expect(wires).toHaveCount(nearSideFlow.edges.length);
+  await expect(graph.locator('.pipeline-wires .is-selected').first()).toBeVisible();
+  await expect(graph.getByRole('button', { name: 'samples source input (recording@1)', exact: true })).toHaveAttribute('data-connected', 'true');
+  await expect(run).toBeDisabled();
+  await openWorkspace(page, preset);
+  await expect(wires).toHaveCount(1);
+  const diagnostics = page.getByText('Graph needs attention', { exact: true });
+  await expect(diagnostics).toBeVisible();
   const slowInput = page.locator('[data-port-node="slow"][data-input-port="source"]');
   const sourceOutput = page.locator('[data-port-node="source"][data-output-port="source"]');
   await expect(slowInput).toHaveAttribute('data-connected', 'false');
@@ -55,6 +59,16 @@ test('wires a branch, saves and reopens its layout, and selects results from the
   await expect(slowInput).toHaveAttribute('data-connected', 'false');
   await page.getByRole('button', { name: 'Redo', exact: true }).click();
   await expect(slowInput).toHaveAttribute('data-connected', 'true');
+  await expect(wires).toHaveCount(2);
+  await expect(diagnostics).toHaveCount(0);
+  await expect(run).toBeDisabled();
+
+  await page.getByLabel('Local MP4', { exact: true }).setInputFiles(recording);
+  const frame = page.getByTestId('review-frame');
+  await expect(frame).toHaveAttribute('data-frame-id', /:\d+$/);
+  const frameId = await frame.getAttribute('data-frame-id');
+  await expect(slowInput).toHaveAttribute('data-connected', 'true');
+  await expect(run).toBeEnabled();
 
   const slowNode = graph.locator('[data-node-id="slow"]');
   const previousPosition = await slowNode.getAttribute('style');

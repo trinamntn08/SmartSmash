@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
-import { createAnalysisFlow } from '../analysis/flow/browser';
+import { analysisFlowCatalog as catalog, createAnalysisFlow, validateAnalysisFlow } from '../analysis/flow/browser';
 import type { Endpoint, FlowGraph, FlowNode, FlowRun } from '../analysis/flow/contracts';
 import { fullBadmintonFlow, nearSideFlow } from '../analysis/flow/preset';
 import type { PresentationReviewMedia } from '../media/contracts';
@@ -45,9 +45,8 @@ export function PipelineBuilder() {
   }, [media]);
 
   const active = session?.media === media ? session.flow : null;
-  const catalog = active?.catalog ?? [];
   const { graph, positions, selection } = workspace;
-  const diagnostics = useMemo(() => active?.validate(graph) ?? [], [active, graph]);
+  const diagnostics = useMemo(() => validateAnalysisFlow(graph), [graph]);
 
   function invalidateRun() {
     request.current = null;
@@ -199,11 +198,11 @@ export function PipelineBuilder() {
     graph: <>
       <div className="pipeline-graph-toolbar">
         <label className="sr-only" htmlFor="pipeline-step-type">Step type</label>
-        <select id="pipeline-step-type" value={addType} disabled={!catalog.length} onChange={(event) => setAddType(event.target.value)}>
+        <select id="pipeline-step-type" value={addType} onChange={(event) => setAddType(event.target.value)}>
           <option value="">Choose a step</option>
           {catalog.map(({ contract }) => <option key={contract.id} value={`${contract.id}@${contract.version}`}>{flowNodeLabel(contract.id)}</option>)}
         </select>
-        <button type="button" disabled={!addType || !catalog.length || graph.nodes.length >= 64} onClick={addNode}>Add node</button>
+        <button type="button" disabled={!addType || graph.nodes.length >= 64} onClick={addNode}>Add node</button>
         <div className="pipeline-edit-history">
           <button type="button" disabled={!history.current.past.length} onClick={() => undo()} title="Ctrl+Z">Undo</button>
           <button type="button" disabled={!history.current.future.length} onClick={() => undo(true)} title="Ctrl+Y">Redo</button>
