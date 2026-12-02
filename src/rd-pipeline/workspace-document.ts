@@ -38,20 +38,22 @@ export function defaultDocument(graph: FlowGraph = nearSideFlow): WorkspaceDocum
 
 const bounded = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
-export function readWorkspace(input: unknown): WorkspaceDocument {
+export function readWorkspace(input: unknown, source: 'file' | 'autosave' = 'file'): WorkspaceDocument {
   if (!input || typeof input !== 'object' || !('workspaceVersion' in input)) return defaultDocument(readFlowGraph(input));
   const value = input as Partial<WorkspaceDocument>;
   if (value.workspaceVersion !== 1) throw new Error('Unsupported SmartFlow workspace version.');
   const graph = readFlowGraph(value.graph);
   const defaults = defaultDocument(graph);
+  const coordinate = (value: number, importLimit: number) =>
+    source === 'file' ? bounded(value, -importLimit, importLimit) : value;
   const positions = Object.fromEntries(graph.nodes.map(({ id }, index) => {
     const position = value.positions && Object.hasOwn(value.positions, id) ? value.positions[id] : undefined;
     return [id, position && Number.isFinite(position.x) && Number.isFinite(position.y)
-      ? { x: bounded(position.x, -10000, 10000), y: bounded(position.y, -10000, 10000) } : placeNode(index)];
+      ? { x: coordinate(position.x, 10000), y: coordinate(position.y, 10000) } : placeNode(index)];
   }));
   const view = value.viewport;
   const viewport = view && Number.isFinite(view.x) && Number.isFinite(view.y) && Number.isFinite(view.scale)
-    ? { x: bounded(view.x, -20000, 20000), y: bounded(view.y, -20000, 20000), scale: bounded(view.scale, .25, 2) }
+    ? { x: coordinate(view.x, 20000), y: coordinate(view.y, 20000), scale: bounded(view.scale, .25, 2) }
     : defaults.viewport;
   const panels = Array.isArray(value.panels) && value.panels.length === 4 && new Set(value.panels).size === 4
     && value.panels.every((panel) => Object.hasOwn(displays, panel)) ? value.panels : defaults.panels;

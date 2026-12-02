@@ -28,6 +28,12 @@ Open a supported local AVC recording in a dedicated Windows window, edit and sav
 - The standalone Chrome regression exercises pointer wiring and node movement, undo and redo, workspace round-trip, frame retention, Gantt selection and cached rerun. The flow unit checks cover readiness while queued, independent results after failure, and cancellation before or during invocation.
 - `npm.cmd run typecheck`, `npm.cmd run test:unit` (171 tests), `npm.cmd exec -- playwright test --workers=1` (30 tests), and the production build passed.
 
+## Workspace restore
+
+SmartFlow reopens at the last graph layout, including fractional zoom, pan, node positions, selected step and panel sizes. Autosave and manual import share the version-1 workspace format. The Windows launcher supplies a stable loopback origin and Chrome profile. The UI restores the document on startup and saves changes as they are committed.
+
+An exported seven-node workspace matched its original JSON after closing and reopening Chrome. The restart tests compared node rectangles and connections at 53% zoom and covered an unreadable save and a canvas panned beyond the file-import bounds. Type checking, both builds and all 33 Chrome tests passed. A second launcher invocation recognized the open session.
+
 ## Handoff
 
 The first Windows milestone was implemented on `feat/rd-pipeline-builder` from SmartSmash `4fb1392`. The open follow-up is the multi-step reference comparison and resource-aware parallel execution in step 4. [Host decision](../decisions/0013-use-a-local-chrome-pipeline-workspace.md)

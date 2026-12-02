@@ -6,6 +6,7 @@ The portable graph engine lives in `src/flow/`. SmartSmash owns its badminton st
 
 ### Analysis flow and R&D hosts
 
+- SmartFlow remembers the graph and its layout between launches. A workspace exported by the earlier launcher reopened with the same seven node positions, selection, panel sizes and 53% zoom after restarting Chrome. [Workspace restore](plans/rd-pipeline-builder.md#workspace-restore)
 - SmartFlow is the name of the local SmartSmash workflow editor. Its Windows launcher, window title, workspace messages and launch guide use that name. Type checking, both builds and all 30 Chrome tests passed for the rename. [Open SmartFlow](../DEVELOPMENT.md#local-smartflow)
 - Graph validation now identifies the nodes in each cyclic group. Cancelled runs report every unfinished step, and player detection explains when its two inputs cover different frames. Saved presets and the stage catalog serialize identically to `e7710bf`. [Review follow-up](plans/portable-flow-module.md#review-follow-up)
 - The initial extraction bundled the graph engine and badminton stages together. A clean Node 24 project compiled the module, emitted TypeScript declarations and ran a custom graph and automatic badminton replay. On `aTuan.mp4`, all 13 full-pipeline outcomes, both detector branches and the ordinary 11-interval rally export matched the baseline. Type checking, 172 unit tests, 30 Chrome tests and both builds passed. [Module guide](../src/flow/README.md) · [Verification](plans/portable-flow-module.md#verified-extraction)

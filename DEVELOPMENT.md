@@ -69,11 +69,13 @@ npm.cmd ci
 npm.cmd run smartflow
 ```
 
-The launcher opens a dedicated Chrome window and serves SmartFlow on loopback. The first launch prepares the verified player model and its local runtime. Close the window to end the session.
+The launcher opens a dedicated Chrome window and serves SmartFlow on loopback. The first launch prepares the verified player model and its local runtime. Closing the window ends the session. On the next launch, SmartFlow restores your graph, node positions, pan, zoom, selected step and panel layout automatically. Reopen the recording to run analysis again. Use **Save workspace** for a portable JSON copy.
 
 SmartFlow opens with the near-side player graph already connected. You can edit the graph before loading a recording. Add a node and connect an output to a compatible input by dragging between ports or choosing the connection in the inspector. Use **Save workspace** to keep the graph and display layout. **Open workspace** also accepts existing SmartSmash graph JSON.
 
 Load a local AVC recording, run the graph and select a step in the canvas or **Execution Gantt**. The inspector follows that step or port. The viewer can show its court evidence, person boxes, or tracks against the source frame. **Export diagnostics** saves the run's node statuses and timing. Gantt time is measured from the start of analysis, and the video timeline uses the recording's presentation time. [SmartFlow plan](docs/plans/rd-pipeline-builder.md)
+
+The **Frame viewer** follows the step you select in the graph or **Execution Gantt**. Select **Recording** for the original picture or **Court fit** for the court outline once that step finishes. Select **Player detection** and use **Next sample** below the video to inspect person boxes on a sampled frame. Select **Player tracking** for near-side player labels where tracks are available. **Replay overlays** combines the available results connected to that node.
 
 ## Local R&D viewer
 

@@ -10,6 +10,7 @@ import { ExecutionGantt } from './ExecutionGantt';
 import { PipelineCanvas } from './PipelineCanvas';
 import { PipelineViewer } from './PipelineViewer';
 import { StepInspector } from './StepInspector';
+import { useRememberedWorkspace } from './useRememberedWorkspace';
 import { connectionIssue, defaultDocument, displays, readWorkspace, sameEndpoint } from './workspace-document';
 import type { Display, GraphLayout, Position, WorkspaceDocument } from './workspace-document';
 
@@ -18,7 +19,7 @@ type History = { past: GraphLayout[]; future: GraphLayout[] };
 const panelSlots = ['graph-slot', 'viewer-slot', 'gantt-slot', 'inspector-slot'];
 
 export function PipelineBuilder() {
-  const [workspace, setWorkspace] = useState(defaultDocument);
+  const { workspace, setWorkspace, storageIssue } = useRememberedWorkspace();
   const history = useRef<History>({ past: [], future: [] });
   const [session, setSession] = useState<Session | null>(null);
   const [viewerKey, setViewerKey] = useState(0);
@@ -265,7 +266,7 @@ export function PipelineBuilder() {
         {media && <span className="pipeline-recording-name" title={media.label}>{media.label}</span>}
       </div>
     </div>
-    {(recording.importIssue || fileError || runError) && <p className="pipeline-banner" role="alert">{recording.importIssue?.message ?? (fileError || runError)}</p>}
+    {(recording.importIssue || fileError || runError || storageIssue) && <p className="pipeline-banner" role="alert">{recording.importIssue?.message ?? (fileError || runError || storageIssue)}</p>}
     {(diagnostics.length > 0 || Boolean(run?.diagnostics?.length)) && <details className="pipeline-banner" open>
       <summary>Graph needs attention</summary>
       <ul>{[...new Set([...diagnostics, ...(run?.diagnostics ?? [])])].map((issue) => <li key={issue}>{issue}</li>)}</ul>
