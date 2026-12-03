@@ -11,10 +11,18 @@ type PortValues<Ports, P extends PortSpecs<Ports>> = {
   readonly [K in keyof P]: Ports[P[K]['schema']] | (P[K]['optional'] extends true ? undefined : never);
 };
 
+/** Reads a node's parameters, filling defaults and rejecting what the algorithm does not accept. */
+export type SettingsReader = ((input: FlowParameters) => FlowParameters) & {
+  /** The rules behind the reader, when it was built from a table. An editor can show labels and limits from them. */
+  readonly parameters?: Readonly<Record<string, NumberSetting>>;
+};
+
 /** What a graph is validated against: an algorithm's version and its parameter rules, without its code. */
 export interface AlgorithmContract {
   readonly version: number;
-  readonly settings: (input: FlowParameters) => FlowParameters;
+  readonly settings: SettingsReader;
+  /** The algorithm's name in an editor. */
+  readonly title?: string;
 }
 
 type Run<In, Out, Context> =
@@ -39,6 +47,8 @@ export type RegisteredAlgorithm<Ports, Context> = Algorithm<Inputs<Ports>, Ports
 export interface NodeContract<Ports, A extends AlgorithmContract = AlgorithmContract> {
   readonly id: string;
   readonly version: number;
+  /** The node's name in an editor. */
+  readonly title?: string;
   readonly inputs: PortSpecs<Ports>;
   readonly output: { readonly port: string; readonly schema: Schema<Ports> };
   readonly algorithms: ReadonlyMap<string, A>;
@@ -60,6 +70,7 @@ export function createNodeFactory<Ports, Context = object>() {
   function defineNode<const P extends PortSpecs<Ports>, const S extends Schema<Ports>>(definition: {
     readonly id: string;
     readonly version: number;
+    readonly title?: string;
     readonly inputs: P;
     readonly output: { readonly port: string; readonly schema: S };
     readonly algorithms: Readonly<Record<string, Algorithm<PortValues<Ports, P>, Ports[S], Context>>>;
@@ -84,6 +95,7 @@ export function createNodeFactory<Ports, Context = object>() {
   >(declaration: {
     readonly id: string;
     readonly version: number;
+    readonly title?: string;
     readonly inputs: P;
     readonly output: { readonly port: string; readonly schema: S };
     readonly algorithms: A;
@@ -118,10 +130,12 @@ export interface NumberSetting {
   readonly min: number;
   readonly max: number;
   readonly integer?: boolean;
+  /** The parameter's name in an editor, with its unit. */
+  readonly label?: string;
 }
 
-export function numberSettings(settings: Readonly<Record<string, NumberSetting>> = {}) {
-  return (input: FlowParameters): FlowParameters => {
+export function numberSettings(settings: Readonly<Record<string, NumberSetting>> = {}): SettingsReader {
+  const read = (input: FlowParameters): FlowParameters => {
     for (const name of Object.keys(input)) {
       if (!Object.hasOwn(settings, name)) throw new Error(`Unknown parameter ${name}.`);
     }
@@ -134,6 +148,7 @@ export function numberSettings(settings: Readonly<Record<string, NumberSetting>>
       return [name, value];
     }));
   };
+  return Object.assign(read, { parameters: settings });
 }
 
 /** For an algorithm that takes no parameters. */

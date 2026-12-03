@@ -3,26 +3,29 @@ import { indexedFrames, type RecordingProvider } from '../host.js';
 import { publishFrameChunks, verifyFrameEvidence } from './verify.js';
 
 export const recordingInput = defineNode.contract({
-  id: 'recording.input', version: 1, inputs: {}, output: { port: 'source', schema: 'recording@1' },
-  algorithms: { 'local-avc': { version: 1, settings: noSettings } },
+  id: 'recording.input', version: 1, title: 'Open recording', inputs: {}, output: { port: 'source', schema: 'recording@1' },
+  algorithms: { 'local-avc': { version: 1, title: 'Local H.264', settings: noSettings } },
 });
 
 export const framePlan = defineNode.contract({
-  id: 'frames.plan', version: 1, inputs: { source: { schema: 'recording@1' } },
+  id: 'frames.plan', version: 1, title: 'Sample frames', inputs: { source: { schema: 'recording@1' } },
   output: { port: 'plan', schema: 'frame-plan@1' },
   algorithms: { 'court-and-player-samples': {
-    version: 1, settings: numberSettings({
-      periodUs: { defaultValue: 166_667, min: 1, max: 10_000_000, integer: true },
-      shuttlePeriodUs: { defaultValue: 0, min: 0, max: 10_000_000, integer: true },
+    version: 1, title: 'Timed frame sampling', settings: numberSettings({
+      periodUs: { defaultValue: 166_667, min: 1, max: 10_000_000, integer: true, label: 'Frame sample period (µs)' },
+      shuttlePeriodUs: { defaultValue: 0, min: 0, max: 10_000_000, integer: true, label: 'Shuttle sample period (µs)' },
     }),
   } },
 });
 
 export const frameAlignment = defineNode.contract({
-  id: 'frames.prepare', version: 1, inputs: { frames: { schema: 'frame-plan@1' }, court: { schema: 'court-fit@1' } },
+  id: 'frames.prepare', version: 1, title: 'Align frames',
+  inputs: { frames: { schema: 'frame-plan@1' }, court: { schema: 'court-fit@1' } },
   output: { port: 'evidence', schema: 'frame-evidence@1' },
   algorithms: { 'court-offset-and-cuts': {
-    version: 1, settings: numberSettings({ cutPeriodUs: { defaultValue: 66_000, min: 1, max: 1_000_000, integer: true } }),
+    version: 1, title: 'Court offsets and cut detection', settings: numberSettings({
+      cutPeriodUs: { defaultValue: 66_000, min: 1, max: 1_000_000, integer: true, label: 'Cut sample period (µs)' },
+    }),
   } },
 });
 

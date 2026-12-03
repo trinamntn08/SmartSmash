@@ -1,17 +1,19 @@
 import { defineNode, noSettings } from '../define-node.js';
 import { indexedFrames, type RecordingProvider } from '../host.js';
+import { courtUnavailable } from './reasons.js';
 
 export const courtFit = defineNode.contract({
-  id: 'court.fit', version: 1, inputs: { frames: { schema: 'frame-plan@1' } },
+  id: 'court.fit', version: 1, title: 'Fit court', inputs: { frames: { schema: 'frame-plan@1' } },
   output: { port: 'fit', schema: 'court-fit@1' },
-  algorithms: { 'active-court-lines': { version: 1, settings: noSettings } },
+  algorithms: { 'active-court-lines': { version: 1, title: 'Court-line fitting', settings: noSettings } },
 });
 
 export const net = defineNode.contract({
-  id: 'net.detect', version: 1, inputs: { court: { schema: 'court-fit@1' } }, output: { port: 'net', schema: 'net-evidence@1' },
+  id: 'net.detect', version: 1, title: 'Detect net', inputs: { court: { schema: 'court-fit@1' } },
+  output: { port: 'net', schema: 'net-evidence@1' },
   algorithms: {
-    'court-guided-net': { version: 1, settings: noSettings },
-    'projected-net': { version: 1, settings: noSettings },
+    'court-guided-net': { version: 1, title: 'Post and tape detection', settings: noSettings },
+    'projected-net': { version: 1, title: 'Court geometry projection', settings: noSettings },
   },
 });
 
@@ -20,8 +22,7 @@ export function courtFitStage(recording: RecordingProvider) {
     async 'active-court-lines'({ frames: plan }, _params, { signal }) {
       const host = recording();
       const result = await host.fitCourt(indexedFrames(host.frames, plan.court), signal);
-      return result.status === 'detected' ? { status: 'ok', value: result }
-        : { status: 'insufficient-evidence', reason: result.reason, code: result.reason };
+      return result.status === 'detected' ? { status: 'ok', value: result } : courtUnavailable(result.reason);
     },
   });
 }

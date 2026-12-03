@@ -175,6 +175,8 @@
 .pipeline-field { display: grid; gap: .25rem; color: #d7e5eb; }
 .pipeline-field select, .pipeline-field input { width: 100%; }
 .pipeline-field input[type=checkbox] { width: auto; justify-self: start; }
+.pipeline-field input[aria-invalid=true] { border-color: #f38e86; }
+.pipeline-field small[role=alert] { color: #ffa99a; }
 .pipeline-port-list { padding-top: .55rem; border-top: 1px solid var(--line); display: grid; gap: .45rem; }
 .pipeline-port-list h4 { font-size: .82rem; }
 .pipeline-inspector-port { display: grid; gap: .2rem; }

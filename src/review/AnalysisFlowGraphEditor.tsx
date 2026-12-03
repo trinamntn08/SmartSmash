@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { readFlowGraph, type FlowGraph, type FlowNode, type Json, type VersionRef } from '../flow';
 import { fullBadmintonFlow, nearSideFlow, type FlowNodeOption } from '../analysis/badminton';
+import { saveFlowJson } from './save-json';
 
 const contractLabels: Readonly<Record<string, string>> = {
   'recording.input': 'Recording', 'frames.plan': 'Frame sampling', 'court.fit': 'Court fit',
@@ -13,6 +14,7 @@ const contractLabels: Readonly<Record<string, string>> = {
 const fieldLabels: Readonly<Record<string, string>> = {
   cutPeriodUs: 'Cut sample period (µs)', periodUs: 'Frame sample period (µs)',
   shuttlePeriodUs: 'Shuttle sample period (µs)', scoreThreshold: 'Person score threshold', maxResults: 'Maximum person boxes',
+  fallbackPeriodUs: 'Sample period without a shuttle plan (µs)',
 };
 
 const algorithmLabels: Readonly<Record<string, string>> = {
@@ -28,15 +30,6 @@ const identifierLabel = (id: string) => {
 
 export const flowNodeLabel = (id: string) => Object.hasOwn(contractLabels, id) ? contractLabels[id] : identifierLabel(id);
 export const flowAlgorithmLabel = (id: string) => Object.hasOwn(algorithmLabels, id) ? algorithmLabels[id] : identifierLabel(id);
-
-export function saveFlowJson(name: string, value: unknown) {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 0);
-}
 
 function ParameterInput({ name, value, defaultValue, onChange }: {
   readonly name: string;

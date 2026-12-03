@@ -21,6 +21,14 @@ When `context.inputUpdates` is available, iterate `context.inputUpdates(port)` t
 
 An aggregate node can provide a synchronous `preview(inputs, params, context)` in its implementation options. It receives the latest available values on its connected ports once the required inputs have values. Return `undefined` until the inputs support a preview. Returning a value starts the node's inspection span and exposes that value while other inputs finish. Changes to wired evidence refresh the preview. The final algorithm uses settled inputs and its result is eligible for caching. A rerun served entirely from cache skips preview execution.
 
+## Build an editor
+
+The engine carries what a graph editor shows, so the editor keeps no tables of its own.
+
+- A node declaration and each of its algorithms accept a `title`. `numberSettings` accepts a `label` beside each parameter's default and range, and the returned reader exposes the table as `settings.parameters`.
+- `connectionIssue(graph, registry, from, to)` checks that the endpoints and contract versions exist, the ports have matching schemas, and the new edge would introduce no cycle. A `null` result means these checks passed.
+- Replace any existing edge into the destination port when applying the edit. For a rewire, remove the old edge as well. Check the resulting edge count against `flowLimits.edges`. `readFlowGraph` enforces this limit and `flowLimits.nodes` when reading the finished graph.
+
 ## Declare a node before its code
 
 `defineNode.contract({...})` declares a node's ID, version, ports, and each algorithm's version and settings. Call the contract's `implement` with one `run` function per algorithm to get a runnable definition. `compileFlow` accepts a registry of contracts, so an editor can list and validate nodes before the services they need exist.

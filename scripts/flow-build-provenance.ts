@@ -8,6 +8,22 @@ import { smartFlowYoloPaths } from './rd/smartflow-yolo-server.ts';
 const moduleId = 'virtual:smartsmash-flow-build';
 const resolvedId = `\0${moduleId}`;
 
+/** The runtime packages a run's provenance names, mapped to their entries in the lockfile. */
+const provenancePackages = { decoder: 'mp4box', detectorRuntime: '@mediapipe/tasks-vision' } as const;
+
+/** Read the installed versions from the lockfile, so provenance follows a dependency update without an edit. */
+export function installedVersions(root: string): Record<keyof typeof provenancePackages, string> {
+  const lock = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')) as {
+    packages?: Record<string, { version?: string } | undefined>;
+  };
+  const version = (name: string) => {
+    const found = lock.packages?.[`node_modules/${name}`]?.version;
+    if (!found) throw new Error(`package-lock.json has no installed version for ${name}.`);
+    return found;
+  };
+  return { decoder: version(provenancePackages.decoder), detectorRuntime: version(provenancePackages.detectorRuntime) };
+}
+
 export function flowBuildProvenance(): Plugin {
   let root: string;
   return {
@@ -34,7 +50,9 @@ export function flowBuildProvenance(): Plugin {
       const yoloModels = Object.fromEntries((['pose', 'shuttle'] as const).flatMap(kind => statSync(paths[kind], { throwIfNoEntry: false })?.isFile()
         ? [[kind, { name: basename(paths[kind]), sha256: createHash('sha256').update(readFileSync(paths[kind])).digest('hex') }]]
         : []));
-      return `export const flowBuild = ${JSON.stringify({ revision, sourceCodeSha256: hash.digest('hex'), yoloModels })};`;
+      return `export const flowBuild = ${JSON.stringify({
+        revision, sourceCodeSha256: hash.digest('hex'), yoloModels, packages: installedVersions(root),
+      })};`;
     },
     handleHotUpdate({ server, file, modules }) {
       const local = relative(root, file).replaceAll('\\', '/');

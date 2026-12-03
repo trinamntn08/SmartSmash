@@ -188,6 +188,115 @@ test('can cancel naming a workflow and download it when local storage is full', 
   await expect(workflows).toContainText('Custom graph');
 });
 
+test('undoes a workflow, an opened workspace or an imported graph that replaced a custom graph', async ({ page }) => {
+  await page.goto('/rd-pipeline.html');
+  const selected = workflowButton(page);
+  const graph = page.getByRole('region', { name: 'Pipeline graph', exact: true });
+  const nodes = graph.locator('[data-node-id]');
+  const source = graph.locator('[data-node-id="recording"]');
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  const redo = page.getByRole('button', { name: 'Redo', exact: true });
+  await expect(undo).toBeDisabled();
+  await expect(redo).toBeDisabled();
+
+  await page.getByRole('button', { name: 'Remove node', exact: true }).click();
+  const presetPosition = await source.getAttribute('style');
+  const heading = (await source.getByRole('button', { name: 'Select Open recording – Local H.264 (recording)', exact: true }).boundingBox())!;
+  await page.mouse.move(heading.x + heading.width / 2, heading.y + heading.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(heading.x + heading.width / 2 + 60, heading.y + heading.height / 2 + 40, { steps: 4 });
+  await page.mouse.up();
+  await expect(source).not.toHaveAttribute('style', presetPosition!);
+  const customPosition = (await source.getAttribute('style'))!;
+  async function expectCustomGraph() {
+    await expect(selected).toContainText('Custom graph');
+    await expect(nodes).toHaveCount(nearSideFlow.nodes.length - 1);
+    await expect(graph.locator('[data-node-id="replay"]')).toHaveCount(0);
+    await expect(source).toHaveAttribute('style', customPosition);
+  }
+  await expectCustomGraph();
+
+  await selectWorkflow(page, 'Full badminton');
+  await expect(selected).toContainText('Full badminton');
+  await expect(nodes).toHaveCount(fullBadmintonFlow.nodes.length);
+  await undo.click();
+  await expectCustomGraph();
+  await redo.click();
+  await expect(selected).toContainText('Full badminton');
+  await expect(nodes).toHaveCount(fullBadmintonFlow.nodes.length);
+  await expect(redo).toBeDisabled();
+  await selected.press('Control+z');
+  await expectCustomGraph();
+  await page.reload();
+  await expectCustomGraph();
+  await expect(undo).toBeDisabled();
+
+  await openWorkspace(page, preset);
+  await expect(nodes).toHaveCount(preset.nodes.length);
+  await undo.click();
+  await expectCustomGraph();
+  await expect(undo).toBeDisabled();
+  await redo.click();
+  await expect(nodes).toHaveCount(preset.nodes.length);
+  await undo.click();
+  await expectCustomGraph();
+
+  await importGraph(page, 'Sampling comparison.json', preset);
+  await expect(selected).toContainText('Sampling comparison');
+  await expect(nodes).toHaveCount(preset.nodes.length);
+  await undo.click();
+  await expectCustomGraph();
+});
+
+test('reports an unreadable number in the step inspector and keeps the graph value', async ({ page }) => {
+  await page.goto('/rd-pipeline.html');
+  const inspector = page.getByRole('region', { name: 'Step inspector' });
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await page.getByRole('region', { name: 'Pipeline graph', exact: true }).locator('[data-node-id="samples"]')
+    .getByRole('button', { name: /^Select Sample frames/ }).press('Enter');
+  const period = inspector.getByRole('spinbutton', { name: 'Frame sample period (µs)' });
+  const message = inspector.getByRole('alert');
+  await expect(period).toHaveValue('166667');
+  await expect(message).toHaveCount(0);
+
+  await period.fill('');
+  await period.press('Enter');
+  await expect(message).toHaveText('Enter a number.');
+  await expect(period).toHaveAttribute('aria-invalid', 'true');
+  await expect(period).toHaveAccessibleDescription('Enter a number.');
+  await period.pressSequentially('1e');
+  await period.press('Tab');
+  await expect(message).toHaveText('Enter a number.');
+  await expect(undo).toBeDisabled();
+  await expect(workflowButton(page)).toContainText('Near-side players');
+  expect((await downloadJson(page, 'Save workspace')).graph).toEqual(nearSideFlow);
+
+  await period.fill('250000');
+  await period.press('Enter');
+  await expect(message).toHaveCount(0);
+  await expect(period).toHaveValue('250000');
+  await expect(period).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(undo).toBeEnabled();
+  await expect(workflowButton(page)).toContainText('Custom graph');
+  const saved: { graph: FlowGraph } = await downloadJson(page, 'Save workspace');
+  expect(saved.graph.nodes.find(({ id }) => id === 'samples')?.params).toEqual({ periodUs: 250_000 });
+  await expect(page.getByText('Graph needs attention', { exact: true })).toHaveCount(0);
+});
+
+test('opening a workspace clears a rejected draft even when the selected field has the same value', async ({ page }) => {
+  await page.goto('/rd-pipeline.html');
+  await page.locator('[data-node-id="samples"]').getByRole('button', { name: /^Select Sample frames/ }).press('Enter');
+  const field = page.getByRole('spinbutton', { name: 'Frame sample period (µs)' });
+  await field.fill('');
+  await field.press('Enter');
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await openWorkspace(page, { workspaceVersion: 1, selection: 'samples', graph: { ...nearSideFlow, id: 'another-workspace' } });
+  await expect(workflowButton(page)).toContainText('Custom graph');
+  await expect(field).toHaveValue('166667');
+  await expect(field).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByText('Enter a number.', { exact: true })).toHaveCount(0);
+});
+
 test('swaps detector algorithms in place and adds a named YOLO branch', async ({ page }) => {
   await page.goto('/rd-pipeline.html');
   await selectWorkflow(page, 'Full badminton');
@@ -200,6 +309,10 @@ test('swaps detector algorithms in place and adds a named YOLO branch', async ({
   const shuttleNode = graph.locator('[data-node-id="shuttle"]');
   await playerNode.getByRole('button', { name: /^Select Detect players/ }).press('Enter');
   await algorithm.selectOption({ label: 'YOLO11n Pose' });
+  await algorithm.press('Control+z');
+  await expect(algorithm).toBeFocused();
+  await expect(algorithm.locator('option:checked')).toHaveText('EfficientDet Lite0 (near-side crop)');
+  await page.keyboard.press('Control+y');
   await expect(inspector.getByRole('heading', { name: 'Detect players – YOLO11n Pose' })).toBeVisible();
   await expect(playerNode).toContainText('YOLO11n Pose');
   await expect(inspector.getByLabel('frames input')).toHaveValue('samples');
@@ -321,7 +434,11 @@ test('deletes the clicked step and its wires, restores both on undo, and keeps t
   await canvas.getByRole('button', { name: /^Select Open recording/ }).click();
   await page.keyboard.press('Delete');
   await expect(nodes).toHaveCount(1);
-  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled();
+  // The skipped deletion adds no undo step. Undo still restores the workspace that the file replaced.
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(nodes).toHaveCount(3);
+  await expect(fast).toBeVisible();
+  await expect(wires).toHaveCount(1);
 });
 
 test('shows and edits graph connections before loading a recording, then runs the saved workspace', async ({ page }) => {

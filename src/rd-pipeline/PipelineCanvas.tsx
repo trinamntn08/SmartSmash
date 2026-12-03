@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
-import type { Endpoint, FlowGraph, FlowNodeReport } from '../flow';
-import type { FlowNodeOption } from '../analysis/badminton';
+import { flowLimits, type Endpoint, type FlowGraph, type FlowNodeReport } from '../flow';
+import { analysisConnectionIssue, type FlowNodeOption } from '../analysis/badminton';
 import { algorithmLabel, stepLabel, taskLabel } from './step-labels';
 import { navigateMenu } from './menu-keyboard';
-import { connectionIssue, definitionOf, placeNode, sameEndpoint } from './workspace-document';
+import { definitionOf, placeNode, sameEndpoint } from './workspace-document';
 import type { Position, Viewport } from './workspace-document';
 
 const nodeWidth = 188;
@@ -18,7 +18,7 @@ function wire(from: Position, to: Position) {
 
 type Gesture =
   | { kind: 'move'; id: string; origin: Position; start: Position }
-  | { kind: 'pan'; origin: Position; start: Position }
+  | { kind: 'pan'; origin: Viewport; start: Position }
   | { kind: 'wire'; from: Endpoint; previous?: Endpoint; start: Position };
 
 interface CanvasProps {
@@ -45,6 +45,9 @@ export function PipelineCanvas({ graph, catalog, positions, viewport, selected, 
   const insertionPoint = useRef<Position>({ x: 0, y: 0 });
   const active = useRef<Gesture | null>(null);
   const [preview, setPreview] = useState<{ id: string; position: Position } | null>(null);
+  // A pan stays local until the pointer is released, like a node move, so the workspace changes once per drag.
+  const [panPreview, setPanPreview] = useState<Viewport | null>(null);
+  const view = panPreview ?? viewport;
   const [wirePreview, setWirePreview] = useState<{ from: Endpoint; point: Position } | null>(null);
   const [startPort, setStartPort] = useState<Endpoint | null>(null);
 
@@ -61,14 +64,14 @@ export function PipelineCanvas({ graph, catalog, positions, viewport, selected, 
     return { x: node.position.x + (output ? nodeWidth : 0), y: node.position.y + headerHeight + rowHeight * (portIndex + .5) };
   }
 
-  function zoom(factor: number, x?: number, y?: number) {
+  function zoom(factor: number, x?: number, y?: number, apply = onViewport) {
     const bounds = surface.current?.getBoundingClientRect();
     if (!bounds) return;
     const centerX = x ?? bounds.width / 2;
     const centerY = y ?? bounds.height / 2;
-    const scale = Math.min(2, Math.max(.25, viewport.scale * factor));
-    const ratio = scale / viewport.scale;
-    onViewport({ x: centerX - (centerX - viewport.x) * ratio, y: centerY - (centerY - viewport.y) * ratio, scale });
+    const scale = Math.min(2, Math.max(.25, view.scale * factor));
+    const ratio = scale / view.scale;
+    apply({ x: centerX - (centerX - view.x) * ratio, y: centerY - (centerY - view.y) * ratio, scale });
   }
 
   useEffect(() => {
@@ -77,7 +80,12 @@ export function PipelineCanvas({ graph, catalog, positions, viewport, selected, 
     function wheel(event: WheelEvent) {
       event.preventDefault();
       const bounds = element!.getBoundingClientRect();
-      zoom(event.deltaY < 0 ? 1.12 : 1 / 1.12, event.clientX - bounds.left, event.clientY - bounds.top);
+      // Zooming in the middle of a pan restarts the drag from the zoomed view, and both are committed on release.
+      zoom(event.deltaY < 0 ? 1.12 : 1 / 1.12, event.clientX - bounds.left, event.clientY - bounds.top,
+        active.current?.kind === 'pan' ? (origin) => {
+          active.current = { kind: 'pan', origin, start: { x: event.clientX, y: event.clientY } };
+          setPanPreview(origin);
+        } : onViewport);
     }
     element.addEventListener('wheel', wheel, { passive: false });
     return () => element.removeEventListener('wheel', wheel);
@@ -105,12 +113,12 @@ export function PipelineCanvas({ graph, catalog, positions, viewport, selected, 
   function coordinates({ clientX, clientY }: { clientX: number; clientY: number }): Position {
     const canvas = surface.current!;
     const bounds = canvas.getBoundingClientRect();
-    return { x: (clientX - bounds.left + canvas.scrollLeft - viewport.x) / viewport.scale,
-      y: (clientY - bounds.top + canvas.scrollTop - viewport.y) / viewport.scale };
+    return { x: (clientX - bounds.left + canvas.scrollLeft - view.x) / view.scale,
+      y: (clientY - bounds.top + canvas.scrollTop - view.y) / view.scale };
   }
 
   function openStepMenu(clientX: number, clientY: number) {
-    if (graph.nodes.length >= 64) { onMessage('A graph supports up to 64 steps.'); return; }
+    if (graph.nodes.length >= flowLimits.nodes) { onMessage(`A graph supports up to ${flowLimits.nodes} steps.`); return; }
     insertionPoint.current = coordinates({ clientX, clientY });
     surface.current!.focus({ preventScroll: true });
     const menu = stepMenu.current!;
@@ -118,6 +126,10 @@ export function PipelineCanvas({ graph, catalog, positions, viewport, selected, 
     menu.style.left = `${Math.max(4, Math.min(clientX, document.documentElement.clientWidth - menu.offsetWidth - 4))}px`;
     menu.style.top = `${Math.max(4, Math.min(clientY, window.innerHeight - menu.offsetHeight - 4))}px`;
     menu.querySelector('button')?.focus();
+  }
+
+  function pannedViewport({ origin, start }: Extract<Gesture, { kind: 'pan' }>, event: PointerEvent): Viewport {
+    return { ...origin, x: origin.x + event.clientX - start.x, y: origin.y + event.clientY - start.y };
   }
 
   function movedPosition(gesture: Extract<Gesture, { kind: 'move' }>, event: PointerEvent) {
@@ -128,10 +140,8 @@ export function PipelineCanvas({ graph, catalog, positions, viewport, selected, 
   function updateGesture(event: PointerEvent) {
     const gesture = active.current;
     if (!gesture) return;
-    const x = event.clientX - gesture.start.x;
-    const y = event.clientY - gesture.start.y;
     if (gesture.kind === 'move') setPreview({ id: gesture.id, position: movedPosition(gesture, event) });
-    else if (gesture.kind === 'pan') onViewport({ ...viewport, x: gesture.origin.x + x, y: gesture.origin.y + y });
+    else if (gesture.kind === 'pan') setPanPreview(pannedViewport(gesture, event));
     else setWirePreview({ from: gesture.from, point: coordinates(event) });
   }
 
@@ -142,6 +152,9 @@ export function PipelineCanvas({ graph, catalog, positions, viewport, selected, 
     if (gesture.kind === 'move') {
       const position = movedPosition(gesture, event);
       if (position.x !== gesture.origin.x || position.y !== gesture.origin.y) onMove(gesture.id, position);
+    } else if (gesture.kind === 'pan') {
+      const next = pannedViewport(gesture, event);
+      if (next.x !== viewport.x || next.y !== viewport.y || next.scale !== viewport.scale) onViewport(next);
     } else if (gesture.kind === 'wire') {
       const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-input-port]');
       const node = target?.dataset.portNode;
@@ -161,6 +174,7 @@ export function PipelineCanvas({ graph, catalog, positions, viewport, selected, 
   function resetGesture() {
     active.current = null;
     setPreview(null);
+    setPanPreview(null);
     setWirePreview(null);
   }
 
@@ -202,7 +216,14 @@ export function PipelineCanvas({ graph, catalog, positions, viewport, selected, 
       ArrowUp: { x: 0, y: 45 }, ArrowDown: { x: 0, y: -45 } };
     if (Object.hasOwn(pan, event.key)) {
       event.preventDefault();
-      onViewport({ ...viewport, x: viewport.x + pan[event.key].x, y: viewport.y + pan[event.key].y });
+      const { x, y } = pan[event.key];
+      const shifted = (position: Viewport) => ({ ...position, x: position.x + x, y: position.y + y });
+      const gesture = active.current;
+      if (gesture?.kind === 'pan') {
+        active.current = { ...gesture, origin: shifted(gesture.origin) };
+        setPanPreview(shifted(view));
+      }
+      onViewport(shifted(viewport));
     }
   }
 
@@ -210,14 +231,14 @@ export function PipelineCanvas({ graph, catalog, positions, viewport, selected, 
   const activePort = wirePreview?.from ?? startPort;
   return <div className="pipeline-canvas-wrap">
     <div ref={surface} className="pipeline-canvas" aria-label="Graph canvas" tabIndex={0} role="group"
-      onPointerDown={(event) => begin(event, { kind: 'pan', origin: viewport, start: { x: event.clientX, y: event.clientY } })}
+      onPointerDown={(event) => begin(event, { kind: 'pan', origin: view, start: { x: event.clientX, y: event.clientY } })}
       onPointerMove={updateGesture} onPointerUp={finishGesture} onPointerCancel={resetGesture} onLostPointerCapture={resetGesture}
       onKeyDown={keyboard} onContextMenu={(event) => {
         event.preventDefault();
         openStepMenu(event.clientX, event.clientY);
       }}
-      style={{ backgroundSize: `${20 * viewport.scale}px ${20 * viewport.scale}px`, backgroundPosition: `${viewport.x}px ${viewport.y}px` }}>
-      <div className="pipeline-world" style={{ transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.scale})` }}>
+      style={{ backgroundSize: `${20 * view.scale}px ${20 * view.scale}px`, backgroundPosition: `${view.x}px ${view.y}px` }}>
+      <div className="pipeline-world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}>
         <svg className="pipeline-wires" aria-hidden="true">
           {graph.edges.map(({ from, to }, index) => {
             const start = anchor(from, true);
@@ -249,7 +270,7 @@ export function PipelineCanvas({ graph, catalog, positions, viewport, selected, 
               const input = inputs[row];
               const target = input && { node: node.id, port: input[0] };
               const existing = target && graph.edges.find((edge) => sameEndpoint(edge.to, target));
-              const compatible = target && activePort && !connectionIssue(graph, catalog, activePort, target);
+              const compatible = target && activePort && !analysisConnectionIssue(graph, activePort, target);
               return <div key={row} className="pipeline-port-row">
                 {input && target && <button type="button" className="pipeline-port pipeline-input-port" data-input-port={target.port}
                   data-port-node={node.id} data-connected={Boolean(existing)} data-compatible={Boolean(compatible)}
@@ -285,7 +306,7 @@ export function PipelineCanvas({ graph, catalog, positions, viewport, selected, 
     </div>
     <div className="pipeline-canvas-tools" aria-label="Graph view controls">
       <button type="button" aria-label="Zoom out" onClick={() => zoom(1 / 1.2)}>−</button>
-      <output>{Math.round(viewport.scale * 100)}%</output>
+      <output>{Math.round(view.scale * 100)}%</output>
       <button type="button" aria-label="Zoom in" onClick={() => zoom(1.2)}>+</button>
       <button type="button" onClick={fit}>Fit graph</button>
     </div>

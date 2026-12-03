@@ -4,6 +4,7 @@ import type {
 import { defineNode, noSettings as settings } from '../define-node.js';
 import { referencedTracks, type AutomaticReplayHost } from '../host.js';
 import { replayInputs, replayOutput } from '../replay-ports.js';
+import { courtUnavailable } from './reasons.js';
 
 interface ReplayFailure {
   readonly kind: 'court-error' | 'players-error' | 'active-play-error';
@@ -38,8 +39,7 @@ export function automaticReplayStages(
           stageSignal, { kind: 'court-error' }, async () => {
             const result = await host.detectCourt(stageSignal);
             send({ kind: 'court', result }, stageSignal);
-            return result.status === 'detected' ? { status: 'ok', value: result }
-              : { status: 'insufficient-evidence', reason: result.reason, code: result.reason };
+            return result.status === 'detected' ? { status: 'ok', value: result } : courtUnavailable(result.reason);
           },
         ),
       } } }),

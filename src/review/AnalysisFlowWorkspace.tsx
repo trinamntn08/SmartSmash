@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createAnalysisFlow } from '../analysis/flow/browser';
 import type { FlowGraph, FlowNodeReport } from '../flow';
-import {
-  nearSideFlow, type FlowNet, type FlowNodeOption, type FlowRun, type PlayerDetectionSample,
-  type PlayerDetectorId, type ShuttleCandidateSample, type ShuttleTrackSample,
-} from '../analysis/badminton';
+import { nearSideFlow, type FlowNodeOption, type FlowRun, type PlayerDetectorId } from '../analysis/badminton';
 import { createCourtFrameAligner } from '../analysis/court/court-alignment';
 import { playerMovementAt } from '../analysis/players/player-movement';
-import type { IndexedFrame, Point } from '../measurement/contracts';
+import type { IndexedFrame } from '../measurement/contracts';
 import type { PresentationReviewMedia } from '../media/contracts';
-import { AnalysisFlowGraphEditor, flowAlgorithmLabel, flowNodeLabel, saveFlowJson } from './AnalysisFlowGraphEditor';
+import { AnalysisFlowGraphEditor, flowAlgorithmLabel, flowNodeLabel } from './AnalysisFlowGraphEditor';
 import { FrameViewer } from './FrameViewer';
 import { PlayerAnalytics } from './RallyOverlays';
+import { DetectionOverlay, NetOverlay, ShuttleOverlay } from './flow-overlays';
+import { saveFlowJson } from './save-json';
 import { useRecordingPlayback } from './useRecordingPlayback';
 
 const detectors: readonly PlayerDetectorId[] = ['efficientdet-near-crop', 'efficientdet-full-frame'];
@@ -26,53 +25,6 @@ function detectorNode(graph: FlowGraph) {
   const replayDetector = graph.edges.find(({ to }) => to.node === replay?.id && to.port === 'detections')?.from.node;
   const nodes = graph.nodes.filter(({ contract }) => contract.id === 'player.detect');
   return nodes.find(({ id }) => id === replayDetector) ?? nodes[0];
-}
-
-export function DetectionOverlay({ sample, width, height }: {
-  readonly sample: PlayerDetectionSample;
-  readonly width: number;
-  readonly height: number;
-}) {
-  return <svg className="flow-box-overlay" role="img" aria-label={`${sample.boxes.length} ${sample.boxes.length === 1 ? 'person box' : 'person boxes'}`}
-    data-frame-id={sample.frameId} viewBox={`0 0 ${width} ${height}`}>
-    {sample.boxes.map(({ x, y, width: boxWidth, height: boxHeight, score, eligible }, index) =>
-      <rect key={index} className={eligible ? undefined : 'flow-box-excluded'}
-        x={x} y={y} width={boxWidth} height={boxHeight} vectorEffect="non-scaling-stroke">
-        <title>{Math.round(score * 100)}% confidence{eligible ? '' : ', excluded from tracking'}</title>
-      </rect>)}
-  </svg>;
-}
-
-export function NetOverlay({ net, offset, width, height }: {
-  readonly net: FlowNet;
-  readonly offset: Point | null | undefined;
-  readonly width: number;
-  readonly height: number;
-}) {
-  const points = net.points.map(({ x, y }) => `${x + (offset?.x ?? 0)},${y + (offset?.y ?? 0)}`).join(' ');
-  return <svg className="flow-net-overlay" role="img" viewBox={`0 0 ${width} ${height}`}
-    aria-label={net.kind === 'observed' ? 'Observed net' : 'Estimated net'}>
-    <polyline className={net.kind === 'estimated' ? 'flow-net-estimated' : undefined}
-      points={points} vectorEffect="non-scaling-stroke" />
-  </svg>;
-}
-
-export function ShuttleOverlay({ candidates, track, width, height }: {
-  readonly candidates: ShuttleCandidateSample | undefined;
-  readonly track: ShuttleTrackSample | undefined;
-  readonly width: number;
-  readonly height: number;
-}) {
-  const point = track?.point;
-  const rows = candidates?.candidates ?? [];
-  if (!rows.length && !point) return null;
-  return <svg className="flow-shuttle-overlay" role="img" viewBox={`0 0 ${width} ${height}`}
-    data-frame-id={track?.frameId ?? candidates?.frameId}
-    aria-label={`${rows.length} shuttle ${rows.length === 1 ? 'candidate' : 'candidates'}${point ? ' and tracked shuttle' : ''}`}>
-    {rows.map(({ point: candidate, strength }, index) => <circle key={index} cx={candidate.x} cy={candidate.y} r={5}
-      vectorEffect="non-scaling-stroke"><title>Candidate score {strength.toFixed(2)}</title></circle>)}
-    {point && <circle className="flow-shuttle-track" cx={point.x} cy={point.y} r={8} vectorEffect="non-scaling-stroke" />}
-  </svg>;
 }
 
 const timeLabel = (timeUs: number) => `${(timeUs / 1_000_000).toFixed(3)} s`;

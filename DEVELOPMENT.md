@@ -75,7 +75,7 @@ Open **Analysis workflow** to choose **Near-side players**, **Full badminton**, 
 
 You can edit the graph before loading a recording. Right-click where you want a step in the **Pipeline graph** and choose it from the list. Connect an output to a compatible input by dragging between ports or choosing the connection in the inspector. To remove a step and its connections, click the step and press **Delete**. **Undo** restores both.
 
-Use **File → Save workspace** to include the graph, node positions, selected step, pan, zoom and panel layout in one file. **File → Open workspace** also accepts existing SmartSmash graph JSON.
+Use **File → Save workspace** to include the graph, node positions, selected step, pan, zoom and panel layout in one file. **File → Open workspace** also accepts existing SmartSmash graph JSON. If opening a workspace, importing a graph or choosing a workflow replaces an edit you need, use **Undo** to restore the previous graph and node positions during the same session.
 
 Choose **File → Open recording…**, select a local AVC recording and click **Run analysis**. The same button changes to **Cancel analysis** during the run. After the run ends, **File → Export diagnostics** saves each step’s status and timing. Gantt time is measured from the start of analysis, and the video timeline uses the recording’s presentation time. [SmartFlow plan](docs/plans/rd-pipeline-builder.md)
 
@@ -93,7 +93,7 @@ Select **Full badminton** under **Analysis workflow** to see both detector steps
 | Detect shuttle | Bright motion or YOLO11s shuttle |
 | Find contact candidates | YOLO pose motion, YOLO shuttle flight, or YOLO pose + shuttle |
 
-For contact experiments, choose **Find contact candidates** with the desired algorithm in **Choose a step**, click **Add node**, and connect its **frames** input to the **Sample frames** output (`samples.plan` in the presets) in the inspector. Run the graph and select the new node to review possible contact times. Player and shuttle detection also work as parallel branches when you add a second algorithm and give it the same inputs.
+For contact experiments, choose **Find contact candidates** with the desired algorithm in **Choose a step**, click **Add node**, and connect its **frames** input to the **Sample frames** output (`samples.plan` in the presets) in the inspector. Run the graph and select the new node to review possible contact times. When the connected frame plan has no shuttle samples, as in **Near-side players**, the step samples the recording itself at its **Sample period without a shuttle plan (µs)** setting, 32,000 by default. Player and shuttle detection also work as parallel branches when you add a second algorithm and give it the same inputs.
 
 SmartFlow looks for the YOLO Python environment and checkpoints in `.tmp/yolo-contact-lab/{.venv,models}` or the [YOLO experiment setup](#yolo-contact-experiments). To use a different installation, set `SMARTSMASH_YOLO_PYTHON`, `SMARTSMASH_YOLO_POSE_MODEL` or `SMARTSMASH_YOLO_SHUTTLE_MODEL` before launching SmartFlow. Only the selected checkpoints need to be installed. The local process runs inference on the graph's sampled frames.
 

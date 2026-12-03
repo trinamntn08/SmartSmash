@@ -1,31 +1,29 @@
-import { useLayoutEffect, useState } from 'react';
-import { defaultDocument, readWorkspace } from './workspace-document';
-
-const storageKey = 'smartsmash.smartflow.workspace';
-
-function restoreWorkspace() {
-  try {
-    const saved = window.localStorage.getItem(storageKey);
-    return { workspace: saved === null ? defaultDocument() : readWorkspace(JSON.parse(saved), 'autosave'), issue: '' };
-  } catch {
-    return { workspace: defaultDocument(), issue: 'SmartFlow could not restore the last workspace. The near-side preset is open.' };
-  }
-}
+import { useEffect, useLayoutEffect, useReducer, useState } from 'react';
+import { changeWorkspace, openHistory } from './workspace-history';
+import { restoreWorkspace, workspaceSaver } from './workspace-storage';
 
 export function useRememberedWorkspace() {
   const [initial] = useState(restoreWorkspace);
-  const [workspace, setWorkspace] = useState(initial.workspace);
+  const [history, change] = useReducer(changeWorkspace, initial.workspace, openHistory);
   const [storageIssue, setStorageIssue] = useState(initial.issue);
+  const [saver] = useState(() => workspaceSaver(initial.lastEdit, setStorageIssue));
+  const { workspace } = history;
 
+  // Schedule during commit so every workspace on screen is either saved or pending when the page goes away.
   useLayoutEffect(() => {
-    if (workspace === initial.workspace) return;
-    try {
-      window.localStorage.setItem(storageKey, JSON.stringify(workspace));
-      setStorageIssue('');
-    } catch {
-      setStorageIssue('SmartFlow could not remember your changes. Use Save workspace to keep a copy.');
-    }
-  }, [workspace, initial]);
+    if (workspace !== initial.workspace) saver.schedule(workspace);
+  }, [workspace, initial, saver]);
 
-  return { workspace, setWorkspace, storageIssue };
+  useEffect(() => {
+    const flushWhenHidden = () => { if (document.visibilityState === 'hidden') saver.flush(); };
+    window.addEventListener('pagehide', saver.flush);
+    document.addEventListener('visibilitychange', flushWhenHidden);
+    return () => {
+      window.removeEventListener('pagehide', saver.flush);
+      document.removeEventListener('visibilitychange', flushWhenHidden);
+      saver.flush();
+    };
+  }, [saver]);
+
+  return { history, change, storageIssue };
 }

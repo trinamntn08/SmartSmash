@@ -4,6 +4,10 @@ The badminton pipeline uses the public API of the [flow engine](../../flow/READM
 
 The [badminton entry point](index.ts) exports the near-side and full presets, stage catalog, evidence types and replay projection. Implement [BadmintonStageHost](host.ts) for one recording, call `createStageRegistry(() => host)`, then pass the registry, recording context and provenance to `createBadmintonRunner`. The stages call the host for media and inference. Frame alignment, player detection and shuttle detection validate the returned samples against the requested frames. The replay step's ports are listed once in [replay-ports.ts](replay-ports.ts).
 
+For an editor, `analysisFlowCatalog` lists the stage and algorithm titles, ports, parameter defaults, labels and ranges. `analysisConnectionIssue(graph, from, to)` checks the endpoint contracts, port schemas and potential cycle. Apply the graph engine’s edge limit to the final set of connections after a rewire.
+
+`readBranch(run, nodeId)` reads the outputs from a selected step and its upstream steps. For a replay step it reads the outputs wired directly to that step. Pass `true` as its third argument to include the detector and tracker fed by a selected alignment or detection step. It reports `ambiguous` when several share the selection.
+
 For progressive automatic replay, use [automatic.ts](automatic.ts). Supply an `AutomaticReplayHost` and an update callback to `automaticReplayStages`, register those definitions, and run the `automaticReplay` preset with `createBadmintonRunner`. The consumer owns the recording, models and worker lifetimes.
 
 For progressive detection in an editable graph, implement `detectPlayersStream` and publish ordered alignment batches from `prepareFrames`. Pass `{ progressivePlayers: true }` to `createStageRegistry` as its second argument and enable `streaming` in the runner options. Both detector algorithms verify each batch against their connected frame plan.

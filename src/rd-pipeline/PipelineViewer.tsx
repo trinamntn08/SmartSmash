@@ -4,10 +4,11 @@ import type { FlowRun } from '../analysis/badminton';
 import { createCourtFrameAligner } from '../analysis/court/court-alignment';
 import type { PresentationReviewMedia } from '../media/contracts';
 import { stepLabel } from './step-labels';
-import { DetectionOverlay, NetOverlay, ShuttleOverlay } from '../review/AnalysisFlowWorkspace';
+import { DetectionOverlay, NetOverlay, ShuttleOverlay } from '../review/flow-overlays';
 import { FrameViewer } from '../review/FrameViewer';
 import { PipelineResults } from './PipelineResults';
 import { frameMap, playersAt, useBranchArtifacts } from './branch-artifacts';
+import { frameNote, videoSeconds } from './frame-note';
 import { useRecordingPlayback } from '../review/useRecordingPlayback';
 
 export function PipelineViewer({ media, run, selected, visible, resultsHost, resultNode }: {
@@ -106,41 +107,22 @@ export function PipelineViewer({ media, run, selected, visible, resultsHost, res
           const index = framePositions.get(nearest.frameId);
           if (index !== undefined) navigate(index);
         }
-        let frameNote = selectedReport?.reason ?? branchNote;
-        if (!frameNote && playback.playing && selectedNode && selectedNode.contract.id !== 'recording.input') {
-          frameNote = 'Pause to inspect frame details.';
-        }
-        if (!frameNote && inspectingContacts && contactCandidates) {
-          if (!contactCandidates.length) frameNote = 'No contact candidates found.';
-          else if (frame && exactSamples.has(frame.id)) frameNote = 'Possible racket–shuttle contact on this frame.';
-          else frameNote = `${contactCandidates.length} contact ${contactCandidates.length === 1 ? 'candidate' : 'candidates'} in this scan.`;
-        }
-        if (!frameNote && frame && trackingInProgress) {
-          if (inspectingTracker && tracked?.status !== 'tracked') frameNote = 'Collecting detections to identify near-side players.';
-          else if (!showsBoxes && tracked?.status === 'tracked' && frame.presentationUs > tracked.endUs) {
-            frameNote = `Player tracking has reached ${(tracked.endUs / 1_000_000).toFixed(3)} s.`;
-          }
-        }
-        if (!frameNote && frame && (detectorReport?.status === 'running' || detectorReport?.status === 'waiting') && !detection) {
-          const latest = detectorOutput?.at(-1);
-          if (!latest) frameNote = 'Waiting for the first player detection sample.';
-          else if (frame.presentationUs > latest.timeUs) frameNote = `Player detection has reached ${(latest.timeUs / 1_000_000).toFixed(3)} s.`;
-        }
-        if (!frameNote && detection?.offset === null) frameNote = 'Court alignment was unavailable for this sample.';
-        if (!frameNote && detection) frameNote = `${detection.boxes.length} ${detection.boxes.length === 1 ? 'person box' : 'person boxes'} on this frame.`;
-        if (!frameNote && frame && detectorId && !detection) {
-          frameNote = detectorReport?.reason ?? (aligned && players?.some(({ pointPx }) => pointPx)
-            ? 'Player positions are interpolated between tracked samples.' : 'Person boxes are available on detection samples only.');
-        }
-        if (!frameNote && frame && sampleRows && !exactSamples.has(frame.id)) frameNote = 'The selected step has no sample on this frame.';
+        const note = frameNote({
+          stepReason: selectedReport?.reason, branchNote, playing: playback.playing, contract: selectedNode?.contract.id,
+          contactCandidates: contactCandidates?.length, frame, sampleFrameIds: sampleRows && exactSamples, detection,
+          trackingInProgress, trackedEndUs: tracked?.status === 'tracked' ? tracked.endUs : undefined,
+          detectorId, detectorStatus: detectorReport?.status, detectorReason: detectorReport?.reason,
+          latestDetectionUs: detectorOutput?.at(-1)?.timeUs,
+          playersOnFrame: Boolean(aligned && players?.some(({ pointPx }) => pointPx)),
+        });
         return <div className="pipeline-viewer">
           <div className="pipeline-viewer-evidence" data-evidence-node={selectedNode?.id}>
             <strong title={selectedNode?.id}>{selectedNode ? stepLabel(selectedNode) : media.label}</strong>
-            {frame && <span>{(frame.presentationUs / 1_000_000).toFixed(3)} s video time</span>}
+            {frame && <span>{videoSeconds(frame.presentationUs)} s video time</span>}
           </div>
           <div className="pipeline-viewer-notes">
             {playback.failure && <p role="alert">Playback is unavailable. You can still review individual frames.</p>}
-            {frameNote && <p>{frameNote}</p>}
+            {note && <p>{note}</p>}
             {(exactSamples.size > 0 || showBoxNavigation) && <div className="pipeline-sample-actions">
               {showBoxNavigation && <button type="button" disabled={!frame || !boxedSamples?.length || (!playback.playing && showsBoxes)}
                 onClick={navigateToBox}>Nearest frame with boxes</button>}
@@ -160,7 +142,7 @@ export function PipelineViewer({ media, run, selected, visible, resultsHost, res
               }}>
                 <option value="" disabled>Choose a frame</option>
                 {samplePositions.map((index) => <option key={frames[index].id} value={frames[index].id}>
-                  {(frames[index].presentationUs / 1_000_000).toFixed(3)} s · frame {index + 1}
+                  {videoSeconds(frames[index].presentationUs)} s · frame {index + 1}
                 </option>)}
               </select>
             </label> : <p>{selectedReport?.reason ?? (contactCandidates ? 'No contact candidates found.'

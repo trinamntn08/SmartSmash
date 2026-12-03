@@ -1,6 +1,6 @@
-import { compileFlow, type NodeContract } from '../../../flow/index.js';
+import { compileFlow, connectionIssue, type NodeContract } from '../../../flow/index.js';
 import type { RecordingProvider } from '../host.js';
-import type { FlowNodeOption, FlowPortValues } from '../ports.js';
+import type { Endpoint, FlowGraph, FlowNodeOption, FlowPortValues } from '../ports.js';
 import { contactCandidates, contactCandidatesStage } from './contact-candidates.js';
 import { courtFit, courtFitStage, net, netStage } from './court.js';
 import { frameAlignment, frameAlignmentStage, framePlan, recordingInput, recordingStages } from './frames.js';
@@ -32,13 +32,19 @@ export function createStageRegistry(recording: RecordingProvider, { progressiveP
   return new Map(definitions.map((node) => [node.id, node]));
 }
 
-export const analysisFlowCatalog: readonly FlowNodeOption[] = contracts.map(({ id, version, inputs, output, algorithms }) => ({
-  contract: { id, version }, inputs, output, algorithms: Array.from(algorithms, ([id, algorithm]) => ({
-    ref: { id, version: algorithm.version }, defaults: algorithm.settings({}),
+export const analysisFlowCatalog: readonly FlowNodeOption[] = contracts.map(({ id, version, title, inputs, output, algorithms }) => ({
+  contract: { id, version }, title, inputs, output, algorithms: Array.from(algorithms, ([id, algorithm]) => ({
+    ref: { id, version: algorithm.version }, title: algorithm.title,
+    defaults: algorithm.settings({}), parameters: algorithm.settings.parameters ?? {},
   })),
 }));
 
 export function validateAnalysisFlow(input: unknown) {
   const plan = compileFlow(input, contractRegistry);
   return plan.ok ? [] : plan.diagnostics;
+}
+
+/** Check endpoint compatibility and cycles against the badminton stage contracts. */
+export function analysisConnectionIssue(graph: FlowGraph, from: Endpoint, to: Endpoint) {
+  return connectionIssue(graph, contractRegistry, from, to);
 }

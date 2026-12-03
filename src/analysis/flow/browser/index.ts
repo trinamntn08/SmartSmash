@@ -13,10 +13,11 @@ export function createAnalysisFlow(media: PresentationReviewMedia, { inspection 
     progressivePlayers: Boolean(host.detectPlayersStream), progressiveTracking: Boolean(host.openPlayerTracker),
   });
   const { source, frames } = host;
+  const { packages, ...build } = flowBuild;
   const runner = createBadmintonRunner(registry, { source, frames }, {
     qualification: 'development', runtime: 'browser-webcodecs', browser: navigator.userAgent,
-    ...flowBuild, build: 'smartsmash-badminton-flow-v1',
-    decoder: 'mp4box-2.6.0', detectorRuntime: 'mediapipe-tasks-vision-1.2.3',
+    ...build, build: 'smartsmash-badminton-flow-v1',
+    decoder: `mp4box-${packages.decoder}`, detectorRuntime: `mediapipe-tasks-vision-${packages.detectorRuntime}`,
     playerModel: 'efficientdet_lite0_int8.tflite',
     playerModelSha256: '0720bf247bd76e6594ea28fa9c6f7c5242be774818997dbbeffc4da460c723bb',
     tracker: { matcher: defaultPlayerIdentityTuning, maxGroundGapUs },

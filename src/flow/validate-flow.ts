@@ -19,8 +19,8 @@ interface DraftNode<Ports, A extends AlgorithmContract> extends CompiledNode<Por
   readonly rejectedInputs: Set<string>;
 }
 
-const maxNodes = 64;
-const maxEdges = 256;
+/** The largest graph the reader accepts. Editors use the same limits. */
+export const flowLimits = { nodes: 64, edges: 256 } as const;
 const idPattern = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}$/;
 const identifier = (value: unknown): value is string => typeof value === 'string' && idPattern.test(value);
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object'
@@ -45,11 +45,11 @@ function parameters(value: unknown): value is FlowParameters {
 export function readFlowGraph(value: unknown): FlowGraph {
   if (!record(value) || value.schemaVersion !== 1) throw new Error('Choose a graph with schema version 1.');
   if (!identifier(value.id)) throw new Error('The graph needs an ID of letters, digits, dots, hyphens or underscores.');
-  if (!Array.isArray(value.nodes) || value.nodes.length < 1 || value.nodes.length > maxNodes) {
-    throw new Error(`A graph needs 1 to ${maxNodes} nodes.`);
+  if (!Array.isArray(value.nodes) || value.nodes.length < 1 || value.nodes.length > flowLimits.nodes) {
+    throw new Error(`A graph needs 1 to ${flowLimits.nodes} nodes.`);
   }
-  if (!Array.isArray(value.edges) || value.edges.length > maxEdges) {
-    throw new Error(`A graph can have at most ${maxEdges} connections.`);
+  if (!Array.isArray(value.edges) || value.edges.length > flowLimits.edges) {
+    throw new Error(`A graph can have at most ${flowLimits.edges} connections.`);
   }
   const nodes = value.nodes.map((item: unknown): FlowNode => {
     if (!record(item) || !identifier(item.id) || !version(item.contract) || !version(item.algorithm) || !parameters(item.params)) {
@@ -89,6 +89,36 @@ function cycleDiagnostics(unordered: string[], outgoing: ReadonlyMap<string, rea
     diagnostics.push(`Graph connections form a cycle through ${group.join(', ')}.`);
   }
   return diagnostics;
+}
+
+/**
+ * Check the endpoint contracts, port schemas and potential cycle for a proposed edge. A null result means
+ * these checks passed. The editor replaces any existing edge into `to` and checks the resulting edge count.
+ */
+export function connectionIssue<Ports, A extends AlgorithmContract>(
+  graph: FlowGraph, registry: ReadonlyMap<string, NodeContract<Ports, A>>, from: Endpoint, to: Endpoint,
+): string | null {
+  const contractOf = (nodeId: string) => {
+    const node = graph.nodes.find(({ id }) => id === nodeId);
+    const definition = node && registry.get(node.contract.id);
+    return definition?.version === node?.contract.version ? definition : undefined;
+  };
+  const source = contractOf(from.node);
+  const target = contractOf(to.node);
+  const input = target && Object.hasOwn(target.inputs, to.port) ? target.inputs[to.port] : undefined;
+  if (!input || source?.output.port !== from.port || input.schema !== source.output.schema) {
+    return `${from.node}.${from.port} is incompatible with ${to.node}.${to.port}.`;
+  }
+  // The new edge closes a cycle when its source is already downstream of its target.
+  const pending = [to.node];
+  const visited = new Set<string>();
+  for (const id of pending) {
+    if (id === from.node) return `Connecting ${from.node}.${from.port} to ${to.node}.${to.port} forms a cycle.`;
+    if (visited.has(id)) continue;
+    visited.add(id);
+    for (const edge of graph.edges) if (edge.from.node === id) pending.push(edge.to.node);
+  }
+  return null;
 }
 
 /** Check a graph against node contracts. Compiling never runs an algorithm. */

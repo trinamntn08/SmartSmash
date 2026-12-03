@@ -1,39 +1,48 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { Endpoint, FlowGraph, FlowNode, Json } from '../flow';
-import type { FlowNodeArtifact, FlowNodeOption, FlowRun } from '../analysis/badminton';
+import type { FlowNodeArtifact, FlowNodeOption, FlowParameterOption, FlowRun } from '../analysis/badminton';
+import { reportLabels } from './run-labels';
 import { algorithmLabel, stepLabel } from './step-labels';
 import { definitionOf, sameEndpoint } from './workspace-document';
-import { reportLabels } from './ExecutionGantt';
 
-const parameterLabels: Record<string, string> = {
-  cutPeriodUs: 'Cut sample period (µs)', periodUs: 'Frame sample period (µs)', shuttlePeriodUs: 'Shuttle sample period (µs)',
-  scoreThreshold: 'Detection confidence threshold', maxResults: 'Maximum person boxes',
-  maxCandidates: 'Maximum shuttle candidates per frame',
-};
-
-function ParameterField({ name, value, fallback, onChange }: {
+function ParameterField({ name, option, value, fallback, onChange }: {
   readonly name: string;
+  /** The algorithm's rule for this parameter, when it declares one. */
+  readonly option: FlowParameterOption | undefined;
   readonly value: Json;
   readonly fallback: Json;
   readonly onChange: (value: Json) => void;
 }) {
-  const label = parameterLabels[name] ?? name;
+  const label = option?.label ?? name;
+  const numeric = typeof fallback === 'number';
+  const messageId = useId();
   const [invalid, setInvalid] = useState(false);
-  function commit(value: string) {
-    if (typeof fallback === 'string') { onChange(value); return; }
-    if (typeof fallback === 'number') { if (value !== '' && Number.isFinite(Number(value))) onChange(Number(value)); return; }
-    try { onChange(JSON.parse(value) as Json); setInvalid(false); }
-    catch { setInvalid(true); }
+  function commit(entry: string) {
+    if (typeof fallback === 'string') { onChange(entry); return; }
+    let next: Json;
+    if (numeric) {
+      // A number field reports text it cannot read as an empty value.
+      next = entry.trim() === '' ? Number.NaN : Number(entry);
+      if (!Number.isFinite(next)) { setInvalid(true); return; }
+    } else {
+      try { next = JSON.parse(entry) as Json; }
+      catch { setInvalid(true); return; }
+    }
+    setInvalid(false);
+    onChange(next);
   }
-  return <label className="pipeline-field">{label}
-    {typeof fallback === 'boolean' ? <input type="checkbox" checked={Boolean(value)} onChange={(event) => onChange(event.target.checked)} />
-      : <input key={JSON.stringify(value)} defaultValue={typeof value === 'string' || typeof value === 'number' ? value : JSON.stringify(value)}
-        type={typeof fallback === 'number' ? 'number' : 'text'} step="any" aria-invalid={invalid || undefined}
-        onBlur={(event) => commit(event.currentTarget.value)} onKeyDown={(event) => {
-          if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); }
-        }} />}
-    {invalid && <small role="alert">Enter a JSON value.</small>}
-  </label>;
+  return <div className="pipeline-field">
+    <label className="pipeline-field">{label}
+      {typeof fallback === 'boolean' ? <input type="checkbox" checked={Boolean(value)} onChange={(event) => onChange(event.target.checked)} />
+        : <input defaultValue={typeof value === 'string' || typeof value === 'number' ? value : JSON.stringify(value)}
+          type={numeric ? 'number' : 'text'} step="any" min={numeric ? option?.min : undefined} max={numeric ? option?.max : undefined}
+          aria-invalid={invalid || undefined} aria-describedby={invalid ? messageId : undefined}
+          onBlur={(event) => commit(event.currentTarget.value)} onKeyDown={(event) => {
+            if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); }
+          }} />}
+    </label>
+    {invalid && <small id={messageId} role="alert">{numeric ? 'Enter a number.' : 'Enter a JSON value.'}</small>}
+  </div>;
 }
 
 function preview(value: unknown, depth = 0): unknown {
@@ -56,11 +65,13 @@ function ArtifactDetails({ artifact, awaiting }: { readonly artifact?: FlowNodeA
     <pre>{JSON.stringify(preview(outcome.value), null, 2)}</pre></details>;
 }
 
-export function StepInspector({ graph, catalog, selected, run, onEdit, onRemove, onConnect, onDisconnect }: {
+export function StepInspector({ graph, catalog, selected, run, fieldRevision, onEdit, onRemove, onConnect, onDisconnect }: {
   readonly graph: FlowGraph;
   readonly catalog: readonly FlowNodeOption[];
   readonly selected: string | null;
   readonly run: FlowRun | null;
+  /** Resets field drafts when another document or history entry opens, preserving focus in the rest of the inspector. */
+  readonly fieldRevision: number;
   readonly onEdit: (node: FlowNode) => void;
   readonly onRemove: (id: string) => void;
   readonly onConnect: (from: Endpoint, to: Endpoint) => void;
@@ -92,13 +103,15 @@ export function StepInspector({ graph, catalog, selected, run, onEdit, onRemove,
         {!algorithm && <option value={versionKey(node.algorithm)}>{versionKey(node.algorithm)} unavailable</option>}
         {definition.algorithms.map(({ ref }) => <option key={versionKey(ref)} value={versionKey(ref)}>{algorithmLabel(ref.id)}</option>)}
       </select></label>
-      {Object.entries(algorithm?.defaults ?? {}).map(([name, value]) => <ParameterField key={`${node.id}-${node.algorithm.id}-${name}`}
-        name={name} fallback={value} value={Object.hasOwn(node.params, name) ? node.params[name] : value}
-        onChange={(value) => {
-          if (JSON.stringify(value) !== JSON.stringify(node.params[name] ?? algorithm?.defaults[name])) {
-            onEdit({ ...node, params: { ...node.params, [name]: value } });
-          }
-        }} />)}
+      {Object.entries(algorithm?.defaults ?? {}).map(([name, fallback]) => {
+        const value = Object.hasOwn(node.params, name) ? node.params[name] : fallback;
+        const current = JSON.stringify(value);
+        return <ParameterField key={`${fieldRevision}:${node.id}:${node.algorithm.id}:${name}:${current}`}
+          name={name} option={algorithm?.parameters[name]} fallback={fallback} value={value}
+          onChange={(next) => {
+            if (JSON.stringify(next) !== current) onEdit({ ...node, params: { ...node.params, [name]: next } });
+          }} />;
+      })}
       {Object.keys(definition.inputs).length > 0 && <div className="pipeline-port-list">
         <h4>Inputs</h4>
         {Object.entries(definition.inputs).map(([port, specification]) => {

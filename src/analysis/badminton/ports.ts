@@ -1,4 +1,6 @@
-import type { ExecutionContext, FlowNodeArtifact as NodeArtifact, FlowParameters, RunSnapshot, VersionRef } from '../../flow/index.js';
+import type {
+  ExecutionContext, FlowNodeArtifact as NodeArtifact, FlowParameters, NumberSetting, RunSnapshot, VersionRef,
+} from '../../flow/index.js';
 import type { ActivePlayAnalysis, AutomaticCourtResult, AutomaticPlayersResult, ContactEvent, IndexedFrame, PlayerDetection, Point, Quad } from './evidence.js';
 
 export type * from './evidence.js';
@@ -118,11 +120,21 @@ export interface ContactCandidate {
 
 export type FlowSchema = keyof FlowPortValues;
 
+/** A parameter as an editor shows it: its label, default and accepted range. */
+export type FlowParameterOption = NumberSetting;
+
+/** A stage as an editor lists it. A title is absent when the contract declares none, so the editor can name the ID itself. */
 export interface FlowNodeOption {
   readonly contract: VersionRef;
+  readonly title?: string;
   readonly inputs: Readonly<Record<string, { readonly schema: FlowSchema; readonly optional?: true }>>;
   readonly output: { readonly port: string; readonly schema: FlowSchema };
-  readonly algorithms: readonly { readonly ref: VersionRef; readonly defaults: FlowParameters }[];
+  readonly algorithms: readonly {
+    readonly ref: VersionRef;
+    readonly title?: string;
+    readonly defaults: FlowParameters;
+    readonly parameters: Readonly<Record<string, FlowParameterOption>>;
+  }[];
 }
 
 export type FlowNodeArtifact = NodeArtifact<FlowPortValues>;

@@ -3,8 +3,8 @@ import type { FlowPortValues, FlowReplay } from '../ports.js';
 import { replayInputs, replayOutput as output } from '../replay-ports.js';
 
 export const replayOutput = defineNode.contract({
-  id: 'replay.output', version: 1, inputs: replayInputs, output,
-  algorithms: { 'near-side-overlays': { version: 1, settings: noSettings } },
+  id: 'replay.output', version: 1, title: 'Render replay', inputs: replayInputs, output,
+  algorithms: { 'near-side-overlays': { version: 1, title: 'Near-side overlays', settings: noSettings } },
 });
 
 type OverlayInputs = {

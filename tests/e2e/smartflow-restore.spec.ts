@@ -1,6 +1,17 @@
 import { chromium, expect, test, type Page } from '@playwright/test';
+import { nearSideFlow } from '../../src/analysis/badminton';
+import type { WorkspaceDocument } from '../../src/rd-pipeline/workspace-document';
 
 const storageKey = 'smartsmash.smartflow.workspace';
+
+function savedWorkspace(page: Page): Promise<WorkspaceDocument | null> {
+  return page.evaluate((sharedKey) => {
+    const shared = JSON.parse(localStorage.getItem(sharedKey) ?? 'null');
+    const prefix = sharedKey + '.';
+    const other = Object.keys(localStorage).filter((key) => key.startsWith(prefix)).sort().at(-1);
+    return other && other.slice(prefix.length) > (shared?.autosaveRevision ?? '') ? JSON.parse(localStorage.getItem(other)!) : shared;
+  }, storageKey);
+}
 
 async function graphView(page: Page) {
   const graph = page.getByRole('region', { name: 'Pipeline graph', exact: true });
@@ -42,6 +53,8 @@ test('restores the arranged graph at 53% after closing and reopening Chrome', as
     await page.getByRole('separator', { name: 'Resize rows' }).press('ArrowUp');
     await page.getByLabel('Frame viewer display').selectOption('inspector');
     const expected = await graphView(page);
+    // Closing Chrome through Playwright may skip the pagehide of a normal window close, so wait for the delayed save.
+    await expect.poll(async () => (await savedWorkspace(page))?.panels[1]).toBe('inspector');
     await context.close();
     context = await launch();
     const reopened = context.pages()[0];
@@ -72,6 +85,120 @@ test('recovers from an unreadable saved workspace and remembers the next edit', 
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
+test('saves a canvas pan once when the drag ends and keeps a change made just before reload', async ({ page }) => {
+  await page.addInitScript((key) => {
+    const saves: string[] = [];
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (this: Storage, name: string, value: string) {
+      if (name === key || name.startsWith(key + '.')) saves.push(value);
+      setItem.call(this, name, value);
+    };
+    Object.assign(window, { workspaceSaves: saves });
+  }, storageKey);
+  await page.goto('/rd-pipeline.html');
+  const canvas = page.getByRole('group', { name: 'Graph canvas' });
+  const world = canvas.locator('.pipeline-world');
+  const saves = () => page.evaluate(() => (window as unknown as { workspaceSaves: string[] }).workspaceSaves);
+  const box = (await canvas.boundingBox())!;
+  // The lower-left corner of the canvas is clear of the preset's nodes.
+  const start = { x: Math.round(box.x) + 40, y: Math.round(box.y + box.height) - 40 };
+  const drag = async () => {
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(start.x + 120, start.y - 80, { steps: 12 });
+    await expect(world).toHaveCSS('transform', 'matrix(0.75, 0, 0, 0.75, 128, -68)');
+  };
+  await expect(world).toHaveCSS('transform', 'matrix(0.75, 0, 0, 0.75, 8, 12)');
+
+  await drag();
+  await page.keyboard.press('Escape');
+  await expect(world).toHaveCSS('transform', 'matrix(0.75, 0, 0, 0.75, 8, 12)');
+  await page.mouse.up();
+  await expect(world).toHaveCSS('transform', 'matrix(0.75, 0, 0, 0.75, 8, 12)');
+
+  await drag();
+  expect(await saves()).toEqual([]);
+  await page.mouse.up();
+  await expect(world).toHaveCSS('transform', 'matrix(0.75, 0, 0, 0.75, 128, -68)');
+  await expect.poll(saves).toHaveLength(1);
+  expect(JSON.parse((await saves())[0]).viewport).toEqual({ x: 128, y: -68, scale: .75 });
+
+  await canvas.press('ArrowLeft');
+  await page.reload();
+  await expect(world).toHaveCSS('transform', 'matrix(0.75, 0, 0, 0.75, 173, -68)');
+});
+
+test('keeps an arrow-key pan made during a drag after releasing the pointer', async ({ page }) => {
+  await page.goto('/rd-pipeline.html');
+  const canvas = page.getByRole('group', { name: 'Graph canvas' });
+  const world = canvas.locator('.pipeline-world');
+  const box = (await canvas.boundingBox())!;
+  const x = Math.round(box.x) + 40;
+  const y = Math.round(box.y + box.height) - 40;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 120, y - 80);
+  await page.keyboard.press('ArrowLeft');
+  await expect(world).toHaveCSS('transform', 'matrix(0.75, 0, 0, 0.75, 173, -68)');
+  await page.mouse.up();
+  await page.reload();
+  await expect(world).toHaveCSS('transform', 'matrix(0.75, 0, 0, 0.75, 173, -68)');
+});
+
+test('keeps the later graph edit when an older window flushes its pending zoom', async ({ page, context }) => {
+  // Hold this window's debounce until reload so action timing cannot decide which write wins.
+  await page.addInitScript(() => {
+    const timers: Window = window;
+    const schedule = timers.setTimeout.bind(timers);
+    timers.setTimeout = (handler, delay, ...args) => schedule(handler, delay === 300 ? 60_000 : delay, ...args);
+  });
+  await page.goto('/rd-pipeline.html');
+  const legacy = JSON.stringify({ workspaceVersion: 1, graph: nearSideFlow, selection: 'replay', viewport: { x: 4, y: 8, scale: 1 } });
+  await page.evaluate(({ key, value }) => localStorage.setItem(key, value), { key: storageKey, value: legacy });
+  await page.reload();
+  const newer = await context.newPage();
+  await newer.goto('/rd-pipeline.html');
+  await expect(newer.locator('.pipeline-canvas-tools output')).toHaveText('100%');
+  await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
+  await expect(page.locator('.pipeline-canvas-tools output')).toHaveText('120%');
+  await newer.getByRole('button', { name: 'Remove node', exact: true }).click();
+  await expect.poll(async () => (await savedWorkspace(newer))?.graph.nodes.length).toBe(nearSideFlow.nodes.length - 1);
+  await newer.close();
+  await page.reload();
+  await expect(page.locator('[data-node-id]')).toHaveCount(nearSideFlow.nodes.length - 1);
+  await expect(page.locator('[data-node-id="replay"]')).toHaveCount(0);
+  await expect(page.locator('.pipeline-canvas-tools output')).toHaveText('100%');
+  // The next edit consolidates the separate record into the shared slot.
+  await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
+  await page.reload();
+  await expect(page.locator('.pipeline-canvas-tools output')).toHaveText('120%');
+  expect(await page.evaluate((prefix) => Object.keys(localStorage).filter((key) => key.startsWith(prefix)).length, storageKey)).toBe(1);
+});
+
+test('replaces a nearly full saved workspace in place on both delayed save and reload', async ({ page }) => {
+  await page.goto('/rd-pipeline.html');
+  await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
+  await expect.poll(async () => (await savedWorkspace(page))?.graph.nodes.length).toBe(nearSideFlow.nodes.length);
+  // Leave enough space for a revision stamp but not a second copy of this graph.
+  await page.evaluate(() => {
+    let low = 0;
+    let high = 6 * 1024 * 1024;
+    while (low < high) {
+      const size = Math.ceil((low + high) / 2);
+      try { localStorage.setItem('test-fixture', 'x'.repeat(size)); low = size; }
+      catch { high = size - 1; }
+    }
+    localStorage.setItem('test-fixture', 'x'.repeat(Math.max(0, low - 128)));
+  });
+  const remove = page.getByRole('button', { name: 'Remove node', exact: true });
+  await remove.click();
+  await expect.poll(async () => (await savedWorkspace(page))?.graph.nodes.length).toBe(nearSideFlow.nodes.length - 1);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await remove.click();
+  await page.reload();
+  await expect(page.locator('[data-node-id]')).toHaveCount(nearSideFlow.nodes.length - 2);
+});
+
 test('replaces, adds and closes dock panels and restores an older Results layout', async ({ page }) => {
   await page.goto('/rd-pipeline.html');
   await expect(page.getByRole('button', { name: 'Results', exact: true })).toHaveCount(0);
@@ -85,7 +212,7 @@ test('replaces, adds and closes dock panels and restores an older Results layout
   await page.reload();
   await expect(page.getByLabel('Step inspector display')).toHaveValue('inspector');
   await expect(page.getByLabel('Results display')).toHaveCount(0);
-  const saved = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), storageKey);
+  const saved = await savedWorkspace(page);
   await page.getByLabel('Workspace JSON').setInputFiles({
     name: 'previous-results.workspace.json', mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify({ ...saved, layout: 'results' })),

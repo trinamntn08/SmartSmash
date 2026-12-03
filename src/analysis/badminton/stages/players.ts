@@ -3,30 +3,31 @@ import { indexedFrames, referencedTracks, trackFrameIndex, type RecordingProvide
 import type {
   DetectedCourt, FlowContext, FlowNet, FlowParameters, FramePlan, PlayerDetectionSample, PlayerDetectorId, PlayerFrameEvidence,
 } from '../ports.js';
+import { playersUnavailable } from './reasons.js';
 import { publishFrameChunks, sameFrames, verifyBoxes, verifyFrameEvidence } from './verify.js';
 
 const detectorSettings = numberSettings({
-  scoreThreshold: { defaultValue: 0.28, min: 0, max: 1 },
-  maxResults: { defaultValue: 5, min: 1, max: 32, integer: true },
+  scoreThreshold: { defaultValue: 0.28, min: 0, max: 1, label: 'Detection confidence threshold' },
+  maxResults: { defaultValue: 5, min: 1, max: 32, integer: true, label: 'Maximum person boxes' },
 });
 
 export const playerDetect = defineNode.contract({
-  id: 'player.detect', version: 1,
+  id: 'player.detect', version: 1, title: 'Detect players',
   inputs: { frames: { schema: 'frame-plan@1' }, court: { schema: 'court-fit@1' }, evidence: { schema: 'frame-evidence@1' },
     net: { schema: 'net-evidence@1', optional: true } },
   output: { port: 'detections', schema: 'player-detections@1' },
   algorithms: {
-    'efficientdet-near-crop': { version: 1, settings: detectorSettings },
-    'efficientdet-full-frame': { version: 1, settings: detectorSettings },
-    'yolo11n-pose': { version: 1, settings: detectorSettings },
+    'efficientdet-near-crop': { version: 1, title: 'EfficientDet Lite0 (near-side crop)', settings: detectorSettings },
+    'efficientdet-full-frame': { version: 1, title: 'EfficientDet Lite0 (full frame)', settings: detectorSettings },
+    'yolo11n-pose': { version: 1, title: 'YOLO11n Pose', settings: detectorSettings },
   },
 });
 
 export const playerTrack = defineNode.contract({
-  id: 'player.track', version: 1, inputs: { detections: { schema: 'player-detections@1' }, court: { schema: 'court-fit@1' },
+  id: 'player.track', version: 1, title: 'Track players', inputs: { detections: { schema: 'player-detections@1' }, court: { schema: 'court-fit@1' },
     net: { schema: 'net-evidence@1', optional: true } },
   output: { port: 'tracks', schema: 'player-tracks@1' },
-  algorithms: { 'near-side-identity': { version: 1, settings: noSettings } },
+  algorithms: { 'near-side-identity': { version: 1, title: 'Near-side identity matching', settings: noSettings } },
 });
 
 /**
@@ -104,16 +105,19 @@ export function playerStages(recording: RecordingProvider, progressivePlayers: b
     playerTrack.implement({
       async 'near-side-identity'({ detections, court, net }, _params, { inputUpdates, publishPartial }) {
         const host = recording();
-        const startUs = host.frames[0].presentationUs;
-        const endUs = host.frames.at(-1)!.presentationUs;
-        if (endUs - startUs < 750_000) return {
+        const startUs = host.frames[0]?.presentationUs;
+        const endUs = host.frames.at(-1)?.presentationUs;
+        if (startUs === undefined || endUs === undefined || endUs - startUs < 750_000) return {
           status: 'insufficient-evidence', code: 'insufficient-evidence', reason: 'The recording is too short to track players.',
         };
         const trackingCourt = courtWithNet(court, net);
         let result;
         if (inputUpdates && host.openPlayerTracker) {
           const tracker = host.openPlayerTracker(trackingCourt, startUs);
-          if (!tracker) return { status: 'insufficient-evidence', reason: 'insufficient-evidence', code: 'insufficient-evidence' };
+          if (!tracker) return {
+            status: 'insufficient-evidence', code: 'insufficient-evidence',
+            reason: 'Player tracking could not start with the fitted court.',
+          };
           const references = trackFrameIndex(host.frames);
           let consumed = 0;
           let hasPreview = false;
@@ -140,7 +144,7 @@ export function playerStages(recording: RecordingProvider, progressivePlayers: b
           if (inputUpdates) for await (const prefix of inputUpdates('detections')) detections = prefix;
           result = host.trackPlayers(trackingCourt, detections.filter(({ offset }) => offset !== null), startUs, endUs);
         }
-        if (result.status !== 'tracked') return { status: 'insufficient-evidence', reason: result.reason, code: result.reason };
+        if (result.status !== 'tracked') return playersUnavailable(result.reason);
         return { status: 'ok', value: referencedTracks(host.frames, result) };
       },
     }, progressiveTracking ? { streamInput: 'detections', lightweight: true } : undefined),

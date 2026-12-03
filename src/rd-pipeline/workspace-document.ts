@@ -17,6 +17,8 @@ export interface WorkspaceDocument extends GraphLayout {
 }
 
 export const initialViewport: Viewport = { x: 8, y: 12, scale: .75 };
+/** Lowest and highest position of each dock divider, in percent of the space its two sides share. */
+export const dividerBounds = { column: [27, 73], row: [30, 75] } as const;
 const defaultPanels: readonly Display[] = ['graph', 'viewer', 'gantt', 'inspector'];
 const nearSidePositions: Readonly<Record<string, Position>> = {
   recording: { x: 16, y: 20 }, samples: { x: 243, y: 20 }, court: { x: 469, y: 20 },
@@ -60,8 +62,8 @@ export function readWorkspace(input: unknown, source: 'file' | 'autosave' = 'fil
   return {
     ...defaults, positions, viewport,
     panels: 'layout' in value && value.layout === 'results' && !panels.includes('results') ? [...panels, 'results'] : panels,
-    column: typeof value.column === 'number' && Number.isFinite(value.column) ? bounded(value.column, 27, 73) : defaults.column,
-    row: typeof value.row === 'number' && Number.isFinite(value.row) ? bounded(value.row, 30, 75) : defaults.row,
+    column: typeof value.column === 'number' && Number.isFinite(value.column) ? bounded(value.column, ...dividerBounds.column) : defaults.column,
+    row: typeof value.row === 'number' && Number.isFinite(value.row) ? bounded(value.row, ...dividerBounds.row) : defaults.row,
     selection: value.selection === null || graph.nodes.some(({ id }) => id === value.selection) ? value.selection ?? null : defaults.selection,
   };
 }
@@ -69,22 +71,4 @@ export function readWorkspace(input: unknown, source: 'file' | 'autosave' = 'fil
 export function definitionOf(catalog: readonly FlowNodeOption[], graph: FlowGraph, nodeId: string) {
   const node = graph.nodes.find(({ id }) => id === nodeId);
   return catalog.find(({ contract }) => contract.id === node?.contract.id && contract.version === node.contract.version);
-}
-
-export function connectionIssue(graph: FlowGraph, catalog: readonly FlowNodeOption[], from: Endpoint, to: Endpoint) {
-  const source = definitionOf(catalog, graph, from.node);
-  const target = definitionOf(catalog, graph, to.node);
-  const input = target && Object.hasOwn(target.inputs, to.port) ? target.inputs[to.port] : undefined;
-  if (!input || source?.output.port !== from.port || input.schema !== source.output.schema) {
-    return `${from.node}.${from.port} is incompatible with ${to.node}.${to.port}.`;
-  }
-  const pending = [to.node];
-  const visited = new Set<string>();
-  for (const id of pending) {
-    if (id === from.node) return `Connecting ${from.node}.${from.port} to ${to.node}.${to.port} forms a cycle.`;
-    if (visited.has(id)) continue;
-    visited.add(id);
-    for (const edge of graph.edges) if (edge.from.node === id && !sameEndpoint(edge.to, to)) pending.push(edge.to.node);
-  }
-  return null;
 }

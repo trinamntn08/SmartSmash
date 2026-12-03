@@ -3,30 +3,31 @@ import type { RecordingProvider } from '../host.js';
 import type { ActivePlayAnalysis } from '../ports.js';
 
 export const audioTransients = defineNode.contract({
-  id: 'audio.transients', version: 1, inputs: { source: { schema: 'recording@1' } },
+  id: 'audio.transients', version: 1, title: 'Detect audio transients', inputs: { source: { schema: 'recording@1' } },
   output: { port: 'transients', schema: 'audio-transients@1' },
-  algorithms: { 'aac-transients': { version: 1, settings: noSettings } },
+  algorithms: { 'aac-transients': { version: 1, title: 'AAC transient detection', settings: noSettings } },
 });
 
 export const contactDetect = defineNode.contract({
-  id: 'contact.detect', version: 1, inputs: {
+  id: 'contact.detect', version: 1, title: 'Detect contacts', inputs: {
     flight: { schema: 'shuttle-tracks@1' }, players: { schema: 'player-tracks@1', optional: true },
     audio: { schema: 'audio-transients@1', optional: true },
   }, output: { port: 'events', schema: 'contact-events@1' },
-  algorithms: { 'player-and-audio-turns': { version: 1, settings: noSettings } },
+  algorithms: { 'player-and-audio-turns': { version: 1, title: 'Flight turns, players and audio', settings: noSettings } },
 });
 
 export const rallySegment = defineNode.contract({
-  id: 'rally.segment', version: 1, inputs: {
+  id: 'rally.segment', version: 1, title: 'Segment rallies', inputs: {
     flight: { schema: 'shuttle-tracks@1' }, contacts: { schema: 'contact-events@1', optional: true },
   }, output: { port: 'intervals', schema: 'rally-intervals@1' },
-  algorithms: { 'supported-shuttle-intervals': { version: 1, settings: noSettings } },
+  algorithms: { 'supported-shuttle-intervals': { version: 1, title: 'Shuttle flight intervals', settings: noSettings } },
 });
 
 export const rallyReference = defineNode.contract({
-  id: 'rally.reference', version: 1, inputs: { source: { schema: 'recording@1' }, court: { schema: 'court-fit@1' } },
+  id: 'rally.reference', version: 1, title: 'Estimate active play',
+  inputs: { source: { schema: 'recording@1' }, court: { schema: 'court-fit@1' } },
   output: { port: 'intervals', schema: 'rally-intervals@1' },
-  algorithms: { 'existing-visual-evidence': { version: 1, settings: noSettings } },
+  algorithms: { 'existing-visual-evidence': { version: 1, title: 'Visual active-play analysis', settings: noSettings } },
 });
 
 export function rallyStages(recording: RecordingProvider) {

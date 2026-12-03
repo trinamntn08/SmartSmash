@@ -103,13 +103,19 @@ describe('experimental contact candidates', () => {
     const planned = [frames[1], frames[2]];
     const input = { court: [], players: [] };
     const expected = { status: 'ok', value: [{ frameId: frames[2].id, timeUs: frames[2].presentationUs }] };
-    expect(await stage.run({ frames: { ...input, shuttle: planned.map(reference) } }, {}, context)).toEqual(expected);
+    // The runner passes each step its resolved settings, so the fallback period is always present.
+    const defaults = stage.settings({});
+    expect(defaults).toEqual({ fallbackPeriodUs: 32_000 });
+    expect(await stage.run({ frames: { ...input, shuttle: planned.map(reference) } }, defaults, context)).toEqual(expected);
     expect(detectContactCandidates).toHaveBeenCalledWith(planned, mode, context.signal, context.onProgress);
     expect(sampleFrames).not.toHaveBeenCalled();
-    expect(await stage.run({ frames: input }, {}, context)).toEqual(expected);
-    expect(sampleFrames).toHaveBeenCalledWith(32_000);
+    expect(await stage.run({ frames: input }, defaults, context)).toEqual(expected);
+    expect(sampleFrames).toHaveBeenLastCalledWith(32_000);
+    expect(await stage.run({ frames: input }, stage.settings({ fallbackPeriodUs: 200_000 }), context)).toEqual(expected);
+    expect(sampleFrames).toHaveBeenLastCalledWith(200_000);
+    expect(() => stage.settings({ fallbackPeriodUs: 0 })).toThrow('fallbackPeriodUs must be an integer from 1 to 10000000.');
     detectContactCandidates.mockResolvedValueOnce({ status: 'ok', value: [frames[0].presentationUs] });
-    await expect(stage.run({ frames: { ...input, shuttle: planned.map(reference) } }, {}, context))
+    await expect(stage.run({ frames: { ...input, shuttle: planned.map(reference) } }, defaults, context))
       .rejects.toThrow('sampled frames');
   });
 
@@ -299,9 +305,55 @@ describe('running the presets with a deterministic host', () => {
     const { runner } = open({ status: 'unavailable', reason: 'ambiguous-court' });
     const run = await runner.run(nearSideFlow, () => {});
     expect(run.court).toEqual({ status: 'unavailable', reason: 'ambiguous-court' });
-    expect(run.nodes.find(({ id }) => id === 'court')).toMatchObject({ status: 'unavailable', code: 'ambiguous-court' });
+    expect(run.nodes.find(({ id }) => id === 'court')).toMatchObject({
+      status: 'unavailable', code: 'ambiguous-court', reason: 'Several court outlines fit the visible lines.',
+    });
     expect(run.nodes.find(({ id }) => id === 'people')?.status).toBe('blocked');
     expect(run.replay).toMatchObject({ hasCourt: false });
+  });
+
+  it('explains an unavailable court or tracker in a sentence and keeps the cause as a code', async () => {
+    const shortCourtSample = {
+      ...fakeHost({ status: 'unavailable', reason: 'insufficient-evidence' }), sampleCourtFrames: () => [reference(frames[0])],
+    };
+    const courtRunner = createBadmintonRunner(createStageRegistry(() => shortCourtSample), { source, frames }, {});
+    const withoutCourt = await courtRunner.run(nearSideFlow, () => {});
+    expect(withoutCourt.nodes.find(({ id }) => id === 'court')).toMatchObject({
+      code: 'insufficient-evidence', reason: 'The active court could not be identified from the sampled frames.',
+    });
+
+    const host = { ...fakeHost(), trackPlayers: () => ({ status: 'unavailable' as const, reason: 'model-unavailable' as const }) };
+    const runner = createBadmintonRunner(createStageRegistry(() => host), { source, frames }, {}, { inspection: true });
+    const withoutTracks = await runner.run(nearSideFlow, () => {});
+    expect(withoutTracks.nodes.find(({ id }) => id === 'tracks')).toMatchObject({
+      status: 'unavailable', code: 'model-unavailable', reason: 'Player tracking could not finish processing the recording.',
+    });
+  });
+
+  it('explains when tracking cannot start with the fitted court', async () => {
+    const host = {
+      ...fakeHost(), openPlayerTracker: (court: DetectedCourt, startUs: number) => createPlayerTracker(court.corners, startUs),
+    };
+    const algorithm = createStageRegistry(() => host, { progressiveTracking: true })
+      .get('player.track')!.algorithms.get('near-side-identity')!;
+    const point = { x: 10, y: 20 };
+    const court: DetectedCourt = { ...detected, corners: [point, point, point, point] };
+    const outcome = await algorithm.run({ court, detections: [] }, {}, {
+      source, frames, signal: new AbortController().signal, onProgress() {}, async *inputUpdates() { yield []; },
+    });
+    expect(outcome).toEqual({ status: 'insufficient-evidence', code: 'insufficient-evidence',
+      reason: 'Player tracking could not start with the fitted court.' });
+  });
+
+  it.each([0, 1, 7])('reports that %i frames are too short for tracking', async (count) => {
+    const host = { ...fakeHost(), frames: frames.slice(0, count) };
+    const algorithm = createStageRegistry(() => host).get('player.track')!.algorithms.get('near-side-identity')!;
+    const outcome = await algorithm.run({ court: detected, detections: [] }, {}, {
+      source, frames: host.frames, signal: new AbortController().signal, onProgress() {},
+    });
+    expect(outcome).toEqual({ status: 'insufficient-evidence', code: 'insufficient-evidence',
+      reason: 'The recording is too short to track players.' });
+    expect(host.trackPlayers).not.toHaveBeenCalled();
   });
 
   it('refuses detection when the alignment evidence was prepared for another frame plan', async () => {
