@@ -98,11 +98,18 @@ export function PipelineViewer({ media, run, selected, visible, resultsHost, res
         const next = samplePositions.find((index) => index > position);
         const detection = frame ? detections.get(frame.id) : undefined;
         const showsBoxes = Boolean(detection?.boxes.length && detection.offset);
-        const nearestBox = frame && !showsBoxes && boxedSamples?.length
-          ? boxedSamples.reduce((nearest, sample) => Math.abs(sample.timeUs - frame.presentationUs)
-            < Math.abs(nearest.timeUs - frame.presentationUs) ? sample : nearest) : undefined;
-        const boxedPosition = nearestBox && framePositions.get(nearestBox.frameId);
+        const showBoxNavigation = Boolean(detectorId || boxedSamples?.length);
+        function navigateToBox() {
+          if (!frame || !boxedSamples?.length) return;
+          const nearest = boxedSamples.reduce((best, sample) => Math.abs(sample.timeUs - frame.presentationUs)
+            < Math.abs(best.timeUs - frame.presentationUs) ? sample : best);
+          const index = framePositions.get(nearest.frameId);
+          if (index !== undefined) navigate(index);
+        }
         let frameNote = selectedReport?.reason ?? branchNote;
+        if (!frameNote && playback.playing && selectedNode && selectedNode.contract.id !== 'recording.input') {
+          frameNote = 'Pause to inspect frame details.';
+        }
         if (!frameNote && inspectingContacts && contactCandidates) {
           if (!contactCandidates.length) frameNote = 'No contact candidates found.';
           else if (frame && exactSamples.has(frame.id)) frameNote = 'Possible racket–shuttle contact on this frame.';
@@ -134,14 +141,13 @@ export function PipelineViewer({ media, run, selected, visible, resultsHost, res
           <div className="pipeline-viewer-notes">
             {playback.failure && <p role="alert">Playback is unavailable. You can still review individual frames.</p>}
             {frameNote && <p>{frameNote}</p>}
-            {(exactSamples.size > 0 || boxedPosition !== undefined) && <div className="pipeline-sample-actions">
-              {boxedPosition !== undefined && <button type="button" onClick={() => navigate(boxedPosition)}>Nearest frame with boxes</button>}
-              {exactSamples.size > 0 && <>
-                <button type="button" disabled={previous === undefined} onClick={() => previous !== undefined && navigate(previous)}>
-                  {inspectingContacts ? 'Previous candidate' : 'Previous sample'}</button>
-                <button type="button" disabled={next === undefined} onClick={() => next !== undefined && navigate(next)}>
-                  {inspectingContacts ? 'Next candidate' : 'Next sample'}</button>
-              </>}
+            {(exactSamples.size > 0 || showBoxNavigation) && <div className="pipeline-sample-actions">
+              {showBoxNavigation && <button type="button" disabled={!frame || !boxedSamples?.length || (!playback.playing && showsBoxes)}
+                onClick={navigateToBox}>Nearest frame with boxes</button>}
+              <button type="button" disabled={previous === undefined} onClick={() => previous !== undefined && navigate(previous)}>
+                {inspectingContacts ? 'Previous candidate' : 'Previous sample'}</button>
+              <button type="button" disabled={next === undefined} onClick={() => next !== undefined && navigate(next)}>
+                {inspectingContacts ? 'Next candidate' : 'Next sample'}</button>
             </div>}
           </div>
           <div className="pipeline-viewer-body">{viewer}</div>

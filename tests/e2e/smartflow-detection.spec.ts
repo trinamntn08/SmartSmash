@@ -224,6 +224,54 @@ test('shows sampled boxes and supported player labels as alignment, detection, t
   await expect(panelDisplay.locator('optgroup[label="Open alongside"]')).toHaveCount(0);
 });
 
+test('holds the replay picture still across sampled and interpolated frames', async ({ page }) => {
+  await page.setViewportSize({ width: 1380, height: 940 });
+  await page.getByLabel('Local MP4', { exact: true }).setInputFiles(recording);
+  await page.getByRole('button', { name: 'Run analysis', exact: true }).click();
+  const viewer = page.getByRole('region', { name: 'Frame viewer', exact: true });
+  const box = viewer.getByRole('img', { name: '1 person box', exact: true });
+  await expect(box).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('extend-alignment')));
+  await expect(viewer.locator('.player-tag', { hasText: 'Player 1' })).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('finish-alignment')));
+  await expect(page.getByText('Analysis complete.', { exact: true })).toBeVisible();
+
+  const image = viewer.locator('.frame-image');
+  const sampledBounds = await image.boundingBox();
+  const nearest = viewer.getByRole('button', { name: 'Nearest frame with boxes' });
+  await expect(nearest).toBeDisabled();
+  const field = viewer.getByRole('spinbutton', { name: 'Frame number' });
+  await field.fill('2');
+  await field.press('Enter');
+  await expect(viewer.getByText('Player positions are interpolated between tracked samples.')).toBeVisible();
+  expect(await image.boundingBox()).toEqual(sampledBounds);
+  await expect(nearest).toBeEnabled();
+
+  await viewer.getByRole('button', { name: 'Play', exact: true }).click();
+  const video = viewer.getByTestId('recording-video');
+  await expect(video).toHaveAttribute('aria-hidden', 'false');
+  const states = await image.evaluate(async (element) => {
+    const panel = element.closest('.pipeline-viewer')!;
+    const pictureBounds = new Set<string>();
+    const inspectionRows = new Set<string>();
+    const hasBoxes = new Set<boolean>();
+    const recording = element.querySelector('video')!;
+    do {
+      await new Promise(requestAnimationFrame);
+      if (recording.paused) break;
+      pictureBounds.add(JSON.stringify(element.getBoundingClientRect()));
+      inspectionRows.add(panel.querySelector('.pipeline-viewer-notes')!.textContent!);
+      hasBoxes.add(Boolean(element.querySelector('[aria-label="1 person box"]')));
+    } while (hasBoxes.size < 2);
+    return { pictures: pictureBounds.size, rows: inspectionRows.size, sampleStates: hasBoxes.size };
+  });
+  expect(states).toEqual({ pictures: 1, rows: 1, sampleStates: 2 });
+  await nearest.press('Enter');
+  await expect(viewer.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await expect(box).toBeVisible();
+  await expect(viewer.getByText('1 person box on this frame.')).toBeVisible();
+});
+
 test('keeps competing player branches separate while inspecting their shared alignment', async ({ page }) => {
   const extra = { ...nearSideFlow.nodes.find(({ id }) => id === 'people')!, id: 'alternate' };
   const graph = {

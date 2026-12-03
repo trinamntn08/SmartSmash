@@ -142,6 +142,9 @@
 .pipeline-contact-results { display: grid; gap: .5rem; }
 .pipeline-contact-results h3 { font-size: .94rem; }
 .pipeline-results-empty p { margin-top: .5rem; color: var(--muted); font-size: .85rem; }
+@container (max-width: 48rem) {
+  .pipeline-viewer-notes { display: grid; }
+}
 @container (max-width: 28rem) {
   .pipeline-viewer-notes .pipeline-sample-actions { margin-inline-start: 0; }
   .pipeline-viewer .frame-lookup span { display: none; }

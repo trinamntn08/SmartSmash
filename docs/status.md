@@ -6,6 +6,7 @@ The portable graph engine lives in `src/flow/`. SmartSmash owns its badminton st
 
 ### Analysis flow and R&D hosts
 
+- SmartFlow keeps the replay picture in place as detection boxes and interpolated labels update. Pausing shows details for the displayed frame. In Chrome on the 5,445-frame recording, the picture had moved vertically by 12 pixels in a 596-pixel-wide panel. Its position and dimensions stayed fixed through playback and paused frame stepping after the fix.
 - SmartFlow names each step and its algorithm. Player and shuttle detection can switch to local YOLO checkpoints, and an optional contact step compares pose, shuttle flight or both. On a 3.2-second match excerpt, switching both detectors preserved the connections and reused the court fit and alignment. [Compare algorithms](../DEVELOPMENT.md#compare-algorithms-on-the-same-recording) · [Verification](plans/smartflow-yolo-algorithms.md)
 - SmartFlow shows connected player detections and identities while inspecting **Alignment and cuts** or **Player detection**. On the 5,445-frame recording, Chrome showed two near-side player labels on frame 1164. **Nearest frame with boxes** moved to frame 1162, where the detector reported five boxes.
 - SmartFlow’s toolbar includes **File**, **Analysis workflow** and one button to run or cancel analysis. Panel dropdowns can replace a view or open **Results** alongside the four existing views. [SmartFlow guide](../DEVELOPMENT.md#local-smartflow)
