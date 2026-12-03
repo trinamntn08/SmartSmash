@@ -26,7 +26,7 @@ Today, tracking focuses on the half nearest the camera. Contact counts are exper
 
 ## Try SmartSmash
 
-[Run the browser replay](DEVELOPMENT.md#development) · [Build the Android preview](DEVELOPMENT.md#browser-and-android-previews) · [Open SmartFlow](DEVELOPMENT.md#local-smartflow) · [How SmartFlow works](docs/smartflow-architecture.md)
+[Run the browser replay](DEVELOPMENT.md#development) · [Build the Android preview](DEVELOPMENT.md#browser-and-android-previews) · [Open SmartFlow](DEVELOPMENT.md#local-smartflow) · [SmartFlow codebase](docs/smartflow-architecture.md)
 
 ## License
 

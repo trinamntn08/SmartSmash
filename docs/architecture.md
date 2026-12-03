@@ -1,6 +1,6 @@
 # SmartSmash architecture
 
-For a walkthrough from workflow graph to replay overlays, see [How SmartFlow works](smartflow-architecture.md). For the inputs, units, results and fixtures for each calculation, see [Algorithm contracts](algorithms.md).
+For the reusable graph engine and how the editor calls it, see [SmartFlow codebase](smartflow-architecture.md). For the inputs, units, results and fixtures for each calculation, see [Algorithm contracts](algorithms.md).
 
 ## Dependencies
 

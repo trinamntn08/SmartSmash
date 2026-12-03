@@ -1,55 +1,47 @@
-# How SmartFlow works
+# SmartFlow codebase
 
-SmartFlow is the Windows editor for trying badminton analysis on a local recording. A **workflow** is a graph, or a set of connected steps. Each box on the canvas is a step (a *node*). Each line says which result one step passes to another. Moving a box changes how the graph looks. Changing a connection changes which evidence a step uses.
+SmartFlow has two main pieces. The **engine** in `src/flow/` runs graphs and can be copied into another TypeScript project. The **editor** in `src/rd-pipeline/` is the React app that lets someone draw a graph and inspect a run. In this repository, an adapter connects the editor to SmartSmash’s own steps and services. To use the engine on its own, your application supplies its own steps and calls the engine directly. [Engine entry point](../src/flow/index.ts) · [Editor entry point](../src/rd-pipeline/main.tsx)
 
-## What happens when you click Run analysis?
+## How the engine runs two steps
 
-Take the built-in **Near-side players** workflow. Its job is to draw boxes around players and follow the same players through the replay. The diagram shows all seven steps and the main path between them.
+The repository includes a standalone example that reads the number **21**, doubles it and checks that the result is **42**. These two steps come entirely from the example application. Following them through the code shows what the engine provides. [Complete example](../tests/fixtures/flow-consumer.ts)
+
+| Piece | What it means in the example |
+| --- | --- |
+| **Graph** | A JSON document with two nodes, `read` and `double`. Its one connection sends `read.value` to `double.input`. A *port* is one of these named inputs or outputs. |
+| **Registry** | A map the application builds from step definitions. The graph names the step and algorithm versions. The registry supplies their code and declares that both ports carry `number@1`. |
+| **Context** | Data or services the application makes available during a run. Here it supplies the starting number and a source ID. This lets the same graph run against different inputs. |
+| **Runner** | The object the application creates with the registry and context. Calling `runner.run(graph, onUpdate)` starts execution, sends snapshots to the callback and resolves to the final snapshot. |
+
+1. **Check the wiring.** At the start of a run, `compileFlow` looks up each step and algorithm, checks settings and required inputs, and works out a dependency order. A missing input, incompatible port or circular connection produces a diagnostic before either step runs. [Graph validation](../src/flow/validate-flow.ts)
+2. **Pass the value.** The runner calls `read` first because it needs no input. When it returns 21, the runner supplies that value to `double`, which returns 42. A result attached to a node’s output is called an *artifact*. If a step cannot produce a required value, its dependent step is marked blocked, with a reason. [Runner](../src/flow/run-flow.ts)
+3. **Observe the result.** A snapshot reports the run state and each node’s status. The example enables `inspection: true`, so it can also read the value 42 from the final snapshot’s artifacts. The caller can await `runner.cancel()` to stop ongoing work and call `runner.dispose()` when it is finished with the runner. [Snapshot and outcome types](../src/flow/contracts.ts)
+
+## Where to make an engine change
+
+| If you are changing… | Start here |
+| --- | --- |
+| What callers can import, or the shape of graphs and run reports | [Public API](../src/flow/index.ts) and [shared types](../src/flow/contracts.ts) |
+| How an application declares a step’s ports, algorithms and settings | [Node factory and contracts](../src/flow/registry.ts). To add a step to your own application, call `createNodeFactory` there and register the resulting definition. |
+| Which graphs or proposed connections are valid | [Validator](../src/flow/validate-flow.ts). An editor can call `connectionIssue` for one proposed wire or `compileFlow` for the whole graph. |
+| When a step starts, reports progress, finishes or stops | [Runner](../src/flow/run-flow.ts). With streaming enabled, a step can consume partial output while its producer is still running. [Partial outputs](../src/flow/partial-outputs.ts) · [Previews](../src/flow/flow-previews.ts) |
+| How repeat runs reuse work | The [runner](../src/flow/run-flow.ts) builds a key from the source identity, execution metadata, step and algorithm versions, settings and connected inputs. The [in-memory cache](../src/flow/artifact-cache.ts) keeps completed results within size and entry limits. |
+
+## How the editor uses the engine
 
 ```mermaid
-flowchart LR
-    A[Open recording] --> B[Sample frames]
-    B --> C[Fit court]
-    C --> D[Align frames]
-    D --> E[Detect players]
-    E --> F[Track players]
-    F --> G[Replay overlays]
+flowchart TD
+    Builder[PipelineBuilder] -->|graph edits| Workspace[Workspace document and undo history]
+    Builder -->|run the current graph| Session[useFlowRun]
+    Session --> Adapter[Application adapter]
+    Adapter -->|step registry and context| Engine[Flow engine]
+    Engine -->|run snapshots| Session
+    Session -->|status, timing and outputs| Builder
 ```
 
-1. **Choose the frames.** The recording supplies a list of frames and their times in the video. The sampling step picks frames for finding the court and for looking for people.
-2. **Locate the players.** The court step finds the playing area. The alignment step checks sampled frames for camera movement and cuts. The detector uses the frame plan, court fit and alignment to place boxes around people. The tracker uses those detections and the court fit to follow individual players across frames.
-3. **Show the evidence.** Replay also receives the court fit, alignment and detections directly. As alignment produces batches of frames, detection and tracking can start. That is why the first boxes and labels can appear while analysis is still running.
+- **Editing.** `PipelineBuilder` owns the current selection and coordinates changes from the canvas and inspector. The workspace holds the graph alongside positions, zoom and panel layout. Moving a box updates its position. Rewiring a box updates the executable graph and clears the previous run from view. [Builder](../src/rd-pipeline/PipelineBuilder.tsx) · [Canvas](../src/rd-pipeline/PipelineCanvas.tsx) · [Inspector](../src/rd-pipeline/StepInspector.tsx)
+- **Saving.** The editor can export just the graph for reuse, or the whole workspace to restore the layout as well. Undo history and browser autosave belong to the editor. A caller running the engine on its own only needs the graph, its registered steps and the run context. [Workspace format](../src/rd-pipeline/workspace-document.ts) · [Undo history](../src/rd-pipeline/workspace-history.ts) · [Autosave](../src/rd-pipeline/workspace-storage.ts)
+- **Running.** `useFlowRun` asks the application adapter to create one session per open recording. The adapter supplies the registry and services for that recording. The hook passes snapshots back to the editor, ignores late updates from an invalidated run and disposes the session when the recording changes. [Run hook](../src/rd-pipeline/useFlowRun.ts) · [Adapter](../src/analysis/flow/browser/index.ts)
+- **Displaying results.** The canvas and timing chart use node IDs to connect each status or duration to a box. The viewer interprets application-specific output for the selected step. This is the part to replace when building a viewer for a different kind of data. [Timing chart](../src/rd-pipeline/ExecutionGantt.tsx) · [Viewer](../src/rd-pipeline/PipelineViewer.tsx)
 
-The **Frame viewer** answers “Where was the player at this point in the video?” Select a detector to see its boxes on the frame you’re viewing. The **Execution Gantt** answers “When did this step run, and for how long?” Its clock starts when you run the analysis.
-
-## Which part does what?
-
-| Part | Its job |
-| --- | --- |
-| **Editor** | Runs in a dedicated Chrome window served locally by the Windows launcher. It draws the graph, lets you edit connections and settings, and shows run results. |
-| **Badminton stages and presets** | Define what each step accepts and produces, which algorithms can perform it, and how the built-in workflows connect the steps. The editor reads these definitions to populate its menus and check connections, even before you open a recording. |
-| **Flow engine** | Checks the graph and works out which steps can run next from the connections and available results. The same engine can run workflows for other sports or tasks. |
-| **Browser adapter** | Connects the stages to the open recording and the code that can read frames, fit a court or run a detector. For an optional YOLO detector, it sends sampled images to a Python process through the local SmartFlow server. |
-
-For example, the detector has an output called `detections`. The tracker has an input that accepts detections. Those connection points are called *ports*. The editor checks that their data types match. During a run, if the detector cannot supply the evidence the tracker requires, the engine marks the tracker as blocked and records the reason.
-
-## What happens when you change the detector?
-
-Switch the algorithm on **Detect players** and run the same recording again. The detector keeps its ports, so its connections still work. The engine can reuse earlier results it still holds for the same recording, settings and inputs, such as the court fit. It reruns the changed detector, then the tracker uses the new detections. This lets you compare algorithms on the same frames. SmartSmash’s regular replay uses its own bundled workflow.
-
-## What gets saved?
-
-| To keep… | Use… | What you get |
-| --- | --- | --- |
-| The analysis recipe | **Analysis workflow → Export graph JSON** | Steps, algorithm choices, settings and connections. The workflow menu also keeps locally saved workflows for reuse. |
-| Your editing setup | **File → Save workspace** | The graph plus box positions, selection, pan, zoom and panel layout. SmartFlow also restores the last workspace automatically when you reopen it. |
-| Evidence from one run | **File → Export diagnostics** | A snapshot with recording identity, step results, reasons and timings. |
-
-The recording and the cache of reusable results belong to the open session. After restarting SmartFlow, reopen the recording and run the restored graph to see results again.
-
-## Where to look in the code
-
-- **Launch and edit a workflow.** [Windows launcher](../scripts/rd/launch-pipeline.mjs) · [Editor](../src/rd-pipeline/PipelineBuilder.tsx) · [Workspace format](../src/rd-pipeline/workspace-document.ts)
-- **Follow a connection or change a preset.** [Near-side and full badminton graphs](../src/analysis/badminton/preset.ts) · [Stage catalog](../src/analysis/badminton/stages/index.ts)
-- **Follow a run from button to result.** [Editor run session](../src/rd-pipeline/useFlowRun.ts) · [Browser adapter](../src/analysis/flow/browser/index.ts) · [Recording and inference services](../src/analysis/flow/browser/services.ts) · [Flow engine guide](../src/flow/README.md)
-- **Try it or extend it.** [Launch and use SmartFlow](../DEVELOPMENT.md#local-smartflow) · [Add an analysis step](architecture.md#add-an-analysis-graph-step)
+For a standalone integration, start with the engine’s API guide and the two-step example. The portability test copies only `src/flow/` and that example into a fresh TypeScript project, compiles them and runs the result. [Engine API guide](../src/flow/README.md) · [Standalone example](../tests/fixtures/flow-consumer.ts) · [Portability test](../tests/unit/flow-portability.test.ts)
