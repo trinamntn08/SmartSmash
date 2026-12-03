@@ -101,6 +101,7 @@
   background-image: radial-gradient(circle, #2d444f 1px, transparent 1.4px);
 }
 .pipeline-canvas:active { cursor: grabbing; }
+.pipeline-step-menu { inset: auto; margin: 0; width: min(22rem, calc(100vw - .5rem)); max-height: min(23rem, calc(100dvh - .5rem)); }
 .pipeline-world { position: absolute; top: 0; left: 0; width: 0; height: 0; transform-origin: 0 0; }
 .pipeline-wires { position: absolute; pointer-events: none; overflow: visible; width: 1px; height: 1px; }
 .pipeline-wires path { stroke: #668995; fill: none; stroke-width: 1.6; vector-effect: non-scaling-stroke; }

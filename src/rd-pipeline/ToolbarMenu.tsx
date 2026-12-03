@@ -1,5 +1,5 @@
 import { useId, useRef } from 'react';
-import type { KeyboardEvent } from 'react';
+import { navigateMenu } from './menu-keyboard';
 
 type MenuCommand = { label: string; disabled?: boolean; checked?: boolean; action: () => void };
 type MenuGroup = { label?: string; commands: readonly MenuCommand[] };
@@ -9,26 +9,6 @@ export function ToolbarMenu({ label, current, groups }: { label: string; current
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
 
-  function navigate(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === 'Tab') {
-      menu.current?.hidePopover();
-      trigger.current?.focus();
-      return;
-    }
-    const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled'));
-    const current = items.indexOf(document.activeElement as HTMLButtonElement);
-    let next;
-    switch (event.key) {
-      case 'ArrowDown': next = (current + 1) % items.length; break;
-      case 'ArrowUp': next = (current + items.length - 1) % items.length; break;
-      case 'Home': next = 0; break;
-      case 'End': next = items.length - 1; break;
-      default: return;
-    }
-    event.preventDefault();
-    items[next]?.focus();
-  }
-
   return <>
     <button className={current ? 'pipeline-menu-trigger workflow-trigger' : 'pipeline-menu-trigger file-trigger'}
       type="button" ref={trigger} popoverTarget={id} aria-haspopup="menu"
@@ -37,7 +17,7 @@ export function ToolbarMenu({ label, current, groups }: { label: string; current
       }}>{current ? <span className="pipeline-workflow-name"><small>{label}</small><span>{current}</span></span> : label}</button>
     <div id={id} ref={menu} className={current ? 'pipeline-toolbar-menu workflow-menu' : 'pipeline-toolbar-menu file-menu'}
       role="menu" aria-label={label} popover="auto"
-      onKeyDown={navigate} onToggle={(event) => {
+      onKeyDown={(event) => navigateMenu(event, trigger.current)} onToggle={(event) => {
         if (event.newState === 'open') {
           const item = event.currentTarget.querySelector<HTMLButtonElement>('button[aria-checked="true"]')
             ?? event.currentTarget.querySelector<HTMLButtonElement>('button:enabled');

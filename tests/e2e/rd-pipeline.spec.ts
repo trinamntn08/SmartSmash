@@ -264,6 +264,64 @@ test('reviews a YOLO contact candidate on its source frame and swaps the algorit
   expect(requests).toContain('pose');
 });
 
+test('adds the chosen step at the graph context-menu location after pan and zoom', async ({ page }) => {
+  await page.goto('/rd-pipeline.html');
+  await openWorkspace(page, { workspaceVersion: 1, graph: preset, viewport: { x: -40, y: 30, scale: .5 } });
+  const canvas = page.getByRole('group', { name: 'Graph canvas' });
+  const menu = page.getByRole('menu', { name: 'Add step' });
+  await canvas.press('Shift+F10');
+  await expect(menu.getByRole('menuitem').first()).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(menu.getByRole('menuitem').last()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(canvas).toBeFocused();
+  const bounds = (await canvas.boundingBox())!;
+  const clientX = Math.round(bounds.x + 200);
+  const clientY = Math.round(bounds.y + 120);
+  await page.mouse.click(clientX, clientY, { button: 'right' });
+  const choices = page.getByLabel('Step type', { exact: true }).locator('option[value]:not([value=""])');
+  await expect(menu.getByRole('menuitem')).toHaveText(await choices.allTextContents());
+  await menu.getByRole('menuitem', { name: 'Detect players – YOLO11n Pose', exact: true }).click();
+  await expect(menu).toBeHidden();
+  const added = canvas.locator('[data-node-id="player-detect"]');
+  await expect(added).toHaveAttribute('data-active', 'true');
+  await expect(added.getByRole('button', { name: /^Select Detect players – YOLO11n Pose/ })).toBeVisible();
+  const saved = await downloadJson(page, 'Save workspace');
+  expect(saved.positions['player-detect'].x).toBeCloseTo((clientX - bounds.x + 40) / .5);
+  expect(saved.positions['player-detect'].y).toBeCloseTo((clientY - bounds.y - 30) / .5);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(added).toHaveCount(0);
+});
+
+test('deletes the clicked step and its wires, restores both on undo, and keeps the last step', async ({ page }) => {
+  await page.goto('/rd-pipeline.html');
+  await openWorkspace(page, preset);
+  const canvas = page.getByRole('group', { name: 'Graph canvas' });
+  const nodes = canvas.locator('[data-node-id]');
+  const fast = canvas.locator('[data-node-id="fast"]');
+  const heading = fast.getByRole('button', { name: /^Select / });
+  const wires = canvas.locator('.pipeline-wires path');
+  await heading.click();
+  await page.getByLabel('Frame sample period (µs)').press('Delete');
+  await expect(nodes).toHaveCount(3);
+  await heading.click();
+  await page.keyboard.down('Delete');
+  await page.keyboard.down('Delete');
+  await page.keyboard.up('Delete');
+  await expect(fast).toHaveCount(0);
+  await expect(nodes).toHaveCount(2);
+  await expect(wires).toHaveCount(0);
+  await page.keyboard.press('Control+z');
+  await expect(fast).toBeVisible();
+  await expect(wires).toHaveCount(1);
+  await openWorkspace(page, { ...preset, nodes: [preset.nodes[0]], edges: [] });
+  await canvas.getByRole('button', { name: /^Select Open recording/ }).click();
+  await page.keyboard.press('Delete');
+  await expect(nodes).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled();
+});
+
 test('shows and edits graph connections before loading a recording, then runs the saved workspace', async ({ page }) => {
   await page.goto('/rd-pipeline.html');
   await expect(page).toHaveTitle('SmartFlow · SmartSmash');

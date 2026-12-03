@@ -28,7 +28,7 @@ function restoreWorkflows(): { saved: WorkflowEntry[]; issue: string } {
 }
 const stepChoices = catalog.flatMap(({ contract, algorithms }) => algorithms.map(({ ref, defaults }) => ({
   key: `${contract.id}@${contract.version}/${ref.id}@${ref.version}`,
-  contract, algorithm: ref, params: defaults,
+  label: stepLabel({ contract, algorithm: ref }), contract, algorithm: ref, params: defaults,
 })));
 
 export function PipelineBuilder() {
@@ -165,18 +165,21 @@ export function PipelineBuilder() {
 
   function changeGraph(next: FlowGraph) { edit({ graph: next, positions }); }
 
-  function addNode() {
-    const choice = stepChoices.find(({ key }) => key === addType);
+  function addNode(type: string, position?: Position) {
+    const choice = stepChoices.find(({ key }) => key === type);
     if (!choice || graph.nodes.length >= 64) return;
     const baseId = choice.contract.id.replaceAll('.', '-');
     let id = baseId;
     let counter = 2;
     while (graph.nodes.some((node) => node.id === id)) id = `${baseId}-${counter++}`;
     const node: FlowNode = { id, contract: choice.contract, algorithm: choice.algorithm, params: choice.params };
-    const origin: Position = selection && Object.hasOwn(positions, selection) ? positions[selection] : { x: 16, y: 20 };
-    let y = origin.y + 156;
-    while (Object.values(positions).some((other) => Math.abs(other.x - origin.x) < 198 && Math.abs(other.y - y) < 140)) y += 156;
-    edit({ graph: { ...graph, nodes: [...graph.nodes, node] }, positions: { ...positions, [id]: { x: origin.x, y } } }, id);
+    if (!position) {
+      const origin = selection && Object.hasOwn(positions, selection) ? positions[selection] : { x: 16, y: 20 };
+      let y = origin.y + 156;
+      while (Object.values(positions).some((other) => Math.abs(other.x - origin.x) < 198 && Math.abs(other.y - y) < 140)) y += 156;
+      position = { x: origin.x, y };
+    }
+    edit({ graph: { ...graph, nodes: [...graph.nodes, node] }, positions: { ...positions, [id]: position } }, id);
   }
 
   function removeNode(id: string) {
@@ -260,15 +263,16 @@ export function PipelineBuilder() {
         <label className="sr-only" htmlFor="pipeline-step-type">Step type</label>
         <select id="pipeline-step-type" value={addType} onChange={(event) => setAddType(event.target.value)}>
           <option value="">Choose a step</option>
-          {stepChoices.map((choice) => <option key={choice.key} value={choice.key}>{stepLabel(choice)}</option>)}
+          {stepChoices.map((choice) => <option key={choice.key} value={choice.key}>{choice.label}</option>)}
         </select>
-        <button type="button" disabled={!addType || graph.nodes.length >= 64} onClick={addNode}>Add node</button>
+        <button type="button" disabled={!addType || graph.nodes.length >= 64} onClick={() => addNode(addType)}>Add node</button>
         <div className="pipeline-edit-history">
           <button type="button" disabled={!history.current.past.length} onClick={() => undo()} title="Ctrl+Z">Undo</button>
           <button type="button" disabled={!history.current.future.length} onClick={() => undo(true)} title="Ctrl+Y">Redo</button>
         </div>
       </div>
       <PipelineCanvas graph={graph} catalog={catalog} positions={positions} viewport={workspace.viewport} selected={selection} reports={run?.nodes ?? []}
+        stepChoices={stepChoices} onAdd={addNode} onRemove={removeNode}
         onSelect={select} onViewport={(viewport) => setWorkspace((previous) => ({ ...previous, viewport }))}
         onConnect={connect} onMessage={setMessage} onMove={(id, position) => edit({ graph, positions: { ...positions, [id]: position } }, id)} />
       {message && <p className="pipeline-canvas-message" role="status">{message}</p>}

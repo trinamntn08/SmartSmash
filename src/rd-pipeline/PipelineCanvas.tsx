@@ -3,6 +3,7 @@ import type { KeyboardEvent, PointerEvent } from 'react';
 import type { Endpoint, FlowGraph, FlowNodeReport } from '../flow';
 import type { FlowNodeOption } from '../analysis/badminton';
 import { algorithmLabel, stepLabel, taskLabel } from './step-labels';
+import { navigateMenu } from './menu-keyboard';
 import { connectionIssue, definitionOf, placeNode, sameEndpoint } from './workspace-document';
 import type { Position, Viewport } from './workspace-document';
 
@@ -27,6 +28,9 @@ interface CanvasProps {
   readonly viewport: Viewport;
   readonly selected: string | null;
   readonly reports: readonly FlowNodeReport[];
+  readonly stepChoices: readonly { key: string; label: string }[];
+  readonly onAdd: (type: string, position: Position) => void;
+  readonly onRemove: (id: string) => void;
   readonly onSelect: (id: string) => void;
   readonly onViewport: (viewport: Viewport) => void;
   readonly onMove: (id: string, position: Position) => void;
@@ -34,8 +38,11 @@ interface CanvasProps {
   readonly onMessage: (message: string) => void;
 }
 
-export function PipelineCanvas({ graph, catalog, positions, viewport, selected, reports, onSelect, onViewport, onMove, onConnect, onMessage }: CanvasProps) {
+export function PipelineCanvas({ graph, catalog, positions, viewport, selected, reports, stepChoices,
+  onAdd, onRemove, onSelect, onViewport, onMove, onConnect, onMessage }: CanvasProps) {
   const surface = useRef<HTMLDivElement>(null);
+  const stepMenu = useRef<HTMLDivElement>(null);
+  const insertionPoint = useRef<Position>({ x: 0, y: 0 });
   const active = useRef<Gesture | null>(null);
   const [preview, setPreview] = useState<{ id: string; position: Position } | null>(null);
   const [wirePreview, setWirePreview] = useState<{ from: Endpoint; point: Position } | null>(null);
@@ -95,9 +102,22 @@ export function PipelineCanvas({ graph, catalog, positions, viewport, selected, 
     surface.current?.setPointerCapture(event.pointerId);
   }
 
-  function coordinates(event: PointerEvent): Position {
-    const bounds = surface.current!.getBoundingClientRect();
-    return { x: (event.clientX - bounds.left - viewport.x) / viewport.scale, y: (event.clientY - bounds.top - viewport.y) / viewport.scale };
+  function coordinates({ clientX, clientY }: { clientX: number; clientY: number }): Position {
+    const canvas = surface.current!;
+    const bounds = canvas.getBoundingClientRect();
+    return { x: (clientX - bounds.left + canvas.scrollLeft - viewport.x) / viewport.scale,
+      y: (clientY - bounds.top + canvas.scrollTop - viewport.y) / viewport.scale };
+  }
+
+  function openStepMenu(clientX: number, clientY: number) {
+    if (graph.nodes.length >= 64) { onMessage('A graph supports up to 64 steps.'); return; }
+    insertionPoint.current = coordinates({ clientX, clientY });
+    surface.current!.focus({ preventScroll: true });
+    const menu = stepMenu.current!;
+    menu.showPopover();
+    menu.style.left = `${Math.max(4, Math.min(clientX, document.documentElement.clientWidth - menu.offsetWidth - 4))}px`;
+    menu.style.top = `${Math.max(4, Math.min(clientY, window.innerHeight - menu.offsetHeight - 4))}px`;
+    menu.querySelector('button')?.focus();
   }
 
   function movedPosition(gesture: Extract<Gesture, { kind: 'move' }>, event: PointerEvent) {
@@ -160,6 +180,22 @@ export function PipelineCanvas({ graph, catalog, positions, viewport, selected, 
   }
 
   function keyboard(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+      event.preventDefault();
+      const bounds = (event.target as HTMLElement).getBoundingClientRect();
+      openStepMenu(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
+      return;
+    }
+    if (event.key === 'Delete' && selected && !event.repeat && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey
+      && (event.target === event.currentTarget || (event.target instanceof HTMLElement
+        && event.target.matches('.pipeline-node-heading[aria-pressed="true"]'))) && graph.nodes.length > 1) {
+      event.preventDefault();
+      setStartPort(null);
+      resetGesture();
+      surface.current?.focus({ preventScroll: true });
+      onRemove(selected);
+      return;
+    }
     if (event.key === 'Escape') { setStartPort(null); resetGesture(); onMessage(''); }
     if (event.target !== event.currentTarget) return;
     const pan: Record<string, Position> = { ArrowLeft: { x: 45, y: 0 }, ArrowRight: { x: -45, y: 0 },
@@ -176,7 +212,10 @@ export function PipelineCanvas({ graph, catalog, positions, viewport, selected, 
     <div ref={surface} className="pipeline-canvas" aria-label="Graph canvas" tabIndex={0} role="group"
       onPointerDown={(event) => begin(event, { kind: 'pan', origin: viewport, start: { x: event.clientX, y: event.clientY } })}
       onPointerMove={updateGesture} onPointerUp={finishGesture} onPointerCancel={resetGesture} onLostPointerCapture={resetGesture}
-      onKeyDown={keyboard}
+      onKeyDown={keyboard} onContextMenu={(event) => {
+        event.preventDefault();
+        openStepMenu(event.clientX, event.clientY);
+      }}
       style={{ backgroundSize: `${20 * viewport.scale}px ${20 * viewport.scale}px`, backgroundPosition: `${viewport.x}px ${viewport.y}px` }}>
       <div className="pipeline-world" style={{ transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.scale})` }}>
         <svg className="pipeline-wires" aria-hidden="true">
@@ -193,13 +232,17 @@ export function PipelineCanvas({ graph, catalog, positions, viewport, selected, 
           const from = definition && { node: node.id, port: definition.output.port };
           return <div key={`${node.id}-${index}`} data-node-id={node.id}
             className="pipeline-node" data-active={selected === node.id} data-status={report?.status}
-            style={{ left: position.x, top: position.y, width: nodeWidth }}>
+            style={{ left: position.x, top: position.y, width: nodeWidth }}
+            onPointerDown={(event) => {
+              if (event.button !== 0) return;
+              event.preventDefault();
+              event.currentTarget.querySelector<HTMLButtonElement>('.pipeline-node-heading')?.focus({ preventScroll: true });
+              onSelect(node.id);
+              begin(event, { kind: 'move', id: node.id, origin: position, start: { x: event.clientX, y: event.clientY } });
+            }}>
             <button type="button" className="pipeline-node-heading" aria-label={`Select ${stepLabel(node)} (${node.id})`}
               title={`${stepLabel(node)} (${node.id})`}
-              aria-pressed={selected === node.id} onClick={() => onSelect(node.id)} onPointerDown={(event) => {
-                onSelect(node.id);
-                begin(event, { kind: 'move', id: node.id, origin: position, start: { x: event.clientX, y: event.clientY } });
-              }}>
+              aria-keyshortcuts="Delete" aria-pressed={selected === node.id} onClick={() => onSelect(node.id)}>
               <span>{taskLabel(node.contract.id)}</span><small>{algorithmLabel(node.algorithm.id)}</small>
             </button>
             {Array.from({ length: Math.max(1, inputs.length) }, (_, row) => {
@@ -231,6 +274,14 @@ export function PipelineCanvas({ graph, catalog, positions, viewport, selected, 
           </div>;
         })}
       </div>
+    </div>
+    <div ref={stepMenu} className="pipeline-toolbar-menu pipeline-step-menu" role="menu" aria-label="Add step" popover="auto"
+      onKeyDown={(event) => navigateMenu(event, surface.current)}>
+      {stepChoices.map(({ key, label }) => <button key={key} type="button" role="menuitem" tabIndex={-1} onClick={() => {
+        stepMenu.current!.hidePopover();
+        surface.current?.focus({ preventScroll: true });
+        onAdd(key, insertionPoint.current);
+      }}>{label}</button>)}
     </div>
     <div className="pipeline-canvas-tools" aria-label="Graph view controls">
       <button type="button" aria-label="Zoom out" onClick={() => zoom(1 / 1.2)}>−</button>
