@@ -100,6 +100,8 @@ test('shows the active workflow after switching, editing and restoring the graph
   await expect(selected).toContainText('Full badminton');
   const nodes = page.getByRole('region', { name: 'Pipeline graph', exact: true }).locator('[data-node-id]');
   await expect(nodes).toHaveCount(fullBadmintonFlow.nodes.length);
+  await expect(nodes.getByRole('button', { name: /^Select Detect audio transients/ })).toHaveCount(0);
+  await expect(page.getByLabel('Step type', { exact: true }).getByRole('option', { name: /^Detect audio transients/ })).toHaveCount(1);
 
   await page.getByRole('button', { name: 'Remove node', exact: true }).click();
   await expect(selected).toContainText('Custom graph');

@@ -6,6 +6,7 @@ import {
   type IndexedFrame, type PlayerDetectionSample, type PlayerFrameEvidence, type ShuttleCandidateSample, type TrackResult,
 } from '../../src/analysis/badminton';
 import { indexedFrames } from '../../src/analysis/badminton/host';
+import { edge, node } from '../../src/analysis/badminton/graph';
 import { sameFrames, verifyBoxes, verifyFrameEvidence, verifyShuttleCandidates } from '../../src/analysis/badminton/stages/verify';
 import { createPlayerTracker } from '../../src/analysis/players/assemble-player-tracks';
 
@@ -61,7 +62,7 @@ function fakeHost(court: AutomaticCourtResult = detected) {
     })),
     trackShuttle: (candidates: readonly ShuttleCandidateSample[]) =>
       candidates.map(({ candidates: found, ...row }) => ({ ...row, point: found[0].point, segment: 0 })),
-    readAudioTransients: async () => [300_000],
+    readAudioTransients: vi.fn(async () => [300_000]),
     detectContacts: vi.fn(() => []),
     segmentRallies: () => rallies,
     analyzeActivePlay: async () => {},
@@ -260,14 +261,17 @@ describe('running the presets with a deterministic host', () => {
     const { host, runner } = open();
     const run = await runner.run(fullBadmintonFlow, () => {});
     expect(run.phase).toBe('complete');
-    expect(run.nodes.map(({ status }) => status)).toEqual(fullBadmintonFlow.nodes.map(() => 'complete'));
+    expect(run.nodes.map(({ id, status }) => [id, status])).toEqual(
+      fullBadmintonFlow.nodes.map(({ id }) => [id, id === 'contacts' ? 'unavailable' : 'complete']),
+    );
     expect(run.net).toMatchObject({ kind: 'observed', floorYM: 6.7 });
     expect(run.shuttleCandidates).toHaveLength(11);
     expect(run.shuttleTracks?.every(({ segment }) => segment === 0)).toBe(true);
-    expect(run.contacts).toEqual([]);
+    expect(run.contacts).toBeUndefined();
     expect(run.rallies).toEqual(rallies);
     expect(run.replay).toMatchObject({ supportedRallies: 1 });
-    expect(host.detectContacts.mock.calls[0]).toHaveLength(3);
+    expect(host.readAudioTransients).not.toHaveBeenCalled();
+    expect(host.detectContacts).not.toHaveBeenCalled();
 
     const estimated: FlowGraph = { ...fullBadmintonFlow, nodes: fullBadmintonFlow.nodes.map((node) => node.id === 'net'
       ? { ...node, algorithm: { id: 'projected-net', version: 1 } } : node) };
@@ -275,6 +279,20 @@ describe('running the presets with a deterministic host', () => {
     expect(projected.net).toMatchObject({ kind: 'estimated', floorYM: null });
     // An estimated net is for display, so tracking falls back to the court midpoint.
     expect(host.trackPlayers.mock.calls.at(-1)![0].netY).toBeUndefined();
+  });
+
+  it('uses synchronized audio for contacts when a saved workflow connects the transient detector', async () => {
+    const { host, runner } = open();
+    const graph = {
+      ...fullBadmintonFlow,
+      nodes: [...fullBadmintonFlow.nodes, node('audio', 'audio.transients', 'aac-transients')],
+      edges: [...fullBadmintonFlow.edges, edge('recording', 'source', 'audio', 'source'), edge('audio', 'transients', 'contacts', 'audio')],
+    };
+    const run = await runner.run(graph, () => {});
+    expect(run.nodes.find(({ id }) => id === 'contacts')?.status).toBe('complete');
+    expect(host.readAudioTransients).toHaveBeenCalledOnce();
+    expect(host.detectContacts).toHaveBeenCalledWith(run.shuttleTracks, run.players, [300_000]);
+    expect(run.contacts).toEqual([]);
   });
 
   it('maps an ambiguous court to the replay court state through its code', async () => {

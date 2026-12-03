@@ -2,7 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import type { FlowGraph } from '../../src/flow';
-import type { FlowRun } from '../../src/analysis/badminton';
+import { fullBadmintonFlow, type FlowRun } from '../../src/analysis/badminton';
+import { edge, node } from '../../src/analysis/badminton/graph';
 import type { PresentationReviewMedia } from '../../src/media/contracts';
 
 const recording = fileURLToPath(new URL('../../.tmp/browser-fixtures/fragmented-avc.mp4', import.meta.url));
@@ -211,10 +212,10 @@ test('edits typed connections, validates the graph and reopens the exact saved g
   await expect(courtInput.locator('option')).toHaveText(['Disconnected', 'court.fit', 'court-fit.fit']);
   await courtInput.selectOption('court-fit');
 
-  const audio = editor.locator('[data-node-id="audio"]');
-  await audio.locator('summary').press('Enter');
-  await audio.getByRole('button', { name: 'Remove audio' }).press('Enter');
-  await expect(audio).toHaveCount(0);
+  const net = editor.locator('[data-node-id="net"]');
+  await net.locator('summary').press('Enter');
+  await net.getByRole('button', { name: 'Remove net' }).press('Enter');
+  await expect(net).toHaveCount(0);
   const replay = editor.locator('[data-node-id="replay"]');
   await replay.locator('summary').press('Enter');
   await replay.getByRole('combobox', { name: 'Detections input' }).selectOption('');
@@ -225,7 +226,7 @@ test('edits typed connections, validates the graph and reopens the exact saved g
   const path = (await saved.path())!;
   const savedGraph = JSON.parse(await readFile(path, 'utf8')) as FlowGraph;
   expect(savedGraph.edges).toContainEqual({ from: { node: 'court-fit', port: 'fit' }, to: { node: 'shuttle', port: 'court' } });
-  expect(savedGraph.edges.some(({ from, to }) => from.node === 'audio' || to.node === 'audio')).toBe(false);
+  expect(savedGraph.edges.some(({ from, to }) => from.node === 'net' || to.node === 'net')).toBe(false);
 
   const initialFrame = await page.getByTestId('review-frame').getAttribute('data-frame-id');
   await run.click();
@@ -254,9 +255,17 @@ test('edits typed connections, validates the graph and reopens the exact saved g
   expect(result.nodes.some(({ id, status }) => id === 'recording' && status === 'reused')).toBe(true);
 });
 
-test('draws full-flow evidence on its exact displayed source frame', async ({ page }) => {
+test('draws evidence from a saved full workflow with audio on its exact displayed source frame', async ({ page }) => {
   await openFlow(page);
-  await page.getByRole('combobox', { name: 'Flow preset' }).selectOption({ label: 'Full badminton' });
+  const savedGraph: FlowGraph = {
+    ...fullBadmintonFlow,
+    nodes: [...fullBadmintonFlow.nodes, node('audio', 'audio.transients', 'aac-transients')],
+    edges: [...fullBadmintonFlow.edges, edge('recording', 'source', 'audio', 'source'), edge('audio', 'transients', 'contacts', 'audio')],
+  };
+  await page.getByLabel('Graph JSON file').setInputFiles({
+    name: 'full-with-audio.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(savedGraph)),
+  });
+  await expect(page.getByRole('combobox', { name: 'Flow preset' })).toHaveValue('custom');
   await page.getByRole('button', { name: 'Run analysis' }).click();
   await expect(page.getByRole('progressbar', { name: 'Player detection progress' })).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('flow-fixture-finish')));
