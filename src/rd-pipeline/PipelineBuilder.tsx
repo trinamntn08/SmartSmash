@@ -1,13 +1,14 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { createAnalysisFlow } from '../analysis/flow/browser';
-import type { Endpoint, FlowGraph, FlowNode } from '../flow';
-import { canonical } from '../flow/digest';
-import { analysisFlowCatalog as catalog, fullBadmintonFlow, nearSideFlow, validateAnalysisFlow, type FlowRun } from '../analysis/badminton';
+import { readFlowGraph, type Endpoint, type FlowGraph, type FlowNode } from '../flow';
+import { analysisFlowCatalog as catalog, validateAnalysisFlow, type FlowRun } from '../analysis/badminton';
+import { builtinWorkflows, matchWorkflow, readSavedWorkflows, rememberWorkflow, type WorkflowEntry } from '../analysis/workflows/library';
 import type { PresentationReviewMedia } from '../media/contracts';
 import { saveFlowJson } from '../review/AnalysisFlowGraphEditor';
 import { useRecordingImport } from '../review/useRecordingImport';
-import { FileMenu } from './FileMenu';
+import { ToolbarMenu } from './ToolbarMenu';
+import { WorkflowMenu } from './WorkflowMenu';
 import { ExecutionGantt } from './ExecutionGantt';
 import { PipelineCanvas } from './PipelineCanvas';
 import { PipelineViewer } from './PipelineViewer';
@@ -21,11 +22,10 @@ type Session = { readonly media: PresentationReviewMedia; readonly flow: ReturnT
 type History = { past: GraphLayout[]; future: GraphLayout[] };
 const panelSlots = ['graph-slot', 'viewer-slot', 'gantt-slot', 'inspector-slot', 'side-slot'];
 const panelTypes = Object.keys(displays) as Display[];
-const presets = [
-  { value: 'near', label: 'Near-side players', graph: nearSideFlow },
-  { value: 'full', label: 'Full badminton', graph: fullBadmintonFlow },
-];
-const presetByContent = new Map(presets.map(({ graph, value }) => [canonical(graph), value]));
+function restoreWorkflows(): { saved: WorkflowEntry[]; issue: string } {
+  try { return { saved: readSavedWorkflows(window.localStorage), issue: '' }; }
+  catch { return { saved: [], issue: 'SmartFlow could not read your saved workflows.' }; }
+}
 const stepChoices = catalog.flatMap(({ contract, algorithms }) => algorithms.map(({ ref, defaults }) => ({
   key: `${contract.id}@${contract.version}/${ref.id}@${ref.version}`,
   contract, algorithm: ref, params: defaults,
@@ -33,6 +33,7 @@ const stepChoices = catalog.flatMap(({ contract, algorithms }) => algorithms.map
 
 export function PipelineBuilder() {
   const { workspace, setWorkspace, storageIssue } = useRememberedWorkspace();
+  const [library, setLibrary] = useState(restoreWorkflows);
   const history = useRef<History>({ past: [], future: [] });
   const [session, setSession] = useState<Session | null>(null);
   const [viewerKey, setViewerKey] = useState(0);
@@ -64,7 +65,7 @@ export function PipelineBuilder() {
   const closedPanels = panelTypes.filter((id) => !workspace.panels.includes(id));
   const replay = graph.nodes.find(({ contract, id }) => contract.id === 'replay.output' && id === selection)
     ?? graph.nodes.find(({ contract }) => contract.id === 'replay.output');
-  const activePreset = useMemo(() => presetByContent.get(canonical(graph)), [graph]);
+  const activeWorkflow = useMemo(() => matchWorkflow(graph, library.saved), [graph, library.saved]);
   const diagnostics = useMemo(() => validateAnalysisFlow(graph), [graph]);
 
   function invalidateRun() {
@@ -109,25 +110,56 @@ export function PipelineBuilder() {
     undo(key === 'y' || event.shiftKey);
   }
 
-  function loadWorkspace(next: WorkspaceDocument) {
+  function loadWorkspace(next: WorkspaceDocument, keepPanels = false) {
     workspaceRequest.current++;
     history.current = { past: [], future: [] };
     invalidateRun();
     setFileError('');
     setMessage('');
-    setWorkspace(next);
+    setWorkspace((previous) => keepPanels
+      ? { ...next, panels: previous.panels, column: previous.column, row: previous.row } : next);
   }
 
-  async function openWorkspace(file: File) {
+  function saveWorkflow(next: FlowGraph, label: string) {
+    try {
+      const saved = rememberWorkflow(window.localStorage, next, label);
+      setLibrary({ saved, issue: '' });
+      return matchWorkflow(next, saved)?.label ?? label;
+    } catch {
+      setLibrary((previous) => ({ ...previous, issue: 'SmartFlow could not save this workflow in the local library.' }));
+      return label;
+    }
+  }
+
+  function exportWorkflow(label: string) {
+    const name = saveWorkflow(graph, label);
+    const filename = builtinWorkflows.some(({ key }) => key === activeWorkflow?.key) ? graph.id : name;
+    saveFlowJson(`${filename}.json`, graph);
+  }
+
+  function selectWorkflow(selected: WorkflowEntry) {
+    if (selected.key !== activeWorkflow?.key) loadWorkspace(defaultDocument(selected.graph), true);
+    else workspaceRequest.current++;
+  }
+
+  async function openDocument(file: File, kind: 'workspace' | 'graph') {
     const token = ++workspaceRequest.current;
     setFileError('');
     try {
-      if (file.size > 2_000_000) throw new Error('Choose a workspace or graph JSON file under 2 MB.');
-      const next = readWorkspace(JSON.parse(await file.text()));
-      if (token === workspaceRequest.current) loadWorkspace(next);
+      if (file.size > 2_000_000) throw new Error('Choose a JSON file under 2 MB.');
+      const input: unknown = JSON.parse(await file.text());
+      if (token !== workspaceRequest.current) return;
+      if (kind === 'workspace') {
+        loadWorkspace(readWorkspace(input));
+      } else {
+        const imported = readFlowGraph(input);
+        const known = matchWorkflow(imported, library.saved);
+        saveWorkflow(imported, file.name.replace(/\.json$/i, '') || imported.id);
+        loadWorkspace(defaultDocument(known?.graph ?? imported), true);
+      }
     } catch (error) {
       if (token === workspaceRequest.current) setFileError(error instanceof SyntaxError ? 'The file does not contain valid JSON.'
-        : error instanceof Error ? error.message : 'The workspace could not be opened.');
+        : error instanceof Error ? error.message : 'The file could not be opened.');
     }
   }
 
@@ -262,16 +294,13 @@ export function PipelineBuilder() {
   return <main className="pipeline-app" onKeyDown={keyboard}>
     <header className="pipeline-header">
       <div className="pipeline-identity"><span className="brand-mark" aria-hidden="true" /><div><small>SmartSmash R&amp;D</small><h1>SmartFlow</h1></div></div>
-      <FileMenu groups={[
-        [{ label: 'Open recording…', disabled: Boolean(recording.loading), action: () => fileInput.current?.click() }],
-        [
+      <ToolbarMenu label="File" groups={[
+        { commands: [{ label: 'Open recording…', disabled: Boolean(recording.loading), action: () => fileInput.current?.click() }] },
+        { commands: [
           { label: 'Open workspace…', action: () => workspaceInput.current?.click() },
           { label: 'Save workspace', action: () => saveFlowJson(`${graph.id}.workspace.json`, workspace) },
-        ],
-        [
-          { label: 'Export graph JSON', action: () => saveFlowJson(`${graph.id}.json`, graph) },
-          { label: 'Export diagnostics', disabled: !run || running, action: () => run && saveFlowJson(`${graph.id}.run.json`, run) },
-        ],
+        ] },
+        { commands: [{ label: 'Export diagnostics', disabled: !run || running, action: () => run && saveFlowJson(`${graph.id}.run.json`, run) }] },
       ]} />
       <input ref={fileInput} type="file" accept="video/mp4,.mp4" aria-label="Local MP4" hidden onChange={(event) => {
         const file = event.currentTarget.files?.[0];
@@ -283,15 +312,10 @@ export function PipelineBuilder() {
       <input ref={workspaceInput} type="file" accept="application/json,.json" aria-label="Workspace JSON" hidden onChange={(event) => {
         const file = event.currentTarget.files?.[0];
         event.currentTarget.value = '';
-        if (file) void openWorkspace(file);
+        if (file) void openDocument(file, 'workspace');
       }} />
-      <label className="pipeline-workflow"><span>Analysis workflow</span><select value={activePreset ?? ''} onChange={(event) => {
-        const preset = presets.find(({ value }) => value === event.target.value);
-        if (preset) loadWorkspace({ ...defaultDocument(preset.graph), panels: workspace.panels, column: workspace.column, row: workspace.row });
-      }}>
-        {!activePreset && <option value="" disabled>Custom graph</option>}
-        {presets.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-      </select></label>
+      <WorkflowMenu graph={graph} active={activeWorkflow} saved={library.saved} onSelect={selectWorkflow}
+        onImport={(file) => void openDocument(file, 'graph')} onExport={exportWorkflow} />
       <button type="button" className={running ? 'pipeline-run-action' : 'pipeline-run-action primary'}
         disabled={running ? cancelling : !active || diagnostics.length > 0 || Boolean(recording.loading)} onClick={() => {
           if (running) { setCancelling(true); active?.cancel(); }
@@ -303,6 +327,7 @@ export function PipelineBuilder() {
       </div>
     </header>
     {(recording.importIssue || fileError || runError || storageIssue) && <p className="pipeline-banner" role="alert">{recording.importIssue?.message ?? (fileError || runError || storageIssue)}</p>}
+    {library.issue && <p className="pipeline-banner" role="alert">{library.issue}</p>}
     {(diagnostics.length > 0 || Boolean(run?.diagnostics?.length)) && <details className="pipeline-banner" open>
       <summary>Graph needs attention</summary>
       <ul>{[...new Set([...diagnostics, ...(run?.diagnostics ?? [])])].map((issue) => <li key={issue}>{issue}</li>)}</ul>

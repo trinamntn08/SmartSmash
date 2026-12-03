@@ -23,18 +23,33 @@
 .pipeline-identity small { display: block; font-size: .68rem; margin-bottom: .12rem; }
 .pipeline-identity h1 { font-size: 1.12rem; letter-spacing: -.025em; }
 .pipeline-sample-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
-.pipeline-file-trigger { anchor-name: --file-trigger; }
-.pipeline-file-trigger::after { content: ''; display: inline-block; margin-inline-start: .5rem; vertical-align: middle;
+.pipeline-menu-trigger { display: inline-flex; gap: .6rem; align-items: center; }
+.pipeline-menu-trigger.file-trigger { anchor-name: --file-trigger; }
+.pipeline-menu-trigger.workflow-trigger { anchor-name: --workflow-trigger; }
+.pipeline-toolbar-menu.file-menu { position-anchor: --file-trigger; }
+.pipeline-toolbar-menu.workflow-menu { position-anchor: --workflow-trigger; }
+.pipeline-menu-trigger::after { content: ''; flex: none;
   border: .22rem solid transparent; border-bottom: 0; border-top-color: currentColor; }
-.pipeline-file-menu { position-anchor: --file-trigger; inset: auto; top: anchor(bottom);
-  left: clamp(.5rem, anchor(left), calc(100vw - 12.5rem)); margin: .25rem 0 0; padding: .25rem;
-  width: 12rem; border: 1px solid var(--line); border-radius: .25rem; color: inherit; background: var(--surface);
+.pipeline-toolbar-menu { inset: auto; top: anchor(bottom); left: clamp(.5rem, anchor(left), calc(100vw - 16rem));
+  margin: .25rem 0 0; padding: .25rem; max-height: 65dvh; overflow-y: auto;
+  width: min(15.5rem, calc(100vw - 1rem)); border: 1px solid var(--line); border-radius: .25rem; color: inherit; background: var(--surface);
   box-shadow: 0 .4rem 1rem #0005; }
-.pipeline-file-menu > div + div { border-top: 1px solid var(--line); margin-top: .2rem; padding-top: .2rem; }
-.pipeline-file-menu button { display: block; width: 100%; text-align: left; background: transparent; border-color: transparent; }
-.pipeline-file-menu button:is(:hover, :focus-visible):enabled { background: var(--raised); }
-.pipeline-workflow { display: flex; align-items: center; gap: .5rem; padding-inline-start: .85rem; border-inline-start: 1px solid var(--line); }
-.pipeline-workflow > span { color: var(--muted); }
+.pipeline-toolbar-menu > div + div { border-top: 1px solid var(--line); margin-top: .2rem; padding-top: .2rem; }
+.pipeline-toolbar-menu button { display: flex; align-items: baseline; justify-content: space-between; gap: .4rem;
+  width: 100%; text-align: left; overflow-wrap: anywhere; background: transparent; border-color: transparent; }
+.pipeline-toolbar-menu button:is(:hover, :focus-visible):enabled { background: var(--raised); }
+.pipeline-toolbar-menu button[aria-checked="true"]::after { content: ''; width: .32rem; height: .58rem; flex: none;
+  margin-inline-end: .12rem; border: solid var(--accent); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.pipeline-workflow-name { display: grid; text-align: left; line-height: 1.15; max-width: min(17rem, 55vw); }
+.pipeline-workflow-name span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pipeline-workflow-name small, .pipeline-menu-group-name { font-size: .73rem; color: var(--muted); }
+.pipeline-menu-group-name { padding: .4rem .65rem .15rem; }
+.pipeline-export-dialog { margin: auto; width: min(21rem, calc(100vw - 2rem)); padding: 1.2rem;
+  background: var(--surface); color: inherit; border: 1px solid var(--line); border-radius: .35rem; }
+.pipeline-export-dialog::backdrop { background: #070e15b3; }
+.pipeline-export-dialog h2 { font-size: 1.05rem; }
+.pipeline-export-dialog label { display: grid; gap: .35rem; margin-block: 1rem; }
+.pipeline-export-dialog form > div { display: flex; justify-content: flex-end; gap: .5rem; }
 .pipeline-run-action { min-inline-size: 8rem; }
 .pipeline-run-status { display: flex; gap: .55rem; align-items: center; margin-left: auto; color: var(--muted); min-width: 0; }
 .pipeline-recording-name { max-width: min(220px, 30vw); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #eaf3f7; border-left: 1px solid var(--line); padding-left: .65rem; }
@@ -203,6 +218,5 @@
 }
 @media (max-width: 560px) {
   .pipeline-header { gap: .45rem .6rem; padding: .5rem; }
-  .pipeline-workflow { flex-wrap: wrap; border: 0; padding: 0; }
   .pipeline-run-status { margin-inline-start: 0; }
 }

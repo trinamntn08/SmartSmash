@@ -31,19 +31,33 @@ async function downloadJson(page: Page, command: string) {
   return JSON.parse(await readFile((await (await pending).path())!, 'utf8'));
 }
 
-test('opens files and exports the graph from the keyboard-accessible File menu', async ({ page }) => {
+const workflowButton = (page: Page) => page.getByRole('button', { name: /^Analysis workflow/ });
+
+async function selectWorkflow(page: Page, name: string) {
+  await workflowButton(page).click();
+  await page.getByRole('menuitemradio', { name, exact: true }).click();
+}
+
+async function importGraph(page: Page, name: string, value: unknown) {
+  await workflowButton(page).click();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('menuitem', { name: 'Import graph JSON…' }).click();
+  await (await chooser).setFiles({ name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(value)) });
+}
+
+test('opens recordings and exports the current workflow from the keyboard-accessible toolbar', async ({ page }) => {
   await page.goto('/rd-pipeline.html');
   const file = page.getByRole('button', { name: 'File', exact: true });
   const menu = page.getByRole('menu', { name: 'File' });
   const openRecording = menu.getByRole('menuitem', { name: 'Open recording…' });
   const openWorkspace = menu.getByRole('menuitem', { name: 'Open workspace…' });
-  const exportGraph = menu.getByRole('menuitem', { name: 'Export graph JSON' });
-  const header = page.locator('.pipeline-header');
-  await expect(header.getByRole('combobox')).toHaveCount(1);
-  await expect(header.getByRole('button')).toHaveCount(2);
+  const workflows = workflowButton(page);
+  const libraryMenu = page.getByRole('menu', { name: 'Analysis workflow' });
+  const exportGraph = libraryMenu.getByRole('menuitem', { name: 'Export graph JSON' });
   await expect(menu).toBeHidden();
   await file.press('ArrowDown');
   await expect(openRecording).toBeFocused();
+  await expect(menu.getByRole('menuitem', { name: 'Export graph JSON' })).toHaveCount(0);
   await expect(menu.getByRole('menuitem', { name: 'Export diagnostics' })).toBeDisabled();
   await openRecording.press('ArrowDown');
   await expect(openWorkspace).toBeFocused();
@@ -51,13 +65,20 @@ test('opens files and exports the graph from the keyboard-accessible File menu',
   await expect(file).toBeFocused();
   await expect(menu).toBeHidden();
 
-  await file.press('Enter');
-  await openRecording.press('End');
+  await workflows.press('Enter');
+  const near = libraryMenu.getByRole('menuitemradio', { name: 'Near-side players' });
+  await expect(near).toBeChecked();
+  const triggerBounds = (await workflows.boundingBox())!;
+  const menuBounds = (await libraryMenu.boundingBox())!;
+  expect(menuBounds.y).toBeGreaterThanOrEqual(triggerBounds.y + triggerBounds.height - 1);
+  expect(Math.abs(menuBounds.x - triggerBounds.x)).toBeLessThan(2);
+  await expect(near).toBeFocused();
+  await near.press('End');
   await expect(exportGraph).toBeFocused();
   const download = page.waitForEvent('download');
   await exportGraph.press('Enter');
   expect(JSON.parse(await readFile((await (await download).path())!, 'utf8'))).toEqual(nearSideFlow);
-  await expect(file).toBeFocused();
+  await expect(workflows).toBeFocused();
   await file.click();
   await page.getByRole('heading', { name: 'SmartFlow', exact: true }).click();
   await expect(menu).toBeHidden();
@@ -71,34 +92,103 @@ test('opens files and exports the graph from the keyboard-accessible File menu',
 
 test('shows the active workflow after switching, editing and restoring the graph', async ({ page }) => {
   await page.goto('/rd-pipeline.html');
-  const presets = page.getByRole('combobox', { name: 'Analysis workflow' });
-  const selected = presets.locator('option:checked');
-  await expect(selected).toHaveText('Near-side players');
-  await presets.focus();
-  await presets.press('End');
-  await expect(selected).toHaveText('Full badminton');
+  const selected = workflowButton(page);
+  await expect(selected).toContainText('Near-side players');
+  await selected.press('ArrowDown');
+  await page.getByRole('menuitemradio', { name: 'Near-side players' }).press('ArrowDown');
+  await page.getByRole('menuitemradio', { name: 'Full badminton' }).press('Enter');
+  await expect(selected).toContainText('Full badminton');
   const nodes = page.getByRole('region', { name: 'Pipeline graph', exact: true }).locator('[data-node-id]');
   await expect(nodes).toHaveCount(fullBadmintonFlow.nodes.length);
 
   await page.getByRole('button', { name: 'Remove node', exact: true }).click();
-  await expect(selected).toHaveText('Custom graph');
+  await expect(selected).toContainText('Custom graph');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(selected).toHaveText('Full badminton');
+  await expect(selected).toContainText('Full badminton');
   await page.reload();
-  await expect(selected).toHaveText('Full badminton');
-  await presets.selectOption({ label: 'Near-side players' });
-  await expect(selected).toHaveText('Near-side players');
+  await expect(selected).toContainText('Full badminton');
+  await selectWorkflow(page, 'Near-side players');
+  await expect(selected).toContainText('Near-side players');
   await expect(nodes).toHaveCount(nearSideFlow.nodes.length);
 
   await openWorkspace(page, { ...nearSideFlow, edges: nearSideFlow.edges.slice(1) });
-  await expect(selected).toHaveText('Custom graph');
+  await expect(selected).toContainText('Custom graph');
   await page.reload();
-  await expect(selected).toHaveText('Custom graph');
+  await expect(selected).toContainText('Custom graph');
+});
+
+test('imports, edits and exports reusable workflows with the same graph ID', async ({ page }) => {
+  await page.goto('/rd-pipeline.html');
+  const selected = workflowButton(page);
+  await page.getByLabel('Frame viewer display').selectOption({ label: 'Add Results panel' });
+  await page.getByLabel('Local MP4', { exact: true }).setInputFiles(recording);
+  await expect(page.getByText('Ready to analyze.', { exact: true })).toBeVisible();
+  await importGraph(page, 'Sampling comparison.json', preset);
+  await expect(selected).toContainText('Sampling comparison');
+  await expect(page.getByRole('region', { name: 'Results', exact: true })).toBeVisible();
+  await expect(page.getByText('Ready to analyze.', { exact: true })).toBeVisible();
+  await importGraph(page, 'Duplicate.json', preset);
+  await expect(selected).toContainText('Sampling comparison');
+
+  await page.locator('[data-node-id="slow"]').getByRole('button', { name: /^Select / }).press('Enter');
+  await page.getByRole('button', { name: 'Remove node', exact: true }).click();
+  await expect(selected).toContainText('Custom graph');
+  await selected.click();
+  await page.getByRole('menuitem', { name: 'Export graph JSON' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Export graph JSON' });
+  await dialog.getByLabel('Workflow name').fill('Fast sampling');
+  const download = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe('Fast sampling.json');
+  const exported = JSON.parse(await readFile((await file.path())!, 'utf8'));
+  expect(exported).toEqual({ ...preset, nodes: preset.nodes.slice(0, 2) });
+  await expect(selected).toContainText('Fast sampling');
+  await importGraph(page, 'Invalid.json', { workspaceVersion: 1, graph: preset });
+  await expect(page.getByRole('alert')).toContainText('Choose a graph');
+  await expect(selected).toContainText('Fast sampling');
+
+  await selectWorkflow(page, 'Full badminton');
+  await page.reload();
+  await selected.click();
+  const saved = page.getByRole('group', { name: 'Saved workflows' });
+  await expect(saved.getByRole('menuitemradio')).toHaveCount(2);
+  await saved.getByRole('menuitemradio', { name: 'Sampling comparison' }).click();
+  const nodes = page.getByRole('region', { name: 'Pipeline graph', exact: true }).locator('[data-node-id]');
+  await expect(nodes).toHaveCount(3);
+  await selectWorkflow(page, 'Fast sampling');
+  await expect(nodes).toHaveCount(2);
+});
+
+test('can cancel naming a workflow and download it when local storage is full', async ({ page }) => {
+  await page.goto('/rd-pipeline.html');
+  await page.getByRole('button', { name: 'Remove node', exact: true }).click();
+  const workflows = workflowButton(page);
+  const field = page.getByRole('textbox', { name: 'Workflow name' });
+  await workflows.click();
+  await page.getByRole('menuitem', { name: 'Export graph JSON' }).click();
+  await expect(field).toBeFocused();
+  await field.fill('Temporary');
+  await field.press('Escape');
+  await expect(workflows).toBeFocused();
+  await workflows.click();
+  await expect(page.getByRole('group', { name: 'Saved workflows' })).toHaveCount(0);
+  await page.getByRole('menuitem', { name: 'Export graph JSON' }).click();
+  await expect(field).toHaveValue(nearSideFlow.id);
+  await field.fill('Near-side experiment');
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => { throw new DOMException('Storage full', 'QuotaExceededError'); };
+  });
+  const pending = page.waitForEvent('download');
+  await field.press('Enter');
+  expect((await pending).suggestedFilename()).toBe('Near-side experiment.json');
+  await expect(page.getByRole('alert')).toContainText('could not save this workflow');
+  await expect(workflows).toContainText('Custom graph');
 });
 
 test('swaps detector algorithms in place and adds a named YOLO branch', async ({ page }) => {
   await page.goto('/rd-pipeline.html');
-  await page.getByRole('combobox', { name: 'Analysis workflow' }).selectOption({ label: 'Full badminton' });
+  await selectWorkflow(page, 'Full badminton');
   const graph = page.getByRole('region', { name: 'Pipeline graph', exact: true });
   const inspector = page.getByRole('region', { name: 'Step inspector' });
   const algorithm = inspector.getByRole('combobox', { name: 'Algorithm' });

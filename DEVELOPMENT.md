@@ -71,7 +71,9 @@ npm.cmd run smartflow
 
 The launcher opens a dedicated Chrome window and serves SmartFlow on loopback. The first launch prepares the verified player model and its local runtime. Closing the window ends the session. On the next launch, SmartFlow restores your graph, node positions, pan, zoom, selected step and panel layout automatically. Reopen the recording to run analysis again.
 
-Use **Analysis workflow** to choose **Near-side players** or **Full badminton**. You can edit the graph before loading a recording. Add a node and connect an output to a compatible input by dragging between ports or choosing the connection in the inspector. Use **File → Save workspace** for a portable copy of the graph and panel layout. **File → Open workspace** also accepts existing SmartSmash graph JSON.
+Open **Analysis workflow** to choose **Near-side players**, **Full badminton**, or a workflow you previously imported or exported. Choose **Import graph JSON** in that menu to open a graph file and add it to your local library. Choose **Export graph JSON** to download the current graph. The first time you export a custom graph, give it a name so you can select it again. The file contains the steps, algorithms, settings and connections.
+
+You can edit the graph before loading a recording. Add a node and connect an output to a compatible input by dragging between ports or choosing the connection in the inspector. Use **File → Save workspace** to include the graph, node positions, selected step, pan, zoom and panel layout in one file. **File → Open workspace** also accepts existing SmartSmash graph JSON.
 
 Choose **File → Open recording…**, select a local AVC recording and click **Run analysis**. The same button changes to **Cancel analysis** during the run. After the run ends, **File → Export diagnostics** saves each step’s status and timing. Gantt time is measured from the start of analysis, and the video timeline uses the recording’s presentation time. [SmartFlow plan](docs/plans/rd-pipeline-builder.md)
 
