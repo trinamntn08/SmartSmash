@@ -65,7 +65,7 @@ test.beforeEach(async ({ page }) => {
 
 test('shows sampled boxes and supported player labels as alignment, detection, tracking and replay overlap', async ({ page }) => {
   await page.getByLabel('Local MP4', { exact: true }).setInputFiles(recording);
-  const run = page.getByRole('button', { name: 'Run analysis', exact: true });
+  const run = page.getByRole('button', { name: 'Run workflow', exact: true });
   const detector = page.getByRole('button', { name: 'Select Detect players – EfficientDet Lite0 (near-side crop) (people) in run' });
   const alignment = page.getByRole('button', { name: 'Select Align frames – Court offsets and cut detection (alignment) in run' });
   const tracking = page.getByRole('button', { name: 'Select Track players – Near-side identity matching (tracks) in run' });
@@ -73,7 +73,7 @@ test('shows sampled boxes and supported player labels as alignment, detection, t
   const player = page.locator('.rally-player-pin .player-tag').filter({ hasText: 'Player 1' });
   const boxes = page.getByRole('img', { name: '1 person box', exact: true });
   const frame = page.getByTestId('review-frame');
-  const panelDisplay = page.getByLabel('Pipeline graph display', { exact: true });
+  const panelDisplay = page.getByLabel('Workflow editor display', { exact: true });
   const results = page.getByRole('region', { name: 'Results', exact: true });
   await run.click();
   await detector.press('Enter');
@@ -146,7 +146,7 @@ test('shows sampled boxes and supported player labels as alignment, detection, t
   await expect(page.getByText(/^Tracking in progress\./)).toBeVisible();
   for (const viewport of [{ width: 1440, height: 900 }, { width: 1900, height: 1000 }]) {
     await page.setViewportSize(viewport);
-    for (const name of ['Pipeline graph', 'Frame viewer', 'Execution Gantt', 'Step inspector', 'Results']) {
+    for (const name of ['Workflow editor', 'Frame viewer', 'Execution Gantt', 'Step inspector', 'Results']) {
       await expect(page.getByRole('region', { name, exact: true })).toBeInViewport({ ratio: 1 });
     }
     for (const control of [page.getByRole('button', { name: 'Next sample', exact: true }), field,
@@ -175,13 +175,13 @@ test('shows sampled boxes and supported player labels as alignment, detection, t
   await expect(results.getByText('Distance estimates will appear when tracking reaches this frame.')).toBeVisible();
   await expect(results.getByRole('region', { name: 'Court map' })).toHaveCount(0);
   await expect(run).toHaveCount(0);
-  await page.getByRole('button', { name: 'Cancel analysis', exact: true }).click();
-  await expect(page.getByText('Analysis cancelled.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel workflow', exact: true }).click();
+  await expect(page.getByText('Workflow cancelled.', { exact: true })).toBeVisible();
   await field.fill('1');
   await field.press('Enter');
   await expect(boxes).toHaveCount(0);
   await expect(player).toHaveCount(0);
-  await expect(results.getByText('Run analysis again to see player results.')).toBeVisible();
+  await expect(results.getByText('Run the workflow again to see player results.')).toBeVisible();
 
   await replay.press('Enter');
   await run.click();
@@ -189,7 +189,7 @@ test('shows sampled boxes and supported player labels as alignment, detection, t
   await page.evaluate(() => window.dispatchEvent(new Event('extend-alignment')));
   await expect(player).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('finish-alignment')));
-  await expect(page.getByText('Analysis complete.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Workflow complete.', { exact: true })).toBeVisible();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'File', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Export diagnostics', exact: true }).click();
@@ -227,14 +227,14 @@ test('shows sampled boxes and supported player labels as alignment, detection, t
 test('holds the replay picture still across sampled and interpolated frames', async ({ page }) => {
   await page.setViewportSize({ width: 1380, height: 940 });
   await page.getByLabel('Local MP4', { exact: true }).setInputFiles(recording);
-  await page.getByRole('button', { name: 'Run analysis', exact: true }).click();
+  await page.getByRole('button', { name: 'Run workflow', exact: true }).click();
   const viewer = page.getByRole('region', { name: 'Frame viewer', exact: true });
   const box = viewer.getByRole('img', { name: '1 person box', exact: true });
   await expect(box).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('extend-alignment')));
   await expect(viewer.locator('.player-tag', { hasText: 'Player 1' })).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('finish-alignment')));
-  await expect(page.getByText('Analysis complete.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Workflow complete.', { exact: true })).toBeVisible();
 
   const image = viewer.locator('.frame-image');
   const sampledBounds = await image.boundingBox();
@@ -283,14 +283,14 @@ test('keeps competing player branches separate while inspecting their shared ali
     name: 'two-detectors.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(graph)),
   });
   await page.getByLabel('Local MP4', { exact: true }).setInputFiles(recording);
-  await page.getByRole('button', { name: 'Run analysis', exact: true }).click();
+  await page.getByRole('button', { name: 'Run workflow', exact: true }).click();
   const boxes = page.getByRole('img', { name: '1 person box', exact: true });
   const player = page.locator('.rally-player-pin .player-tag');
   await expect(boxes).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('extend-alignment')));
   await expect(player).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('finish-alignment')));
-  await expect(page.getByText('Analysis complete.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Workflow complete.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Select Align frames – Court offsets and cut detection (alignment) in run' }).press('Enter');
   await expect(page.getByText('Select a Player detection step to see boxes for its branch.')).toBeVisible();
   await expect(boxes).toHaveCount(0);

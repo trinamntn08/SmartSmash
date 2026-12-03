@@ -101,13 +101,13 @@ export const AnalysisFlowGraphEditor = memo(function AnalysisFlowGraphEditor({ g
     const request = ++loadRequest.current;
     setLoadError('');
     try {
-      if (file.size > 2_000_000) throw new Error('Choose a graph JSON file under 2 MB.');
+      if (file.size > 2_000_000) throw new Error('Choose a workflow JSON file under 2 MB.');
       const loaded = readFlowGraph(JSON.parse(await file.text()));
       if (loadRequest.current === request) changeGraph(loaded);
     } catch (error) {
       if (loadRequest.current !== request) return;
       setLoadError(error instanceof SyntaxError ? 'The file does not contain valid JSON.'
-        : error instanceof Error ? error.message : 'The graph could not be opened.');
+        : error instanceof Error ? error.message : 'The workflow could not be opened.');
     }
   }
 
@@ -138,23 +138,23 @@ export const AnalysisFlowGraphEditor = memo(function AnalysisFlowGraphEditor({ g
   return <section className="panel flow-controls flow-graph-editor" aria-labelledby="flow-graph-editor-title">
     <div className="flow-graph-toolbar">
       <div>
-        <h3 id="flow-graph-editor-title">Flow graph</h3>
+        <h3 id="flow-graph-editor-title">Workflow editor</h3>
         <p>{graph.nodes.length} {graph.nodes.length === 1 ? 'step' : 'steps'} · {graph.edges.length} connections</p>
       </div>
-      <label className="flow-selector">Flow preset
+      <label className="flow-selector">Workflow preset
         <select value={preset} onChange={(event) => {
           if (event.target.value === 'near') changeGraph(nearSideFlow);
           if (event.target.value === 'full') changeGraph(fullBadmintonFlow);
         }}>
-          {preset === 'custom' && <option value="custom">Custom graph</option>}
+          {preset === 'custom' && <option value="custom">Custom workflow</option>}
           <option value="near">Near-side players</option>
           <option value="full">Full badminton</option>
         </select>
       </label>
       <div className="actions">
-        <button type="button" onClick={() => saveFlowJson(`${graph.id}.json`, graph)}>Save graph JSON</button>
-        <button type="button" onClick={() => fileInput.current?.click()}>Open graph JSON</button>
-        <input ref={fileInput} type="file" accept=".json,application/json" aria-label="Graph JSON file" hidden
+        <button type="button" onClick={() => saveFlowJson(`${graph.id}.json`, graph)}>Save workflow JSON</button>
+        <button type="button" onClick={() => fileInput.current?.click()}>Open workflow JSON</button>
+        <input ref={fileInput} type="file" accept=".json,application/json" aria-label="Workflow JSON file" hidden
           onChange={(event) => {
             const file = event.target.files?.[0];
             event.target.value = '';
@@ -164,7 +164,7 @@ export const AnalysisFlowGraphEditor = memo(function AnalysisFlowGraphEditor({ g
     </div>
     {loadError && <p className="alert" role="alert">{loadError}</p>}
     {diagnostics.length > 0 && <div role="status" className="alert flow-graph-issues">
-      <h4>Graph needs attention</h4>
+      <h4>Workflow needs attention</h4>
       <ul>{diagnostics.map((message, index) => <li key={index}>{message}</li>)}</ul>
     </div>}
     <details className="flow-graph-definition">

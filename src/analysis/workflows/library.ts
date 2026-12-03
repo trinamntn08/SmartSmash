@@ -45,7 +45,7 @@ export function rememberWorkflow(storage: Storage, graph: FlowGraph, label: stri
   if (matchWorkflow(graph, saved)) return saved;
 
   const names = new Set([...builtinWorkflows, ...saved].map((entry) => entry.label.toLowerCase()));
-  names.add('custom graph');
+  names.add('custom workflow');
   const base = label.trim() || graph.id;
   let name = base;
   for (let suffix = 2; names.has(name.toLowerCase()); suffix++) name = `${base} (${suffix})`;

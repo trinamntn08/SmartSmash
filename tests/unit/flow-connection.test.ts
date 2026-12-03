@@ -62,7 +62,7 @@ describe('what an editor can read from the engine', () => {
   it('shares the graph size limits the reader enforces', () => {
     expect(flowLimits).toEqual({ nodes: 64, edges: 256 });
     const nodes = Array.from({ length: flowLimits.nodes + 1 }, (_, index) => node(`n${index}`, 'source'));
-    expect(() => readFlowGraph({ ...graph, nodes, edges: [] })).toThrow('A graph needs 1 to 64 nodes.');
+    expect(() => readFlowGraph({ ...graph, nodes, edges: [] })).toThrow('A workflow needs 1 to 64 steps.');
     expect(readFlowGraph({ ...graph, nodes: nodes.slice(1), edges: [] }).nodes).toHaveLength(flowLimits.nodes);
   });
 

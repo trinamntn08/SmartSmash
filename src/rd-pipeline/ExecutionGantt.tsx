@@ -11,7 +11,7 @@ export function ExecutionGantt({ run, selected, onSelect }: {
   readonly onSelect: (id: string) => void;
 }) {
   const [zoom, setZoom] = useState(1);
-  if (!run?.nodes.length) return <p className="pipeline-empty">Run the graph to measure queue and execution time.</p>;
+  if (!run?.nodes.length) return <p className="pipeline-empty">Run the workflow to measure queue and execution time.</p>;
   const duration = Math.max(run.elapsedMs ?? 0, ...run.nodes.map(({ finishedMs }) => finishedMs ?? 0), 1);
   return <div className="pipeline-gantt">
     <div className="pipeline-gantt-tools">

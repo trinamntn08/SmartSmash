@@ -118,7 +118,7 @@ export function PipelineCanvas({ graph, catalog, positions, viewport, selected, 
   }
 
   function openStepMenu(clientX: number, clientY: number) {
-    if (graph.nodes.length >= flowLimits.nodes) { onMessage(`A graph supports up to ${flowLimits.nodes} steps.`); return; }
+    if (graph.nodes.length >= flowLimits.nodes) { onMessage(`A workflow supports up to ${flowLimits.nodes} steps.`); return; }
     insertionPoint.current = coordinates({ clientX, clientY });
     surface.current!.focus({ preventScroll: true });
     const menu = stepMenu.current!;
@@ -230,7 +230,7 @@ export function PipelineCanvas({ graph, catalog, positions, viewport, selected, 
   const wireStart = wirePreview && anchor(wirePreview.from, true);
   const activePort = wirePreview?.from ?? startPort;
   return <div className="pipeline-canvas-wrap">
-    <div ref={surface} className="pipeline-canvas" aria-label="Graph canvas" tabIndex={0} role="group"
+    <div ref={surface} className="pipeline-canvas" aria-label="Workflow canvas" tabIndex={0} role="group"
       onPointerDown={(event) => begin(event, { kind: 'pan', origin: view, start: { x: event.clientX, y: event.clientY } })}
       onPointerMove={updateGesture} onPointerUp={finishGesture} onPointerCancel={resetGesture} onLostPointerCapture={resetGesture}
       onKeyDown={keyboard} onContextMenu={(event) => {
@@ -304,11 +304,11 @@ export function PipelineCanvas({ graph, catalog, positions, viewport, selected, 
         onAdd(key, insertionPoint.current);
       }}>{label}</button>)}
     </div>
-    <div className="pipeline-canvas-tools" aria-label="Graph view controls">
+    <div className="pipeline-canvas-tools" aria-label="Workflow view controls">
       <button type="button" aria-label="Zoom out" onClick={() => zoom(1 / 1.2)}>−</button>
       <output>{Math.round(view.scale * 100)}%</output>
       <button type="button" aria-label="Zoom in" onClick={() => zoom(1.2)}>+</button>
-      <button type="button" onClick={fit}>Fit graph</button>
+      <button type="button" onClick={fit}>Fit workflow</button>
     </div>
   </div>;
 }

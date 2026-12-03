@@ -165,7 +165,7 @@ export function App() {
     {media && frame && <main className="review-layout">
       <div className="recording-bar">
         <div className="recording-title">
-          <span className="fixture-status">{media.timeline === 'presentation' ? flowRecording ? 'Analysis flow' : 'Video-time review' :
+          <span className="fixture-status">{media.timeline === 'presentation' ? flowRecording ? 'Analysis workflow' : 'Video-time review' :
             media.index.map.route === 'synthetic' ? 'Synthetic practice fixture' : 'Practice recording'}</span>
           <p title={media.label}>{media.label}</p>
           {media.timeline === 'capture' && media.index.map.route === 'synthetic' && <small>Pixel 6 qualification pending</small>}
@@ -185,7 +185,7 @@ export function App() {
         </nav>}
       </div>
       {media.timeline === 'presentation' ? FlowWorkspace && flowRecording
-        ? <section id="analysis-flow-workspace" aria-label="Analysis flow workspace" tabIndex={-1}>
+        ? <section id="analysis-flow-workspace" aria-label="Analysis workflow workspace" tabIndex={-1}>
             <Suspense fallback={<p role="status">Loading analysis workspace…</p>}>
               <FlowWorkspace key={formKey} media={media} />
             </Suspense>

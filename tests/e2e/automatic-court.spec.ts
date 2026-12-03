@@ -167,7 +167,7 @@ test('starts ordinary single-file replay in Android preview mode', async ({ page
   await page.getByLabel('Local MP4', { exact: true }).setInputFiles(fragmentedRecording);
   await expect(page.getByRole('heading', { name: 'Automatic court analysis', exact: true })).toBeVisible();
   await expect(page.getByText('Court unavailable', { exact: true })).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole('heading', { name: 'Analysis flow', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Analysis workflow', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Open link', exact: true })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Replay stats' })).toBeVisible();
 

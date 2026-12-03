@@ -69,23 +69,23 @@ npm.cmd ci
 npm.cmd run smartflow
 ```
 
-The launcher opens a dedicated Chrome window and serves SmartFlow on loopback. The first launch prepares the verified player model and its local runtime. Closing the window ends the session. On the next launch, SmartFlow restores your graph, node positions, pan, zoom, selected step and panel layout automatically. Reopen the recording to run analysis again.
+The launcher opens a dedicated Chrome window and serves SmartFlow on loopback. The first launch prepares the verified player model and its local runtime. Closing the window ends the session. On the next launch, SmartFlow restores your workflow, step positions, pan, zoom, selected step and panel layout automatically. Reopen the recording to run the workflow again.
 
-Open **Analysis workflow** to choose **Near-side players**, **Full badminton**, or a workflow you previously imported or exported. Choose **Import graph JSON** in that menu to open a graph file and add it to your local library. Choose **Export graph JSON** to download the current graph. The first time you export a custom graph, give it a name so you can select it again. The file contains the steps, algorithms, settings and connections.
+Open **Analysis workflow** to choose **Near-side players**, **Full badminton**, or a workflow you previously imported or exported. Choose **Import workflow JSON** in that menu to open a workflow file and add it to your local library. Choose **Export workflow JSON** to download the current workflow. The first time you export a custom workflow, give it a name so you can select it again. The file contains the steps, algorithms, settings and connections.
 
-You can edit the graph before loading a recording. Right-click where you want a step in the **Pipeline graph** and choose it from the list. Connect an output to a compatible input by dragging between ports or choosing the connection in the inspector. To remove a step and its connections, click the step and press **Delete**. **Undo** restores both.
+You can edit the workflow before loading a recording. Right-click where you want a step in the **Workflow editor** and choose it from the list. Connect an output to a compatible input by dragging between ports or choosing the connection in the inspector. To remove a step and its connections, click the step and press **Delete**. **Undo** restores both.
 
-Use **File → Save workspace** to include the graph, node positions, selected step, pan, zoom and panel layout in one file. **File → Open workspace** also accepts existing SmartSmash graph JSON. If opening a workspace, importing a graph or choosing a workflow replaces an edit you need, use **Undo** to restore the previous graph and node positions during the same session.
+Use **File → Save workspace** to include the workflow, step positions, selected step, pan, zoom and panel layout in one file. **File → Open workspace** also accepts existing workflow JSON files. If opening a workspace or switching workflows replaces an edit you need, use **Undo** to restore the previous workflow and step positions during the same session.
 
-Choose **File → Open recording…**, select a local AVC recording and click **Run analysis**. The same button changes to **Cancel analysis** during the run. After the run ends, **File → Export diagnostics** saves each step’s status and timing. Gantt time is measured from the start of analysis, and the video timeline uses the recording’s presentation time. [SmartFlow plan](docs/plans/rd-pipeline-builder.md)
+Choose **File → Open recording…**, select a local AVC recording and click **Run workflow**. The same button changes to **Cancel workflow** during the run. After the run ends, **File → Export diagnostics** saves each step’s status and timing. Gantt time is measured from the start of the workflow run, and the video timeline uses the recording’s presentation time. [SmartFlow plan](docs/plans/rd-pipeline-builder.md)
 
-The **Frame viewer** follows the step you select in the graph or **Execution Gantt**. Select **Open recording** for the original picture. Choose **Results** in a panel’s display dropdown to see player distances, coverage and the court map for the current video frame. To keep the existing panels open, choose **Add Results panel** under **Open alongside** in the same dropdown. SmartFlow remembers the arrangement when you reopen it.
+The **Frame viewer** follows the step you select in the editor or **Execution Gantt**. Select **Open recording** for the original picture. Choose **Results** in a panel’s display dropdown to see player distances, coverage and the court map for the current video frame. To keep the existing panels open, choose **Add Results panel** under **Open alongside** in the same dropdown. SmartFlow remembers the arrangement when you reopen it.
 
-While inspecting **Align frames** or **Detect players**, the viewer shows person boxes on sampled frames and player labels wherever the connected tracker has a supported position. Choose **Nearest frame with boxes** to jump to the closest processed frame with a detection. **Previous sample** and **Next sample** step through the selected node’s samples. If a custom graph connects multiple detectors to the same alignment, select the detector you want to inspect.
+While inspecting **Align frames** or **Detect players**, the viewer shows person boxes on sampled frames and player labels wherever the connected tracker has a supported position. Choose **Nearest frame with boxes** to jump to the closest processed frame with a detection. **Previous sample** and **Next sample** step through the selected step’s samples. If a custom workflow connects multiple detectors to the same alignment, select the detector you want to inspect.
 
 ### Compare algorithms on the same recording
 
-Select **Full badminton** under **Analysis workflow** to see both detector steps. Click the **Detect players** or **Detect shuttle** node, choose an **Algorithm** in the step inspector, then click **Run analysis**. The node keeps its connections and its title shows the selected algorithm. Select the step and use **Previous sample** and **Next sample** in the frame viewer to review its output. Switch the algorithm and run again on the same recording.
+Select **Full badminton** under **Analysis workflow** to see both detector steps. Select the **Detect players** or **Detect shuttle** step, choose an **Algorithm** in the step inspector, then click **Run workflow**. The step keeps its connections and its title shows the selected algorithm. Select the step and use **Previous sample** and **Next sample** in the frame viewer to review its output. Switch the algorithm and run again on the same recording.
 
 | Step | Algorithms to compare |
 | --- | --- |
@@ -93,9 +93,9 @@ Select **Full badminton** under **Analysis workflow** to see both detector steps
 | Detect shuttle | Bright motion or YOLO11s shuttle |
 | Find contact candidates | YOLO pose motion, YOLO shuttle flight, or YOLO pose + shuttle |
 
-For contact experiments, choose **Find contact candidates** with the desired algorithm in **Choose a step**, click **Add node**, and connect its **frames** input to the **Sample frames** output (`samples.plan` in the presets) in the inspector. Run the graph and select the new node to review possible contact times. When the connected frame plan has no shuttle samples, as in **Near-side players**, the step samples the recording itself at its **Sample period without a shuttle plan (µs)** setting, 32,000 by default. Player and shuttle detection also work as parallel branches when you add a second algorithm and give it the same inputs.
+For contact experiments, choose **Find contact candidates** with the desired algorithm in **Choose a step**, click **Add step**, and connect its **frames** input to the **Sample frames** output (`samples.plan` in the presets) in the inspector. Run the workflow and select the new step to review possible contact times. When the connected frame plan has no shuttle samples, as in **Near-side players**, the step samples the recording itself at its **Sample period without a shuttle plan (µs)** setting, 32,000 by default. Player and shuttle detection also work as parallel branches when you add a second algorithm and give it the same inputs.
 
-SmartFlow looks for the YOLO Python environment and checkpoints in `.tmp/yolo-contact-lab/{.venv,models}` or the [YOLO experiment setup](#yolo-contact-experiments). To use a different installation, set `SMARTSMASH_YOLO_PYTHON`, `SMARTSMASH_YOLO_POSE_MODEL` or `SMARTSMASH_YOLO_SHUTTLE_MODEL` before launching SmartFlow. Only the selected checkpoints need to be installed. The local process runs inference on the graph's sampled frames.
+SmartFlow looks for the YOLO Python environment and checkpoints in `.tmp/yolo-contact-lab/{.venv,models}` or the [YOLO experiment setup](#yolo-contact-experiments). To use a different installation, set `SMARTSMASH_YOLO_PYTHON`, `SMARTSMASH_YOLO_POSE_MODEL` or `SMARTSMASH_YOLO_SHUTTLE_MODEL` before launching SmartFlow. Only the selected checkpoints need to be installed. The local process runs inference on the workflow's sampled frames.
 
 ## Local R&D viewer
 
@@ -125,7 +125,7 @@ Start the development app on Windows with Chrome installed. Exported run manifes
 npm.cmd run dev -- --host 127.0.0.1
 ```
 
-Open `http://127.0.0.1:5173/?analysis=flow` and use **Load local file** with a supported AVC recording. The workspace is part of the development server only. Production and Android builds ignore the query parameter. Under **Player detector**, select **Near-side crop** and choose **Run analysis**. Choose **Pin as run A**, select **Full frame**, and run again. Both variants use the same EfficientDet model. Use **Previous sample** and **Next sample** to inspect detector boxes at the exact source frames. Switch between **Run A** and **Run B** at the same playhead and export each completed run with **Export run JSON**.
+Open `http://127.0.0.1:5173/?analysis=flow` and use **Load local file** with a supported AVC recording. The workspace is part of the development server only. Production and Android builds ignore the query parameter. Under **Player detector**, select **Near-side crop** and choose **Run workflow**. Choose **Pin as run A**, select **Full frame**, and run again. Both variants use the same EfficientDet model. Use **Previous sample** and **Next sample** to inspect detector boxes at the exact source frames. Switch between **Run A** and **Run B** at the same playhead and export each completed run with **Export run JSON**.
 
 Use the source-linked foot-position labels described in the [benchmark plan](docs/plans/algorithm-benchmarks.md#score-player-movement). Prepare box labels on the original video with overlays hidden. Each labeled frame names its `frameId` and `timeUs` from the saved player sample plan and contains up to two near-side `boxes`. Each box has `x`, `y`, `width` and `height` in full source pixels. Use an empty array for a reviewed negative frame and add an optional `ignore` array for regions such as ambiguous occlusions. The label file also includes `schemaVersion: 1`, `sourceSha256`, `width` and `height`. Keep the recording, labels and reports outside Git.
 
@@ -133,11 +133,11 @@ Use the source-linked foot-position labels described in the [benchmark plan](doc
 node scripts/benchmark-flow.mjs --video clip.mp4 --a smartsmash-flow-a.json --b smartsmash-flow-b.json --player-labels player-labels.json --box-labels box-labels.json
 ```
 
-The scorer checks the frozen graph, recording, sample list and court evidence, then reports detection matches and downstream track accuracy. The runs and scores are development evidence. [Analysis flow plan](docs/plans/analysis-flow.md)
+The scorer checks the frozen graph, recording, sample list and court evidence, then reports detection matches and downstream track accuracy. The runs and scores are development evidence. [Analysis workflow plan](docs/plans/analysis-flow.md)
 
 ### Connect analysis stages
 
-Under **Flow graph**, start with **Near-side players** or **Full badminton**. Open **Edit steps and connections** to add a step, select its algorithm and connect its inputs to matching outputs. Edit parameters on the step and use the graph diagnostics to resolve missing inputs or cycles. **Save graph JSON** stores the topology, algorithms and parameters. **Open graph JSON** loads it on the current recording. For graphs with multiple replay steps, the first replay step in the graph determines the displayed outputs.
+Under **Workflow editor**, start with **Near-side players** or **Full badminton**. Open **Edit steps and connections** to add a step, select its algorithm and connect its inputs to matching outputs. Edit parameters on the step and use the workflow diagnostics to resolve missing inputs or cycles. **Save workflow JSON** stores the topology, algorithms and parameters. **Open workflow JSON** loads it on the current recording. For workflows with multiple replay steps, the first replay step determines the displayed outputs.
 
 The full preset includes court-guided net evidence, bright-motion shuttle candidates, source-linked shuttle paths and partial rally intervals. The contact detector requires synchronized audio. To enable it, add **Audio transients**, connect the recording to its source input, and connect its transients output to the audio input on **Contact detection**.
 
@@ -317,7 +317,7 @@ Use `estimate: null` for an abstention. For a deliberately invalid control, use 
 | Contributor goal | Read |
 | --- | --- |
 | See what works today and what comes next | [Current status](docs/status.md) · [Project goals](GOALS.md) · [Automatic analysis plan](docs/plans/automatic-court-analysis.md) |
-| Understand or reuse the analysis engine | [Architecture](docs/architecture.md) · [Algorithm contracts](docs/algorithms.md) · [Flow engine](src/flow/README.md) · [Badminton stages](src/analysis/badminton/README.md) |
+| Understand or reuse the analysis engine | [Architecture](docs/architecture.md) · [Algorithm contracts](docs/algorithms.md) · [SmartFlow engine](src/flow/README.md) · [Badminton stages](src/analysis/badminton/README.md) |
 | Improve or benchmark a detector | [Algorithm improvement plan](docs/plans/algorithm-improvements.md) · [Benchmark plan](docs/plans/algorithm-benchmarks.md) |
 | Contribute a change | [Development plan](PLANS.md) · [Local workflows](docs/local-setup.md) · [Prompt examples](PROMPTS.md) |
 | Set up a coding assistant | [Codex](docs/codex-setup.md) · [Gemini](docs/gemini-setup.md) · [Claude Code](docs/claude-setup.md) |

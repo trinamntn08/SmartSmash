@@ -32,8 +32,8 @@ describe('reading a graph', () => {
     const nodes = (count: number) => Array.from({ length: count }, (_, index) => step(`n${index}`, 'constant', 'seven'));
     expect(() => readFlowGraph({ ...chain, schemaVersion: 2 })).toThrow('schema version 1');
     expect(() => readFlowGraph({ ...chain, id: 'not valid' })).toThrow('needs an ID');
-    expect(() => readFlowGraph({ ...chain, nodes: [] })).toThrow('1 to 64 nodes');
-    expect(() => readFlowGraph({ ...chain, nodes: nodes(65), edges: [] })).toThrow('1 to 64 nodes');
+    expect(() => readFlowGraph({ ...chain, nodes: [] })).toThrow('1 to 64 steps');
+    expect(() => readFlowGraph({ ...chain, nodes: nodes(65), edges: [] })).toThrow('1 to 64 steps');
     expect(() => readFlowGraph({ ...chain, edges: Array.from({ length: 257 }, () => wire('start', 'twice')) }))
       .toThrow('at most 256 connections');
     expect(() => readFlowGraph({ ...chain, nodes: [{ ...chain.nodes[0], params: { depth: [[[[[[[[[1]]]]]]]]] } }] }))
@@ -51,7 +51,7 @@ describe('compiling a graph', () => {
   it('names the nodes on a cycle and leaves out the nodes that only depend on it', () => {
     const graph: FlowGraph = { ...chain, nodes: [step('a', 'double'), step('b', 'double'), step('after', 'double')],
       edges: [wire('a', 'b'), wire('b', 'a'), wire('b', 'after')] };
-    expect(compileFlow(graph, registry)).toMatchObject({ ok: false, diagnostics: ['Graph connections form a cycle through a, b.'] });
+    expect(compileFlow(graph, registry)).toMatchObject({ ok: false, diagnostics: ['Workflow connections form a cycle through a, b.'] });
   });
 
   it('reports a rejected node once, without a missing input on the nodes it feeds', () => {
@@ -68,7 +68,7 @@ describe('compiling a graph', () => {
       edges: [wire('a', 'a'), wire('a', 'bridge'), wire('b', 'b'),
         { from: { node: 'bridge', port: 'value' }, to: { node: 'b', port: 'second' } }] };
     expect(compileFlow(graph, new Map(registry).set(join.id, join))).toMatchObject({
-      ok: false, diagnostics: ['Graph connections form a cycle through a.', 'Graph connections form a cycle through b.'],
+      ok: false, diagnostics: ['Workflow connections form a cycle through a.', 'Workflow connections form a cycle through b.'],
     });
   });
 
@@ -84,7 +84,7 @@ describe('compiling a graph', () => {
     const plan = compileFlow({ ...chain, extra: true }, registry);
     expect(plan).toMatchObject({ ok: true, parsed: chain, graph: chain });
     expect(compileFlow({ ...chain, edges: [] }, registry)).toMatchObject({ ok: false, parsed: { ...chain, edges: [] } });
-    expect(compileFlow(null, registry)).toEqual({ ok: false, diagnostics: ['Choose a graph with schema version 1.'] });
+    expect(compileFlow(null, registry)).toEqual({ ok: false, diagnostics: ['Choose a workflow with schema version 1.'] });
   });
 
   it('validates against contracts that carry no code', async () => {

@@ -102,7 +102,7 @@ describe('analysis flow validation', () => {
     expect(compileFlow({ ...graph, edges: [...graph.edges, graph.edges[0]] }, registry)).toMatchObject({ ok: false,
       diagnostics: ['Multiple producers for middle.source.'] });
     expect(compileFlow({ ...graph, edges: [{ ...graph.edges[0], from: { node: 'last', port: 'source' } }, graph.edges[1]] },
-      registry)).toMatchObject({ ok: false, diagnostics: ['Graph connections form a cycle through middle, last.'] });
+      registry)).toMatchObject({ ok: false, diagnostics: ['Workflow connections form a cycle through middle, last.'] });
   });
 
   it('rejects invalid numbers and out-of-contract parameters', () => {

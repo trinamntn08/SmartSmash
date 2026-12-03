@@ -14,7 +14,7 @@ function savedWorkspace(page: Page): Promise<WorkspaceDocument | null> {
 }
 
 async function graphView(page: Page) {
-  const graph = page.getByRole('region', { name: 'Pipeline graph', exact: true });
+  const graph = page.getByRole('region', { name: 'Workflow editor', exact: true });
   return {
     nodes: await graph.locator('[data-node-id]').evaluateAll((nodes) => nodes.map((node) => {
       const { x, y, width, height } = node.getBoundingClientRect();
@@ -33,7 +33,7 @@ test('restores the arranged graph at 53% after closing and reopening Chrome', as
   try {
     const page = context.pages()[0];
     await page.goto('/rd-pipeline.html');
-    const canvas = page.getByRole('group', { name: 'Graph canvas' });
+    const canvas = page.getByRole('group', { name: 'Workflow canvas' });
     const heading = page.getByRole('button', { name: 'Select Open recording – Local H.264 (recording)', exact: true });
     const box = (await heading.boundingBox())!;
     const before = await graphView(page);
@@ -66,7 +66,7 @@ test('restores the arranged graph at 53% after closing and reopening Chrome', as
     await expect(reopened.getByRole('region', { name: 'Step inspector' })).toHaveCSS('grid-area', 'viewer-slot');
     await expect(reopened.getByRole('separator', { name: 'Resize columns' })).toHaveAttribute('aria-valuenow', '59');
     await expect(reopened.getByRole('separator', { name: 'Resize rows' })).toHaveAttribute('aria-valuenow', '60');
-    await expect(reopened.getByRole('button', { name: 'Run analysis', exact: true })).toBeDisabled();
+    await expect(reopened.getByRole('button', { name: 'Run workflow', exact: true })).toBeDisabled();
   } finally {
     await context.close();
   }
@@ -77,7 +77,7 @@ test('recovers from an unreadable saved workspace and remembers the next edit', 
   await page.evaluate((key) => localStorage.setItem(key, '{'), storageKey);
   await page.reload();
   await expect(page.getByRole('alert')).toContainText('could not restore the last workspace');
-  await expect(page.getByRole('group', { name: 'Graph canvas' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Workflow canvas' })).toBeVisible();
   await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await page.reload();
@@ -96,7 +96,7 @@ test('saves a canvas pan once when the drag ends and keeps a change made just be
     Object.assign(window, { workspaceSaves: saves });
   }, storageKey);
   await page.goto('/rd-pipeline.html');
-  const canvas = page.getByRole('group', { name: 'Graph canvas' });
+  const canvas = page.getByRole('group', { name: 'Workflow canvas' });
   const world = canvas.locator('.pipeline-world');
   const saves = () => page.evaluate(() => (window as unknown as { workspaceSaves: string[] }).workspaceSaves);
   const box = (await canvas.boundingBox())!;
@@ -130,7 +130,7 @@ test('saves a canvas pan once when the drag ends and keeps a change made just be
 
 test('keeps an arrow-key pan made during a drag after releasing the pointer', async ({ page }) => {
   await page.goto('/rd-pipeline.html');
-  const canvas = page.getByRole('group', { name: 'Graph canvas' });
+  const canvas = page.getByRole('group', { name: 'Workflow canvas' });
   const world = canvas.locator('.pipeline-world');
   const box = (await canvas.boundingBox())!;
   const x = Math.round(box.x) + 40;
@@ -161,7 +161,7 @@ test('keeps the later graph edit when an older window flushes its pending zoom',
   await expect(newer.locator('.pipeline-canvas-tools output')).toHaveText('100%');
   await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
   await expect(page.locator('.pipeline-canvas-tools output')).toHaveText('120%');
-  await newer.getByRole('button', { name: 'Remove node', exact: true }).click();
+  await newer.getByRole('button', { name: 'Remove step', exact: true }).click();
   await expect.poll(async () => (await savedWorkspace(newer))?.graph.nodes.length).toBe(nearSideFlow.nodes.length - 1);
   await newer.close();
   await page.reload();
@@ -190,7 +190,7 @@ test('replaces a nearly full saved workspace in place on both delayed save and r
     }
     localStorage.setItem('test-fixture', 'x'.repeat(Math.max(0, low - 128)));
   });
-  const remove = page.getByRole('button', { name: 'Remove node', exact: true });
+  const remove = page.getByRole('button', { name: 'Remove step', exact: true });
   await remove.click();
   await expect.poll(async () => (await savedWorkspace(page))?.graph.nodes.length).toBe(nearSideFlow.nodes.length - 1);
   await expect(page.getByRole('alert')).toHaveCount(0);
@@ -202,7 +202,7 @@ test('replaces a nearly full saved workspace in place on both delayed save and r
 test('replaces, adds and closes dock panels and restores an older Results layout', async ({ page }) => {
   await page.goto('/rd-pipeline.html');
   await expect(page.getByRole('button', { name: 'Results', exact: true })).toHaveCount(0);
-  const panelDisplay = page.getByLabel('Pipeline graph display', { exact: true });
+  const panelDisplay = page.getByLabel('Workflow editor display', { exact: true });
   await page.getByLabel('Step inspector display').selectOption({ label: 'Results' });
   await expect(page.getByLabel('Step inspector display')).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Results', exact: true })).toHaveCSS('grid-area', 'inspector-slot');
@@ -244,7 +244,7 @@ test('preserves canvas movement beyond the bounds applied to imported files', as
   await page.mouse.move(heading.x + 110, heading.y + 30);
   await page.mouse.up();
   await expect(source).toHaveCSS('left', '10040px');
-  await page.getByRole('group', { name: 'Graph canvas' }).press('ArrowRight');
+  await page.getByRole('group', { name: 'Workflow canvas' }).press('ArrowRight');
   const expected = await graphView(page);
   expect(expected.transform).toBe('matrix(2, 0, 0, 2, -20045, 0)');
   await page.reload();

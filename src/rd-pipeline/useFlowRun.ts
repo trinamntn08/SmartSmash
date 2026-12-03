@@ -47,7 +47,7 @@ export function useFlowRun(media: PresentationReviewMedia | null) {
     void (async () => {
       try { publish(await active.run(graph, publish)); }
       catch (error) {
-        if (request.current === token) setRunError(error instanceof Error ? error.message : 'Analysis could not finish.');
+        if (request.current === token) setRunError(error instanceof Error ? error.message : 'The workflow could not finish.');
       } finally {
         if (request.current === token) { request.current = null; setRunning(false); setCancelling(false); }
       }

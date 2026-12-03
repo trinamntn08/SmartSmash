@@ -1,13 +1,15 @@
-# Flow
+# SmartFlow engine
 
-Copy this directory into a TypeScript ESM project to use the graph engine. It has no runtime package dependencies. Compile with a modern TypeScript target, such as ES2024 with NodeNext module resolution. The runner uses Web Crypto, a monotonic clock, structured cloning and abort signals, available in Node 24 and modern browsers on a secure origin.
+Copy this directory into a TypeScript ESM project to run workflows with the SmartFlow engine. It has no runtime package dependencies. Compile with a modern TypeScript target, such as ES2024 with NodeNext module resolution. The runner uses Web Crypto, a monotonic clock, structured cloning and abort signals, available in Node 24 and modern browsers on a secure origin.
 
-## Run a graph
+<a id="run-a-graph"></a>
+
+## Run a workflow
 
 Import `createNodeFactory`, `compileFlow` and `createFlowRunner` from [index.ts](index.ts).
 
 1. Define a map of versioned schema names to payload types and a context type. Call `createNodeFactory<Ports, Context>()` once. The returned function checks each algorithm against the input and output types of its declared ports. Use `noSettings` for an algorithm without parameters and `numberSettings` for numeric ones.
-2. Register definitions in a map keyed by contract ID. A version-1 graph specifies node IDs, versioned contracts and algorithms, parameters, and edges between named ports. Call `compileFlow(graph, registry)` to check a saved graph before running it.
+2. Register definitions in a map keyed by contract ID. A workflow is stored as a version-1 graph. It specifies node IDs, versioned contracts and algorithms, parameters, and edges between named ports. Call `compileFlow(graph, registry)` to check a saved workflow before running it.
 3. Create a runner with the registry, context, provenance and optional settings. Set `context.source` to a stable, JSON-serializable input identity. Include settings that change results in the node parameters or provenance so cache keys change with them. Use compact JSON-compatible outputs when caching.
 4. Call `runner.run(graph, onUpdate)`. Its promise resolves to the final snapshot. Enable `inspection: true` to include node artifacts and timings. Call `runner.dispose()` to release its cache when the session closes.
 
@@ -23,11 +25,11 @@ An aggregate node can provide a synchronous `preview(inputs, params, context)` i
 
 ## Build an editor
 
-The engine carries what a graph editor shows, so the editor keeps no tables of its own.
+The engine carries what a workflow editor shows, so the editor keeps no tables of its own.
 
 - A node declaration and each of its algorithms accept a `title`. `numberSettings` accepts a `label` beside each parameter's default and range, and the returned reader exposes the table as `settings.parameters`.
 - `connectionIssue(graph, registry, from, to)` checks that the endpoints and contract versions exist, the ports have matching schemas, and the new edge would introduce no cycle. A `null` result means these checks passed.
-- Replace any existing edge into the destination port when applying the edit. For a rewire, remove the old edge as well. Check the resulting edge count against `flowLimits.edges`. `readFlowGraph` enforces this limit and `flowLimits.nodes` when reading the finished graph.
+- Replace any existing edge into the destination port when applying the edit. For a rewire, remove the old edge as well. Check the resulting edge count against `flowLimits.edges`. `readFlowGraph` enforces this limit and `flowLimits.nodes` when reading the finished workflow.
 
 ## Declare a node before its code
 

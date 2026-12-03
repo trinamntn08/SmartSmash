@@ -43,17 +43,17 @@ function parameters(value: unknown): value is FlowParameters {
 
 /** Parse untrusted JSON into a graph, copying only the known fields. Throws with the first problem found. */
 export function readFlowGraph(value: unknown): FlowGraph {
-  if (!record(value) || value.schemaVersion !== 1) throw new Error('Choose a graph with schema version 1.');
-  if (!identifier(value.id)) throw new Error('The graph needs an ID of letters, digits, dots, hyphens or underscores.');
+  if (!record(value) || value.schemaVersion !== 1) throw new Error('Choose a workflow with schema version 1.');
+  if (!identifier(value.id)) throw new Error('The workflow needs an ID of letters, digits, dots, hyphens or underscores.');
   if (!Array.isArray(value.nodes) || value.nodes.length < 1 || value.nodes.length > flowLimits.nodes) {
-    throw new Error(`A graph needs 1 to ${flowLimits.nodes} nodes.`);
+    throw new Error(`A workflow needs 1 to ${flowLimits.nodes} steps.`);
   }
   if (!Array.isArray(value.edges) || value.edges.length > flowLimits.edges) {
-    throw new Error(`A graph can have at most ${flowLimits.edges} connections.`);
+    throw new Error(`A workflow can have at most ${flowLimits.edges} connections.`);
   }
   const nodes = value.nodes.map((item: unknown): FlowNode => {
     if (!record(item) || !identifier(item.id) || !version(item.contract) || !version(item.algorithm) || !parameters(item.params)) {
-      throw new Error('Each node needs an ID, a versioned contract and algorithm, and a parameter object.');
+      throw new Error('Each step needs an ID, a versioned contract and algorithm, and a parameter object.');
     }
     return {
       id: item.id,
@@ -64,7 +64,7 @@ export function readFlowGraph(value: unknown): FlowGraph {
   });
   const edges = value.edges.map((item: unknown) => {
     if (!record(item) || !endpoint(item.from) || !endpoint(item.to)) {
-      throw new Error('Each connection needs source and destination node and port IDs.');
+      throw new Error('Each connection needs source and destination step and port IDs.');
     }
     return { from: { node: item.from.node, port: item.from.port }, to: { node: item.to.node, port: item.to.port } };
   });
@@ -86,7 +86,7 @@ function cycleDiagnostics(unordered: string[], outgoing: ReadonlyMap<string, rea
     if (reported.has(id) || !downstream.has(id)) continue;
     const group = unordered.filter((other) => downstream.has(other) && reachable.get(other)!.has(id));
     for (const member of group) reported.add(member);
-    diagnostics.push(`Graph connections form a cycle through ${group.join(', ')}.`);
+    diagnostics.push(`Workflow connections form a cycle through ${group.join(', ')}.`);
   }
   return diagnostics;
 }
@@ -129,7 +129,7 @@ export function compileFlow<Ports, A extends AlgorithmContract>(
   try {
     graph = readFlowGraph(input);
   } catch (error) {
-    return { ok: false, diagnostics: [error instanceof Error ? error.message : 'Invalid graph.'] };
+    return { ok: false, diagnostics: [error instanceof Error ? error.message : 'Invalid workflow.'] };
   }
 
   const diagnostics: string[] = [];
@@ -137,7 +137,7 @@ export function compileFlow<Ports, A extends AlgorithmContract>(
   const seen = new Set<string>();
   for (const node of graph.nodes) {
     if (seen.has(node.id)) {
-      diagnostics.push(`Duplicate node ID ${node.id}.`);
+      diagnostics.push(`Duplicate step ID ${node.id}.`);
       continue;
     }
     seen.add(node.id);

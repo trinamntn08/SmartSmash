@@ -1,7 +1,7 @@
 import { readFlowGraph, type Endpoint, type FlowGraph } from '../flow';
 import { nearSideFlow, type FlowNodeOption } from '../analysis/badminton';
 
-export const displays = { graph: 'Pipeline graph', viewer: 'Frame viewer', gantt: 'Execution Gantt', inspector: 'Step inspector', results: 'Results' } as const;
+export const displays = { graph: 'Workflow editor', viewer: 'Frame viewer', gantt: 'Execution Gantt', inspector: 'Step inspector', results: 'Results' } as const;
 export type Display = keyof typeof displays;
 export type Position = { readonly x: number; readonly y: number };
 export type Viewport = Position & { readonly scale: number };

@@ -73,7 +73,7 @@ async function openFlow(page: Page) {
   }));
   await page.goto('/?analysis=flow');
   await page.getByLabel('Local MP4', { exact: true }).setInputFiles(recording);
-  await expect(page.getByRole('heading', { name: 'Analysis flow', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Analysis workflow', exact: true })).toBeVisible();
   await expect(page.getByTestId('review-frame')).toHaveAttribute('data-frame-id', /:\d+$/);
 }
 
@@ -86,10 +86,10 @@ async function goToFrame(page: Page, frame: number) {
 
 test('compares run A and B on the exact decoded frame and exports the selected run', async ({ page }) => {
   await openFlow(page);
-  await page.getByRole('button', { name: 'Run analysis' }).press('Enter');
+  await page.getByRole('button', { name: 'Run workflow' }).press('Enter');
   await expect(page.getByRole('progressbar', { name: 'Player detection progress' })).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('flow-fixture-finish')));
-  await expect(page.getByText('Analysis complete.')).toBeVisible();
+  await expect(page.getByText('Workflow complete.')).toBeVisible();
   await page.getByRole('button', { name: 'Pin as run A' }).press('Enter');
   const selected = page.getByRole('img', { name: '1 person box' });
   const frameId = await page.getByTestId('review-frame').getAttribute('data-frame-id');
@@ -101,10 +101,10 @@ test('compares run A and B on the exact decoded frame and exports the selected r
   await expect(page.getByText('88% detector confidence · Eligible for tracking')).toBeVisible();
 
   await page.getByRole('combobox', { name: 'Player detector' }).selectOption({ label: 'Full frame' });
-  await page.getByRole('button', { name: 'Run analysis' }).click();
+  await page.getByRole('button', { name: 'Run workflow' }).click();
   await expect(page.getByRole('progressbar', { name: 'Player detection progress' })).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('flow-fixture-finish')));
-  await expect(page.getByText('Analysis complete.')).toBeVisible();
+  await expect(page.getByText('Workflow complete.')).toBeVisible();
   await expect(page.getByRole('listitem').filter({ hasText: 'Court fit' })).toContainText('Reused');
   await expect(selected).toHaveAttribute('data-frame-id', frameId!);
   await expect(selected.locator('rect')).toHaveAttribute('x', '220');
@@ -134,10 +134,10 @@ test('compares run A and B on the exact decoded frame and exports the selected r
   await expect(page.getByText('Court alignment was unavailable for this sample.')).toBeVisible();
   await expect(page.getByRole('img', { name: 'Detected badminton court', exact: true })).toHaveCount(0);
   await expect(page.getByText('Presentation time 0.333 s')).toBeVisible();
-  await page.getByRole('button', { name: 'Run analysis' }).click();
+  await page.getByRole('button', { name: 'Run workflow' }).click();
   await expect(page.getByRole('progressbar', { name: 'Player detection progress' })).toBeVisible();
   await page.getByRole('combobox', { name: 'Player detector' }).selectOption({ label: 'Near-side crop' });
-  await expect(page.getByText('Ready to analyze.')).toBeVisible();
+  await expect(page.getByText('Ready to run.')).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('flow-fixture-stale')));
   await expect(page.getByRole('button', { name: 'Run B', exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Run A', exact: true })).toHaveAttribute('aria-pressed', 'true');
@@ -147,23 +147,23 @@ test('compares run A and B on the exact decoded frame and exports the selected r
 
 test('plays while running, cancels and ignores late evidence after leaving a recording', async ({ page }) => {
   await openFlow(page);
-  await page.getByRole('button', { name: 'Run analysis' }).click();
-  await expect(page.getByText('Analysis running…')).toBeVisible();
+  await page.getByRole('button', { name: 'Run workflow' }).click();
+  await expect(page.getByText('Workflow running…')).toBeVisible();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect.poll(() => page.getByTestId('recording-video').evaluate((video: HTMLVideoElement) => video.currentTime)).toBeGreaterThan(0.2);
-  await page.getByRole('button', { name: 'Cancel run' }).click();
-  await expect(page.getByText('Analysis cancelled.')).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel workflow' }).click();
+  await expect(page.getByText('Workflow cancelled.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Export run JSON' })).toBeDisabled();
   await page.evaluate(() => window.dispatchEvent(new Event('flow-fixture-stale')));
-  await expect(page.getByText('Analysis cancelled.')).toBeVisible();
+  await expect(page.getByText('Workflow cancelled.')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Run analysis' }).click();
+  await page.getByRole('button', { name: 'Run workflow' }).click();
   await expect(page.getByRole('progressbar', { name: 'Player detection progress' })).toBeVisible();
   await page.getByRole('button', { name: 'Clear session' }).click();
   await page.getByLabel('Local MP4', { exact: true }).setInputFiles(noCourtRecording);
-  await expect(page.getByText('Ready to analyze.')).toBeVisible();
+  await expect(page.getByText('Ready to run.')).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('flow-fixture-stale')));
-  await expect(page.getByText('Ready to analyze.')).toBeVisible();
+  await expect(page.getByText('Ready to run.')).toBeVisible();
   await expect(page.getByRole('img', { name: '1 person box' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Pin as run A' })).toBeDisabled();
 });
@@ -171,7 +171,7 @@ test('plays while running, cancels and ignores late evidence after leaving a rec
 test('plays a no-court recording and explains blocked stages', async ({ page }) => {
   await page.goto('/?analysis=flow');
   await page.getByLabel('Local MP4', { exact: true }).setInputFiles(noCourtRecording);
-  await page.getByRole('button', { name: 'Run analysis' }).click();
+  await page.getByRole('button', { name: 'Run workflow' }).click();
   const nodes = page.getByRole('list', { name: 'Analysis steps' });
   await expect(nodes.getByRole('listitem').filter({ hasText: 'Court fit' })).toContainText('Unavailable', { timeout: 30_000 });
   await expect(nodes.getByRole('listitem').filter({ hasText: 'Player detection' })).toContainText('Blocked');
@@ -182,8 +182,8 @@ test('plays a no-court recording and explains blocked stages', async ({ page }) 
 test('edits typed connections, validates the graph and reopens the exact saved graph on the same recording', async ({ page }) => {
   await page.goto('/?analysis=flow');
   await page.getByLabel('Local MP4', { exact: true }).setInputFiles(noCourtRecording);
-  const editor = page.getByRole('region', { name: 'Flow graph' });
-  await editor.getByRole('combobox', { name: 'Flow preset' }).selectOption({ label: 'Full badminton' });
+  const editor = page.getByRole('region', { name: 'Workflow editor' });
+  await editor.getByRole('combobox', { name: 'Workflow preset' }).selectOption({ label: 'Full badminton' });
   await editor.getByText('Edit steps and connections', { exact: true }).press('Enter');
 
   const people = editor.locator('[data-node-id="people"]');
@@ -191,8 +191,8 @@ test('edits typed connections, validates the graph and reopens the exact saved g
   await people.getByRole('combobox', { name: 'Algorithm' }).selectOption({ label: 'Full frame' });
   const threshold = people.getByRole('spinbutton', { name: 'Person score threshold' });
   await threshold.fill('2');
-  await expect(editor.getByRole('heading', { name: 'Graph needs attention' })).toBeVisible();
-  const run = page.getByRole('button', { name: 'Run analysis' });
+  await expect(editor.getByRole('heading', { name: 'Workflow needs attention' })).toBeVisible();
+  const run = page.getByRole('button', { name: 'Run workflow' });
   await expect(run).toBeDisabled();
   await threshold.fill('0.4');
   await expect(run).toBeEnabled();
@@ -221,7 +221,7 @@ test('edits typed connections, validates the graph and reopens the exact saved g
   await replay.getByRole('combobox', { name: 'Detections input' }).selectOption('');
   await expect(run).toBeEnabled();
   const savedEvent = page.waitForEvent('download');
-  await editor.getByRole('button', { name: 'Save graph JSON' }).click();
+  await editor.getByRole('button', { name: 'Save workflow JSON' }).click();
   const saved = await savedEvent;
   const path = (await saved.path())!;
   const savedGraph = JSON.parse(await readFile(path, 'utf8')) as FlowGraph;
@@ -230,10 +230,10 @@ test('edits typed connections, validates the graph and reopens the exact saved g
 
   const initialFrame = await page.getByTestId('review-frame').getAttribute('data-frame-id');
   await run.click();
-  await expect(page.getByText('Analysis complete.')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Workflow complete.')).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Pin as run A' }).click();
-  await editor.getByRole('combobox', { name: 'Flow preset' }).selectOption({ label: 'Near-side players' });
-  await editor.getByLabel('Graph JSON file').setInputFiles({
+  await editor.getByRole('combobox', { name: 'Workflow preset' }).selectOption({ label: 'Near-side players' });
+  await editor.getByLabel('Workflow JSON file').setInputFiles({
     name: saved.suggestedFilename(), mimeType: 'application/json', buffer: await readFile(path),
   });
   await expect(shuttle).toHaveCount(1);
@@ -243,7 +243,7 @@ test('edits typed connections, validates the graph and reopens the exact saved g
   await expect(page.getByTestId('review-frame')).toHaveAttribute('data-frame-id', initialFrame!);
 
   await run.click();
-  await expect(page.getByText('Analysis complete.')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Workflow complete.')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('button', { name: 'Previous sample', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Next sample', exact: true })).toHaveCount(0);
   const resultEvent = page.waitForEvent('download');
@@ -262,14 +262,14 @@ test('draws evidence from a saved full workflow with audio on its exact displaye
     nodes: [...fullBadmintonFlow.nodes, node('audio', 'audio.transients', 'aac-transients')],
     edges: [...fullBadmintonFlow.edges, edge('recording', 'source', 'audio', 'source'), edge('audio', 'transients', 'contacts', 'audio')],
   };
-  await page.getByLabel('Graph JSON file').setInputFiles({
+  await page.getByLabel('Workflow JSON file').setInputFiles({
     name: 'full-with-audio.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(savedGraph)),
   });
-  await expect(page.getByRole('combobox', { name: 'Flow preset' })).toHaveValue('custom');
-  await page.getByRole('button', { name: 'Run analysis' }).click();
+  await expect(page.getByRole('combobox', { name: 'Workflow preset' })).toHaveValue('custom');
+  await page.getByRole('button', { name: 'Run workflow' }).click();
   await expect(page.getByRole('progressbar', { name: 'Player detection progress' })).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('flow-fixture-finish')));
-  await expect(page.getByText('Analysis complete.')).toBeVisible();
+  await expect(page.getByText('Workflow complete.')).toBeVisible();
   const shuttle = page.getByRole('img', { name: '1 shuttle candidate and tracked shuttle' });
   const net = page.getByRole('img', { name: 'Estimated net' });
   const image = page.getByTestId('review-frame');

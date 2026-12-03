@@ -40,8 +40,8 @@ export function PipelineResults({ run, node, frame, image, width, height, viewer
   if (tracks?.status === 'tracked') return <PlayerAnalytics players={players} presentation scope="recording"
     trackingInProgress={report?.status === 'running'} netY={net?.floorYM ?? court?.netY} />;
   let note = report?.reason ?? 'Player tracks are unavailable for this output.';
-  if (!run) note = 'Run analysis to see player distances and the court map.';
-  else if (run.phase === 'cancelled') note = 'Run analysis again to see player results.';
+  if (!run) note = 'Run the workflow to see player distances and the court map.';
+  else if (run.phase === 'cancelled') note = 'Run the workflow again to see player results.';
   else if (report?.status === 'running' || report?.status === 'waiting') note = 'Waiting for tracked players.';
   return <div className="pipeline-results-empty"><h3>Player tracking</h3><p>{note}</p></div>;
 }

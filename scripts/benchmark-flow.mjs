@@ -22,7 +22,7 @@ async function load(path) {
 
 function requireSameExperiment(a, b) {
   if (a?.schemaVersion !== 1 || b?.schemaVersion !== 1 || a.phase !== 'complete' || b.phase !== 'complete'
-    || !a.resolvedGraph || !b.resolvedGraph) throw new Error('Supply two completed SmartSmash flow exports.');
+    || !a.resolvedGraph || !b.resolvedGraph) throw new Error('Supply two completed workflow run exports.');
   if (!/^[a-f0-9]{64}$/.test(a.provenance?.sourceCodeSha256)) throw new Error('Export both runs from a build with a source fingerprint.');
   for (const field of ['source', 'provenance', 'framePlan', 'court', 'alignment']) {
     if (!isDeepStrictEqual(a[field], b[field])) throw new Error(`Both runs must use the same ${field}.`);

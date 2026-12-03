@@ -299,7 +299,7 @@ export function createProjectedFlowRunner<Ports, Context extends { readonly sour
           if (!lightweight) heavyweight.add(id);
           jobs.set(id, runNode(step, sourceKey, prefix).then(() => id));
         }
-        if (!jobs.size) throw new Error('The graph has no ready nodes.');
+        if (!jobs.size) throw new Error('The workflow has no steps ready to run.');
         const finished = await Promise.race([...jobs.values(), published]);
         if (finished !== undefined) {
           jobs.delete(finished);
@@ -327,7 +327,7 @@ export function createProjectedFlowRunner<Ports, Context extends { readonly sour
 
   /** Starting a run supersedes the active one without waiting for its algorithms to stop. */
   async function run(input: FlowGraph, update: (snapshot: Result) => void): Promise<Result> {
-    if (disposed) throw new Error('This flow session has closed.');
+    if (disposed) throw new Error('This workflow session has closed.');
     active?.abort();
     const controller = new AbortController();
     active = controller;

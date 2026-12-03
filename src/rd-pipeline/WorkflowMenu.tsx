@@ -36,15 +36,15 @@ export function WorkflowMenu({ graph, active, saved, onSelect, onImport, onExpor
   }
 
   return <>
-    <ToolbarMenu label="Analysis workflow" current={active?.label ?? 'Custom graph'} groups={[
+    <ToolbarMenu label="Analysis workflow" current={active?.label ?? 'Custom workflow'} groups={[
       { label: 'Built-in workflows', commands: choices(builtinWorkflows) },
       ...(saved.length ? [{ label: 'Saved workflows', commands: choices(saved) }] : []),
       { commands: [
-        { label: 'Import graph JSON…', action: () => fileInput.current?.click() },
-        { label: 'Export graph JSON', action: startExport },
+        { label: 'Import workflow JSON…', action: () => fileInput.current?.click() },
+        { label: 'Export workflow JSON', action: startExport },
       ] },
     ]} />
-    <input ref={fileInput} type="file" accept="application/json,.json" aria-label="Graph JSON" hidden onChange={(event) => {
+    <input ref={fileInput} type="file" accept="application/json,.json" aria-label="Workflow JSON" hidden onChange={(event) => {
       const file = event.currentTarget.files?.[0];
       event.currentTarget.value = '';
       if (file) onImport(file);
@@ -56,7 +56,7 @@ export function WorkflowMenu({ graph, active, saved, onSelect, onImport, onExpor
         dialog.current?.close();
         onExport(name.trim());
       }}>
-        <h2 id="graph-export-heading">Export graph JSON</h2>
+        <h2 id="graph-export-heading">Export workflow JSON</h2>
         <label>Workflow name<input autoFocus required maxLength={80} value={name ?? ''}
           onChange={(event) => setName(event.currentTarget.value)} /></label>
         <div>

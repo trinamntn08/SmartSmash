@@ -182,11 +182,11 @@ export function AnalysisFlowWorkspace({ media }: { readonly media: PresentationR
     playback.play(start);
   }
 
-  const status = cancelling ? 'Cancelling analysis…' : running ? 'Analysis running…'
-    : diagnostics.length ? 'Resolve the graph issues before running analysis.'
-      : runError || latest?.phase === 'failed' ? 'Analysis could not finish.'
-      : latest?.phase === 'cancelled' ? 'Analysis cancelled.'
-        : latest?.phase === 'complete' ? 'Analysis complete.' : 'Ready to analyze.';
+  const status = cancelling ? 'Cancelling workflow…' : running ? 'Workflow running…'
+    : diagnostics.length ? 'Resolve the workflow issues before running it.'
+      : runError || latest?.phase === 'failed' ? 'The workflow could not finish.'
+      : latest?.phase === 'cancelled' ? 'Workflow cancelled.'
+        : latest?.phase === 'complete' ? 'Workflow complete.' : 'Ready to run.';
   const hasRunB = latest !== null && latest.id !== pinned?.id;
 
   return <FrameViewer media={media} position={position} frame={frames[position]} onNavigate={navigate}
@@ -228,7 +228,7 @@ export function AnalysisFlowWorkspace({ media }: { readonly media: PresentationR
           </div>
           <aside className="flow-inspector" aria-labelledby="flow-workspace-title">
             <section className="panel flow-controls">
-              <h2 id="flow-workspace-title">Analysis flow</h2>
+              <h2 id="flow-workspace-title">Analysis workflow</h2>
               {detector && <label className="flow-selector">Player detector
                 <select value={detector.algorithm.id} onChange={(event) => {
                   const id = event.target.value as PlayerDetectorId;
@@ -242,8 +242,8 @@ export function AnalysisFlowWorkspace({ media }: { readonly media: PresentationR
               </label>}
               <div className="actions">
                 <button className="primary" type="button" disabled={running || Boolean(diagnostics.length)}
-                  onClick={() => void runAnalysis()}>Run analysis</button>
-                {running && <button type="button" disabled={cancelling} onClick={cancelRun}>Cancel run</button>}
+                  onClick={() => void runAnalysis()}>Run workflow</button>
+                {running && <button type="button" disabled={cancelling} onClick={cancelRun}>Cancel workflow</button>}
               </div>
               <p role="status">{status}</p>
               {latest?.diagnostics && latest.diagnostics.length > 0 && <ul className="alert flow-diagnostics">

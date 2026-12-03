@@ -27,7 +27,7 @@ const stepChoices = catalog.flatMap(({ contract, algorithms }) => algorithms.map
   label: stepLabel({ contract, algorithm: ref }), contract, algorithm: ref, params: defaults,
 })));
 
-export function PipelineBuilder() {
+export function SmartFlowEditor() {
   const { history, change, storageIssue } = useRememberedWorkspace();
   const { workspace, past, future } = history;
   const [library, setLibrary] = useState(restoreWorkflows);
@@ -170,7 +170,7 @@ export function PipelineBuilder() {
     const issue = analysisConnectionIssue(graph, from, to);
     if (issue) { setMessage(issue); return; }
     const edges = graph.edges.filter((edge) => !sameEndpoint(edge.to, to) && !(previous && sameEndpoint(edge.to, previous)));
-    if (edges.length >= flowLimits.edges) { setMessage(`A graph supports up to ${flowLimits.edges} connections.`); return; }
+    if (edges.length >= flowLimits.edges) { setMessage(`A workflow supports up to ${flowLimits.edges} connections.`); return; }
     edit({ graph: { ...graph, edges: [...edges, { from, to }] }, positions }, to.node);
   }
 
@@ -186,7 +186,7 @@ export function PipelineBuilder() {
           <option value="">Choose a step</option>
           {stepChoices.map((choice) => <option key={choice.key} value={choice.key}>{choice.label}</option>)}
         </select>
-        <button type="button" disabled={!addType || graph.nodes.length >= flowLimits.nodes} onClick={() => addNode(addType)}>Add node</button>
+        <button type="button" disabled={!addType || graph.nodes.length >= flowLimits.nodes} onClick={() => addNode(addType)}>Add step</button>
         <div className="pipeline-edit-history">
           <button type="button" disabled={!past.length} onClick={() => undo()} title="Ctrl+Z">Undo</button>
           <button type="button" disabled={!future.length} onClick={() => undo(true)} title="Ctrl+Y">Redo</button>
@@ -202,7 +202,7 @@ export function PipelineBuilder() {
       visible={workspace.panels.includes('viewer')} resultsHost={resultsHost} resultNode={replay?.id ?? selection} /> : <div className="pipeline-media-empty">
       <span className="brand-mark" aria-hidden="true" />
       <h3>Open a badminton recording</h3>
-      <p>Choose an H.264 MP4 to inspect the source frames and run your pipeline.</p>
+      <p>Choose an H.264 MP4 to inspect the source frames and run your workflow.</p>
       <button type="button" className="primary" disabled={Boolean(recording.loading)} onClick={() => fileInput.current?.click()}>Choose recording</button>
     </div>,
     gantt: <ExecutionGantt key={run?.id} run={run} selected={selection} onSelect={select} />,
@@ -211,10 +211,10 @@ export function PipelineBuilder() {
       onEdit={(node) => changeGraph({ ...graph, nodes: graph.nodes.map((current) => current.id === node.id ? node : current) })}
       onConnect={connect} onDisconnect={(to) => changeGraph({ ...graph, edges: graph.edges.filter((edge) => !sameEndpoint(edge.to, to)) })} />,
   };
-  const status = cancelling ? 'Cancelling analysis…' : running ? 'Analysis running…'
-    : run?.phase === 'complete' ? 'Analysis complete.' : run?.phase === 'cancelled' ? 'Analysis cancelled.'
-      : run?.phase === 'failed' || runError ? 'Analysis could not finish.'
-        : media ? 'Ready to analyze.' : 'No recording open.';
+  const status = cancelling ? 'Cancelling workflow…' : running ? 'Workflow running…'
+    : run?.phase === 'complete' ? 'Workflow complete.' : run?.phase === 'cancelled' ? 'Workflow cancelled.'
+      : run?.phase === 'failed' || runError ? 'The workflow could not finish.'
+        : media ? 'Ready to run.' : 'No recording open.';
 
   return <main className="pipeline-app" onKeyDown={keyboard}>
     <header className="pipeline-header">
@@ -245,7 +245,7 @@ export function PipelineBuilder() {
         disabled={running ? cancelling : !analysis.ready || diagnostics.length > 0 || Boolean(recording.loading)} onClick={() => {
           if (running) analysis.cancel();
           else runAnalysis();
-        }}>{cancelling ? 'Cancelling…' : running ? 'Cancel analysis' : 'Run analysis'}</button>
+        }}>{cancelling ? 'Cancelling…' : running ? 'Cancel workflow' : 'Run workflow'}</button>
       <div className="pipeline-run-status" role="status">
         <span>{recording.loading ? 'Checking recording…' : status}</span>
         {media && <span className="pipeline-recording-name" title={media.label}>{media.label}</span>}
@@ -254,7 +254,7 @@ export function PipelineBuilder() {
     {(recording.importIssue || fileError || runError || storageIssue) && <p className="pipeline-banner" role="alert">{recording.importIssue?.message ?? (fileError || runError || storageIssue)}</p>}
     {library.issue && <p className="pipeline-banner" role="alert">{library.issue}</p>}
     {(diagnostics.length > 0 || Boolean(run?.diagnostics?.length)) && <details className="pipeline-banner" open>
-      <summary>Graph needs attention</summary>
+      <summary>Workflow needs attention</summary>
       <ul>{[...new Set([...diagnostics, ...(run?.diagnostics ?? [])])].map((issue) => <li key={issue}>{issue}</li>)}</ul>
     </details>}
     <DockLayout panels={workspace.panels} column={workspace.column} row={workspace.row} contents={contents} onChange={updateWorkspace} />

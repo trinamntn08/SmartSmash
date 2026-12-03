@@ -146,7 +146,7 @@ export function PipelineViewer({ media, run, selected, visible, resultsHost, res
                 </option>)}
               </select>
             </label> : <p>{selectedReport?.reason ?? (contactCandidates ? 'No contact candidates found.'
-              : run?.phase === 'cancelled' ? 'Run analysis again to see contact candidates.' : 'Waiting for contact candidates.')}</p>}
+              : run?.phase === 'cancelled' ? 'Run the workflow again to see contact candidates.' : 'Waiting for contact candidates.')}</p>}
           </div> : <PipelineResults run={run} node={resultNode} frame={frame} image={image}
             width={width} height={height} viewerCourt={court} viewerAlignment={alignment} viewerAligned={aligned} />, resultsHost)}
         </div>;

@@ -2,7 +2,7 @@
 
 SmartSmash turns a badminton recording into a match you can explore. Open a video filmed from behind the baseline, pause at a return, and see where you and your partner were standing. The court map and movement estimates follow the replay as you move through a rally.
 
-![SmartFlow with the workflow graph and step timings on the left, player detections over the replay in the center, and a court map on the right](docs/images/smartflow-near-side-players.png)
+![SmartFlow with the workflow editor and step timings on the left, player detections over the replay in the center, and a court map on the right](docs/images/smartflow-near-side-players.png)
 
 *The Near-side players workflow is running on a match from Vietnam’s 2026 National Sports Games. The red dot on the court map marks the position of Player 1 in the replay.*
 

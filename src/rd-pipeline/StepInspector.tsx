@@ -78,7 +78,7 @@ export function StepInspector({ graph, catalog, selected, run, fieldRevision, on
   readonly onDisconnect: (target: Endpoint) => void;
 }) {
   const node = graph.nodes.find(({ id }) => id === selected);
-  if (!node) return <p className="pipeline-empty">Select a node or timing row to inspect the step.</p>;
+  if (!node) return <p className="pipeline-empty">Select a step on the canvas or in the timeline to inspect it.</p>;
   const definition = definitionOf(catalog, graph, node.id);
   const versionKey = (ref: { readonly id: string; readonly version: number }) => `${ref.id}@${ref.version}`;
   const algorithm = definition?.algorithms.find(({ ref }) => versionKey(ref) === versionKey(node.algorithm));
@@ -146,6 +146,6 @@ export function StepInspector({ graph, catalog, selected, run, fieldRevision, on
         <ArtifactDetails artifact={artifact({ node: node.id, port: definition.output.port })} awaiting={awaiting} />
       </div>
     </> : <p className="pipeline-evidence-note">This step version is unavailable.</p>}
-    <button className="pipeline-remove" type="button" disabled={graph.nodes.length <= 1} onClick={() => onRemove(node.id)}>Remove node</button>
+    <button className="pipeline-remove" type="button" disabled={graph.nodes.length <= 1} onClick={() => onRemove(node.id)}>Remove step</button>
   </div>;
 }

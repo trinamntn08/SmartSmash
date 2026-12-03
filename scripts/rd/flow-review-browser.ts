@@ -15,7 +15,7 @@ export async function collectFlowObservations(recording: File, runs: readonly [F
     const { frames, clip } = media.index;
     if (clip.sourceSha256 !== a.source.sourceSha256 || clip.trackId !== a.source.trackId
       || media.framingId !== a.source.framingId || media.byteLength !== a.source.byteLength) {
-      throw new Error('This recording does not match the two flow runs.');
+      throw new Error('This recording does not match the two workflow runs.');
     }
     const size = { width: media.geometry.width, height: media.geometry.height };
     const court = a.court?.status === 'detected' ? a.court : null;
