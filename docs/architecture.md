@@ -1,6 +1,6 @@
 # SmartSmash architecture
 
-[Algorithm contracts](algorithms.md) documents the inputs, units, results, and fixtures for each calculation.
+For a walkthrough from workflow graph to replay overlays, see [How SmartFlow works](smartflow-architecture.md). For the inputs, units, results and fixtures for each calculation, see [Algorithm contracts](algorithms.md).
 
 ## Dependencies
 
