@@ -8,7 +8,7 @@ Codex [custom subagents](https://learn.chatgpt.com/docs/agent-configuration/suba
 
 Use Python 3.11+ and a signed-in Codex CLI on PATH outside this checkout. On Windows the launcher requires `codex.exe` and [Windows MXC](https://learn.chatgpt.com/docs/windows/windows-sandbox). The launcher passes the role and assignment as UTF-8 input. It accepts a quoted assignment or piped text. Each invocation uses the CLI account and can consume model usage.
 
-Check that `codex exec --help` lists `--no-subagents` and `--web-search`. The cloud CLI build `0.172.0-alpha.2` rejects `--no-subagents` before the session starts. Use a compatible CLI for these roles and keep the launcher restrictions intact.
+The launcher disables both delegation features (`multi_agent` and `multi_agent_v2`) with `--disable` and sets `web_search="disabled"` through `-c`. If the CLI rejects a restriction, the launcher exits without retrying.
 
 ```powershell
 python -B tools/run_read_only.py graph-tester "Propose two invalid wiring trials for the sampling workflow."

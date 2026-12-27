@@ -24,7 +24,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: trinamntn08/SmartFlow-Sandbox
-          ref: e4e066ddabdeceb84c0317ec061f57875d235452
+          ref: 222b8abf8c56c8c2cec57ef296b37208ec00e818
           path: .tmp/agent-source
           sparse-checkout: tools
           persist-credentials: false
