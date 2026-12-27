@@ -75,6 +75,7 @@ The SmartFlow engine lives in `src/flow/`. SmartSmash owns its badminton stages 
 
 ### Code structure and tooling
 
+- Codex, Gemini CLI, Antigravity and Claude Code share six roles and four skills adapted from SmartFlow Sandbox. The [setup checks](agents/workflow.md#maintain-this-setup) and 18 regression tests passed. [Integration and client verification](plans/agent-setup.md)
 - Recording analysis lives under `src/analysis/`, grouped by court, players, and rally. [Module structure and verification](plans/analysis-module-structure.md)
 - The refactor in `19f145a` separates capture timing, flight-plane calibration, speed, ranking, rally strokes, and court movement. The review workflow owns session state and calls the algorithms through typed interfaces. [Architecture](architecture.md) · [Algorithm contracts](algorithms.md)
 - The optional Project Starter plugin adds setup and handoff workflows, work briefs, and local Word, PDF, PowerPoint and Excel tools. The combined local check passed type checking and all 144 unit tests. Claude Code validated the plugin and its hook, and local fixtures exercised all four formats. Office rendering, PDF rasterization, and formula recalculation still require local LibreOffice and Poppler. [Local setup](local-setup.md) · [Verification](plans/project-starter-integration.md#verification)

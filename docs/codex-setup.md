@@ -1,31 +1,19 @@
 # SmartSmash Codex setup
 
-Open the Git root as a Codex project and start a fresh session to pick up repository guidance. Codex reads the root [AGENTS.md](../AGENTS.md) and applicable instructions on the path to the working directory. Trusted projects in supported clients load [.codex/config.toml](../.codex/config.toml). SmartSmash caps project subagents at three concurrent threads and inherits the active model and permissions. [Repository instructions](https://learn.chatgpt.com/docs/agent-configuration/agents-md) · [Subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents)
-
-If your client reports that project configuration is disabled, review the checked-in settings and mark SmartSmash as trusted in Codex to enable the custom roles and concurrency cap.
+Open this repository root as the project and start a fresh session. [AGENTS.md](../AGENTS.md) supplies shared rules. Trusted projects can load [.codex/config.toml](../.codex/config.toml). It caps spawned agent threads at three, excluding the primary agent. Each role inherits the active session model and permissions. This setup applies to supported GPT models without maintaining model-specific copies. See the official [subagent configuration](https://learn.chatgpt.com/docs/agent-configuration/subagents).
 
 ## Custom agents
 
-Keep each project role's name, description and instructions identical across clients. [Project roles](../AGENTS.md#project-roles) · [Gemini roles](gemini-setup.md#custom-agents) · [Claude Code roles](claude-setup.md#custom-agents)
-
-| Role | Work to assign |
-| --- | --- |
-| [`ui-builder`](../.codex/agents/ui-builder.toml) | Required for all UI work, including design, implementation, accessibility, and verification. |
-| [`domain-builder`](../.codex/agents/domain-builder.toml) | App rules and the assigned persistence or integration boundary. |
-| [`change-reviewer`](../.codex/agents/change-reviewer.toml) | Independent review of an assigned diff. The role stays read-only by instruction and inherits the parent session's permissions. |
-
-For any change that touches the UI, assign the UI portion to `ui-builder` under the [repository instructions](../AGENTS.md#implementation-and-verification). When assigning work, provide the role, baseline, owned paths, acceptance criteria, and expected checks. If the client cannot launch `ui-builder`, the primary agent follows its instructions directly.
+The [six project roles](../AGENTS.md#project-roles) are standalone TOML files in [.codex/agents/](../.codex/agents/). Assign each feature or fix to `ui-builder` or `domain-builder` as appropriate and give a separate `change-reviewer` the integrated diff and test evidence. Supply the baseline, owned paths, acceptance criteria and [checks](../AGENTS.md#commands). If the client has no role selector, give its delegation tool the matching instructions explicitly. If delegation is unavailable, use separate agent sessions.
 
 ## Project skills
 
-- [`$smartsmash-deliver-feature`](../.agents/skills/smartsmash-deliver-feature/SKILL.md) takes an agreed user journey through implementation and verification.
-- [`$smartsmash-review-change`](../.agents/skills/smartsmash-review-change/SKILL.md) reviews a change against its intended baseline and acceptance criteria.
+Shared skills live in [.agents/skills/](../.agents/skills/). Both `$smartsmash-deliver-feature` and `$smartsmash-review-change` use `$smartsmash-tdd`. Use `$smartsmash-orchestrate` for dependent work. Assign shared cases to `tdd-engineer` when needed. After integration, give `graph-tester` and `workspace-tester` [separate journeys](agents/workflow.md#exploratory-testing) on the same build. Schedule these assignments in stages within the thread limit. See [Codex skills](https://learn.chatgpt.com/docs/build-skills).
 
-Codex discovers project skills in `.agents/skills/`. Use the client skill picker or invoke a skill by name. Claude Code reaches the same skills through the wrappers in `.claude/skills/`. [Skill discovery](https://learn.chatgpt.com/docs/build-skills)
+For example, “Use `$smartsmash-deliver-feature` for the workspace fix. Have `ui-builder` reproduce the bug with a failing test, fix it and verify the journey in Chrome. Assign a different `change-reviewer` to check the final diff and test results.”
 
-## Verify changes to this setup
+## Verify the setup
 
-- Parse the TOML and skill frontmatter, confirm parity with [the Gemini plugin agents](../.agents/plugins/smartsmash/plugin.json) and [the Claude Code agents](../.claude/agents/) when changing shared role definitions, check repository links, and run `git diff --cached --check` after staging.
-- In a fresh Codex session, check that the project guidance and both project skills are available. Verify role selection when you next use a named role for authorized work.
+Run the [setup checks](agents/workflow.md#maintain-this-setup). In a fresh trusted session, confirm the root instructions, six roles and four skills are available. For a live check, ask the coordinator to delegate to both testers and return each tester's proposed checks without editing files or launching the app. Read-only roles inherit session permissions. Choose a restricted session if you need enforced isolation.
 
-The [development plan](../PLANS.md), [goals](../GOALS.md), and [prompt examples](../PROMPTS.md) follow the lightweight workflow conventions in the [OpenAI Codex Cookbook](https://developers.openai.com/cookbook/examples/codex/iterating-development-workflows-with-codex).
+[Source and verification](plans/agent-setup.md)

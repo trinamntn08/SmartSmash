@@ -1,7 +1,8 @@
 {
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "smartsmash",
   "displayName": "SmartSmash",
-  "version": "0.1.0",
-  "description": "Project subagents for SmartSmash UI, domain, and read-only change review, reusing shared AGENTS.md rules and .agents/skills workflows.",
+  "version": "0.2.0",
+  "description": "SmartSmash builders, acceptance test author, graph and workspace testers, and independent reviewer.",
   "repository": "https://github.com/trinamntn08/SmartSmash"
 }

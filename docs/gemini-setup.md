@@ -1,24 +1,25 @@
-# SmartSmash Gemini setup
+# SmartSmash Gemini and Antigravity setup
 
-Open the Git root in Antigravity (IDE, desktop app, or `agy` CLI) and start a fresh session to pick up repository guidance. Antigravity reuses the same root [AGENTS.md](../AGENTS.md) and `.agents/skills/` workflows as [Codex setup](codex-setup.md), and discovers project subagents from the workspace plugin [`.agents/plugins/smartsmash/`](../.agents/plugins/smartsmash/plugin.json).
+Open the repository root and start a fresh session. [AGENTS.md](../AGENTS.md) is the shared source of project rules. [GEMINI.md](../GEMINI.md) imports it for Gemini CLI using `@./AGENTS.md`. See [Gemini context imports](https://geminicli.com/docs/cli/gemini-md/).
 
-## Shared files reused across Codex, Gemini and Claude Code
-
-- **Repository instructions**: [AGENTS.md](../AGENTS.md) is loaded directly by both Codex and Antigravity, so no duplicate `GEMINI.md` rules file is maintained. Claude Code imports it from [CLAUDE.md](../CLAUDE.md).
-- **Project skills**: [`smartsmash-deliver-feature`](../.agents/skills/smartsmash-deliver-feature/SKILL.md) and [`smartsmash-review-change`](../.agents/skills/smartsmash-review-change/SKILL.md) in `.agents/skills/` are shared by Codex and Antigravity without duplication. Claude Code uses thin wrappers in `.claude/skills/`.
-- **Project roles**: `ui-builder`, `domain-builder`, and `change-reviewer` reuse the same names, descriptions, and instructions defined in [Codex setup](codex-setup.md#custom-agents) and [Claude Code setup](claude-setup.md#custom-agents).
+For each new feature or bug fix, assign a builder and a different read-only reviewer. Use separate subagents or separate agent sessions. The delivery and review workflows both use [smartsmash-tdd](../.agents/skills/smartsmash-tdd/SKILL.md) for test-first development and independent review.
 
 ## Custom agents
 
-| Role | Gemini definition | Codex source | Tool scope |
-| --- | --- | --- | --- |
-| `ui-builder` | [`.agents/plugins/smartsmash/agents/ui-builder.md`](../.agents/plugins/smartsmash/agents/ui-builder.md) | [`ui-builder.toml`](../.codex/agents/ui-builder.toml) | `read_file`, `edit_file`, `write_file`, `run_command`, `manage_task`, `search_web` |
-| `domain-builder` | [`.agents/plugins/smartsmash/agents/domain-builder.md`](../.agents/plugins/smartsmash/agents/domain-builder.md) | [`domain-builder.toml`](../.codex/agents/domain-builder.toml) | `read_file`, `edit_file`, `write_file`, `run_command`, `manage_task`, `search_web` |
-| `change-reviewer` | [`.agents/plugins/smartsmash/agents/change-reviewer.md`](../.agents/plugins/smartsmash/agents/change-reviewer.md) | [`change-reviewer.toml`](../.codex/agents/change-reviewer.toml) | `read_file`, `run_command`, `manage_task` (read-only by instruction and without file-edit tools) |
+### Gemini CLI
 
-For any change that touches the UI, assign the UI portion to `ui-builder` under the [repository instructions](../AGENTS.md#implementation-and-verification). When assigning work, provide the role, baseline, owned paths, acceptance criteria, and expected checks. If the client cannot launch `ui-builder`, the primary agent follows its instructions directly. Use the built-in `browser` subagent when live browser verification is needed.
+The [six project roles](../AGENTS.md#project-roles) live in [.gemini/agents/](../.gemini/agents/). They share names, descriptions and instructions with the other clients, with Gemini-specific tool names. Models inherit the main session. Use `/agents` to inspect available roles and `/memory show` to inspect loaded guidance. See [Gemini CLI subagents](https://geminicli.com/docs/core/subagents/).
 
-## Verify changes to this setup
+The four workflows live in [.agents/skills/](../.agents/skills/). Use [smartsmash-orchestrate](../.agents/skills/smartsmash-orchestrate/SKILL.md) to coordinate shared tests and separate graph and workspace checks. Run `gemini skills list` in a trusted checkout. An untrusted checkout skips project agents and skills. See [Gemini skills](https://geminicli.com/docs/cli/skills/).
 
-- Parse `plugin.json`, `.codex/agents/*.toml`, and `.agents/plugins/smartsmash/agents/*.md` frontmatter, confirm each Gemini agent's `name`, `description`, and body instructions match its `.codex/agents/*.toml` and `.claude/agents/*.md` counterparts, check repository links, and run `git diff --cached --check` after staging.
-- In a fresh Antigravity session, check that `AGENTS.md`, both `.agents/skills/` workflows, and the `smartsmash` plugin subagents are discovered.
+### Antigravity
+
+The workspace plugin [.agents/plugins/smartsmash/](../.agents/plugins/smartsmash/plugin.json) contains the same six roles. Shared skills remain in `.agents/skills/`. Antigravity also reads root workspace guidance. See [customization discovery](https://antigravity.google/docs/customization-discovery/).
+
+Inspect discovered customizations in a fresh session. Use the built-in `browser` subagent for live browser checks when available. Where the CLI is installed, validate the plugin with `agy plugin validate .agents/plugins/smartsmash` and inspect agents with `agy agents`. These are workspace roles intended for use in this checkout. See [plugin authoring and validation](https://antigravity.google/docs/build-plugins).
+
+## Verify the setup
+
+Run the [setup checks](agents/workflow.md#maintain-this-setup). Assign a role its baseline, owned paths, acceptance criteria and [checks](../AGENTS.md#commands). The testers and reviewer operate read-only by instruction. Shell commands retain session permissions.
+
+[Source and verification](plans/agent-setup.md)

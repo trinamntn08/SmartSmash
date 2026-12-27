@@ -1,6 +1,6 @@
 ---
-name: smartsmash-review-change
-description: Review a SmartSmash diff or branch read-only for behavior regressions, data integrity, and missing verification.
+name: "smartsmash-review-change"
+description: "Review a SmartSmash diff or branch read-only for replay regressions, workflow compatibility, data integrity and verification gaps."
 ---
 
-Read and follow the shared workflow in [.agents/skills/smartsmash-review-change/SKILL.md](../../../.agents/skills/smartsmash-review-change/SKILL.md). Its links are relative to that file. Keep the review read-only.
+Read and follow the shared [.agents/skills/smartsmash-review-change/SKILL.md](../../../.agents/skills/smartsmash-review-change/SKILL.md). Resolve its links relative to that shared file. Keep review read-only.

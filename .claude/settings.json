@@ -10,8 +10,10 @@
       "Bash(npm run fixture:browser)",
       "Bash(npx playwright test --workers=1)",
       "Bash(npx vitest run tests/reference)",
+      "Bash(python tools/check_agents.py)",
       "Bash(git status --short --branch)",
       "Bash(git diff)",
+      "Bash(git diff --check)",
       "Bash(git diff --cached)",
       "Bash(git diff --cached --check)",
       "Bash(git log -1 --oneline)",
@@ -24,6 +26,7 @@
       "Read(./.env.*)",
       "Read(./**/*.pem)",
       "Read(./**/*.key)",
+      "Read(secrets/**)",
       "Read(./**/*.keystore)",
       "Read(./**/*.jks)"
     ]

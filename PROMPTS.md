@@ -1,6 +1,6 @@
 # SmartSmash prompt examples
 
-The examples use Codex skill syntax (`$smartsmash-...`). In Claude Code, use `/smartsmash-deliver-feature` and `/smartsmash-review-change` instead.
+The examples use Codex skill syntax (`$smartsmash-...`). In Claude Code, replace `$` with `/`. See the [shared workflow](docs/agents/workflow.md) for assignments and checks.
 
 ## Define the first app slice
 
@@ -8,7 +8,11 @@ The examples use Codex skill syntax (`$smartsmash-...`). In Claude Code, use `/s
 
 ## Implement a planned slice
 
-> Use `$smartsmash-deliver-feature` to implement [the agreed plan or outcome]. Verify the journey through its normal entry point, document any new development commands, and update the plan with the checks you ran.
+> Use `$smartsmash-deliver-feature` to implement [the agreed plan or outcome]. Follow `$smartsmash-tdd` and verify the journey through its normal entry point. Give a separate reviewer the final diff and the failing and passing test results.
+
+## Coordinate a change across the engine and editor
+
+> Use `$smartsmash-orchestrate` to resume [plan]. Check the baseline and agree on the workflow contract before assigning the engine and editor files. Have both testers exercise the same workflow on the integrated build. Record the results and independent review in the plan.
 
 ## Review a change
 
