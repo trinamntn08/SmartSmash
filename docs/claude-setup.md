@@ -8,11 +8,13 @@ The [six project roles](../AGENTS.md#project-roles) live in [.claude/agents/](..
 
 ## Project skills
 
-Both `/smartsmash-deliver-feature` and `/smartsmash-review-change` use `/smartsmash-tdd`. Assign a builder for each feature or bug fix and a separate read-only reviewer. If delegation is unavailable, use separate agent sessions. Use `/smartsmash-orchestrate` for shared acceptance tests and [exploratory testing](agents/workflow.md#exploratory-testing). Thin wrappers in [.claude/skills/](../.claude/skills/) load the shared workflows in [.agents/skills/](../.agents/skills/). Regenerate both from the [shared source](agents/workflow.md#maintain-this-setup). See [Claude skills](https://code.claude.com/docs/en/skills).
+Both `/smartsmash-deliver-feature` and `/smartsmash-review-change` use `/smartsmash-tdd`. Assign a builder for each feature or bug fix and a separate read-only reviewer. Only a [very small fix](agents/workflow.md#choose-the-workflow) can skip the reviewer. If delegation is unavailable, use separate agent sessions. Use `/smartsmash-orchestrate` for shared acceptance tests and [exploratory testing](agents/workflow.md#exploratory-testing). The skills in [.claude/skills/](../.claude/skills/) are full copies of the shared workflows in [.agents/skills/](../.agents/skills/). Regenerate both from the [shared source](agents/workflow.md#maintain-this-setup). See [Claude skills](https://code.claude.com/docs/en/skills).
 
 ## Settings and verification
 
-[.claude/settings.json](../.claude/settings.json) lists specific local checks and read-only Git commands for the Bash tool. Review these settings when trusting the workspace. Other commands use normal session permissions. The testers and reviewer operate read-only by instruction. Bash access can still modify files. See [Claude settings](https://code.claude.com/docs/en/settings).
+[.claude/settings.json](../.claude/settings.json) lists specific local checks and Git commands for roles with Bash access. The [tester and reviewer roles](agents/workflow.md#read-only-assignments) have `Read`, `Glob`, `Grep` and a guarded `Bash`. A hook in each role sends every Bash command to [review_git.py](../tools/review_git.py), which allows `git diff`, `log`, `show`, `status` and similar inspection commands and blocks the rest. The Codex roles have a full read-only shell, so they can run more commands than this. Git can still refresh its index and run converters from your local Git configuration. Supply test evidence directly. The primary agent runs any other commands. See [Claude subagent hooks](https://code.claude.com/docs/en/sub-agents).
+
+Claude Code skips project agent hooks until you trust the workspace, and also when `disableAllHooks` is set. In both cases the session's normal permissions still apply to Bash, but the guard does not. Trust this checkout and keep hooks enabled before assigning a read-only role.
 
 The file reader denies the listed environment, PEM, key, Android signing and secrets paths. Shell access uses the session permissions. [Claude file permissions](https://code.claude.com/docs/en/permissions#read-and-edit)
 
@@ -22,4 +24,4 @@ For optional setup, handoff and document workflows, load the [Project Starter pl
 
 Run the [setup checks](agents/workflow.md#maintain-this-setup). Validate the directories with `claude plugin validate .claude/agents` and `claude plugin validate .claude/skills`. In a fresh Claude session, use `/memory`, `/agents` and the skill menu to verify imported guidance, six roles and four skills.
 
-[Source and verification](plans/agent-setup.md)
+Verify the command guard by asking `change-reviewer` to run `git diff --stat` and then `git --version`. Only the first command should run.

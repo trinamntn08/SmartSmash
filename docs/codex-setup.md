@@ -1,19 +1,31 @@
 # SmartSmash Codex setup
 
-Open this repository root as the project and start a fresh session. [AGENTS.md](../AGENTS.md) supplies shared rules. Trusted projects can load [.codex/config.toml](../.codex/config.toml). It caps spawned agent threads at three, excluding the primary agent. Each role inherits the active session model and permissions. This setup applies to supported GPT models without maintaining model-specific copies. See the official [subagent configuration](https://learn.chatgpt.com/docs/agent-configuration/subagents).
+Open the repository root in a fresh session after updating. [AGENTS.md](../AGENTS.md) supplies shared rules. The [project config](../.codex/config.toml) caps spawned threads at three, excluding the primary agent. The three roles in [.codex/agents/](../.codex/agents/) inherit the active session's permissions. They are `ui-builder`, `domain-builder` and `tdd-engineer`.
 
-## Custom agents
+## Read-only roles
 
-The [six project roles](../AGENTS.md#project-roles) are standalone TOML files in [.codex/agents/](../.codex/agents/). Assign each feature or fix to `ui-builder` or `domain-builder` as appropriate and give a separate `change-reviewer` the integrated diff and test evidence. Supply the baseline, owned paths, acceptance criteria and [checks](../AGENTS.md#commands). If the client has no role selector, give its delegation tool the matching instructions explicitly. If delegation is unavailable, use separate agent sessions.
+Codex [custom subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents) inherit permissions even when an agent file specifies a sandbox. The [launcher](../tools/run_read_only.py) reads the three profiles in [.codex/read-only/](../.codex/read-only/) and starts a separate [non-interactive session](https://learn.chatgpt.com/docs/non-interactive-mode) for each assignment. Keep these profiles outside the subagent discovery directory.
 
-## Project skills
+Use Python 3.11+ and a signed-in Codex CLI on PATH outside this checkout. On Windows the launcher requires `codex.exe` and [Windows MXC](https://learn.chatgpt.com/docs/windows/windows-sandbox). The launcher passes the role and assignment as UTF-8 input. It accepts a quoted assignment or piped text. Each invocation uses the CLI account and can consume model usage.
 
-Shared skills live in [.agents/skills/](../.agents/skills/). Both `$smartsmash-deliver-feature` and `$smartsmash-review-change` use `$smartsmash-tdd`. Use `$smartsmash-orchestrate` for dependent work. Assign shared cases to `tdd-engineer` when needed. After integration, give `graph-tester` and `workspace-tester` [separate journeys](agents/workflow.md#exploratory-testing) on the same build. Schedule these assignments in stages within the thread limit. See [Codex skills](https://learn.chatgpt.com/docs/build-skills).
+Check that `codex exec --help` lists `--no-subagents` and `--web-search`. The cloud CLI build `0.172.0-alpha.2` rejects `--no-subagents` before the session starts. Use a compatible CLI for these roles and keep the launcher restrictions intact.
 
-For example, “Use `$smartsmash-deliver-feature` for the workspace fix. Have `ui-builder` reproduce the bug with a failing test, fix it and verify the journey in Chrome. Assign a different `change-reviewer` to check the final diff and test results.”
+```powershell
+python -B tools/run_read_only.py graph-tester "Propose two invalid wiring trials for the sampling workflow."
+python -B tools/run_read_only.py workspace-tester "Check the expected undo and recovery sequence for the same graph."
+python -B tools/run_read_only.py change-reviewer "Review the staged diff against HEAD. Check the evidence in the task record."
+```
+
+Give the reviewer the actual baseline, authors, acceptance criteria, candidate and evidence. The test roles can read fixtures and inspect outputs. The primary agent performs [trials requiring writes](agents/workflow.md#read-only-assignments).
+
+The launcher sets `sandbox=read-only` and `approval_policy=never`. It skips user configuration and local execution rules, disables plugins, apps, hooks, computer use, web search and delegation, and does not request project trust. A model or reasoning effort from your user configuration does not apply. The CLI default model is used unless you add `--model <name>`. Check the startup report for `sandbox: read-only` and `approval: never`. If the CLI or sandbox fails, report the gap. Never retry with writable permissions.
+
+## Shared skills
+
+The [shared skills](../.agents/skills/) include `$smartsmash-deliver-feature`, `$smartsmash-review-change`, `$smartsmash-tdd` and `$smartsmash-orchestrate`. For example, “Use `$smartsmash-deliver-feature` for the workspace fix. Have `ui-builder` reproduce the bug with a failing test, fix it and verify the journey in Chrome. Use the read-only launcher for independent review.”
 
 ## Verify the setup
 
-Run the [setup checks](agents/workflow.md#maintain-this-setup). In a fresh trusted session, confirm the root instructions, six roles and four skills are available. For a live check, ask the coordinator to delegate to both testers and return each tester's proposed checks without editing files or launching the app. Read-only roles inherit session permissions. Choose a restricted session if you need enforced isolation.
+Run the [setup checks](agents/workflow.md#maintain-this-setup). Confirm a new trusted session discovers only the three project writers and all four skills. The three commands above exercise the restricted profiles separately.
 
-[Source and verification](plans/agent-setup.md)
+[Shared setup](agents/workflow.md#maintain-this-setup)

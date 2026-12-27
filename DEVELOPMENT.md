@@ -320,4 +320,4 @@ Use `estimate: null` for an abstention. For a deliberately invalid control, use 
 | Understand or reuse the analysis engine | [Architecture](docs/architecture.md) · [Algorithm contracts](docs/algorithms.md) · [SmartFlow engine](src/flow/README.md) · [Badminton stages](src/analysis/badminton/README.md) |
 | Improve or benchmark a detector | [Algorithm improvement plan](docs/plans/algorithm-improvements.md) · [Benchmark plan](docs/plans/algorithm-benchmarks.md) |
 | Contribute a change | [Development plan](PLANS.md) · [Local workflows](docs/local-setup.md) · [Prompt examples](PROMPTS.md) |
-| Set up a coding assistant | [Codex](docs/codex-setup.md) · [Gemini CLI and Antigravity](docs/gemini-setup.md) · [Claude Code](docs/claude-setup.md) · [Shared workflow and checks](docs/agents/workflow.md) |
+| Set up a coding assistant | [Codex](docs/codex-setup.md) · [Antigravity](docs/antigravity-setup.md) · [Claude Code](docs/claude-setup.md) · [Shared workflow and checks](docs/agents/workflow.md) |

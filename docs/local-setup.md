@@ -24,7 +24,7 @@ claude --plugin-dir ./integrations/project-starter
 
 Use `/project-starter:setup onboard` to get oriented, or replace `onboard` with `verify`, `handoff`, or `integrations`. Use `/project-starter:work-brief` to draft a brief from local inputs. The plugin checks Git whitespace after `Edit` or `Write`. Start a new session without `--plugin-dir` to unload it.
 
-In Codex or Gemini, ask the assistant to read the relevant local skill. [Setup workflow](../integrations/project-starter/skills/setup/SKILL.md) · [Work brief](../integrations/project-starter/skills/work-brief/SKILL.md)
+In Codex or Antigravity, ask the assistant to read the relevant local skill. [Setup workflow](../integrations/project-starter/skills/setup/SKILL.md) · [Work brief](../integrations/project-starter/skills/work-brief/SKILL.md)
 
 ## Set up the document tools
 
