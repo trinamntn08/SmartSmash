@@ -11,8 +11,8 @@ Use Python 3.11+ and a signed-in Codex CLI on PATH outside this checkout. On Win
 The launcher disables both delegation features (`multi_agent` and `multi_agent_v2`) with `--disable` and sets `web_search="disabled"` through `-c`. If the CLI rejects a restriction, the launcher exits without retrying.
 
 ```powershell
-python -B tools/run_read_only.py graph-tester "Propose two invalid wiring trials for the sampling workflow."
-python -B tools/run_read_only.py workspace-tester "Check the expected undo and recovery sequence for the same graph."
+python -B tools/run_read_only.py domain-tester "Propose two invalid wiring trials for the sampling workflow."
+python -B tools/run_read_only.py ui-tester "Check the expected undo and recovery sequence for the same graph."
 python -B tools/run_read_only.py change-reviewer "Review the staged diff against HEAD. Check the evidence in the task record."
 ```
 
@@ -25,6 +25,8 @@ The launcher sets `sandbox=read-only` and `approval_policy=never`. It skips user
 The [shared skills](../.agents/skills/) include `$smartsmash-deliver-feature`, `$smartsmash-review-change`, `$smartsmash-tdd` and `$smartsmash-orchestrate`. For example, “Use `$smartsmash-deliver-feature` for the workspace fix. Have `ui-builder` reproduce the bug with a failing test, fix it and verify the journey in Chrome. Use the read-only launcher for independent review.”
 
 ## Verify the setup
+
+The optional [usage report](../tools/agent_usage.py) summarizes this checkout's local session logs. Run `python tools/agent_usage.py --codex` for Codex or omit `--codex` for Claude Code. The report excludes ephemeral sessions.
 
 Run the [setup checks](agents/workflow.md#maintain-this-setup). Confirm a new trusted session discovers only the three project writers and all four skills. The three commands above exercise the restricted profiles separately.
 

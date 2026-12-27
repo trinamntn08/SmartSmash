@@ -28,7 +28,7 @@ Today, tracking focuses on the half nearest the camera. Contact counts are exper
 
 [Run the browser replay](DEVELOPMENT.md#development) · [Build the Android preview](DEVELOPMENT.md#browser-and-android-previews) · [Open SmartFlow](DEVELOPMENT.md#local-smartflow) · [SmartFlow codebase](docs/smartflow-architecture.md)
 
-Contributors can use the [shared agent workflow](docs/agents/workflow.md) in Codex, Antigravity and Claude Code. Edit the [project notes](docs/agents/project.md) for SmartSmash-specific guidance. See [updating the shared setup](docs/agents/workflow.md#maintain-this-setup) for changes that also apply to SmartFlow-Sandbox. Run `python tools/check_agents.py` with Python 3.11+ to verify the setup.
+Contributors can use the [shared agent workflow](docs/agents/workflow.md) in Codex, Antigravity and Claude Code. Edit the [project notes](docs/agents/project.md) for SmartSmash-specific guidance. The [pinned agent configuration](docs/agents/template.lock.toml) comes from the private `agents-config-template` repository. Run `python -B tools/agent_config/verify.py` and the [setup checks](docs/agents/workflow.md#maintain-this-setup) with Python 3.11+. Verification works offline. See [updating the shared configuration](tools/agent_config/README.md#compare-and-update-projects) for release changes.
 
 ## License
 

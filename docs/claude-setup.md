@@ -12,6 +12,8 @@ Both `/smartsmash-deliver-feature` and `/smartsmash-review-change` use `/smartsm
 
 ## Settings and verification
 
+Run `python tools/agent_usage.py` for an optional [time and token report](../tools/agent_usage.py) from this project's local Claude Code logs.
+
 [.claude/settings.json](../.claude/settings.json) lists specific local checks and Git commands for roles with Bash access. The [tester and reviewer roles](agents/workflow.md#read-only-assignments) have `Read`, `Glob`, `Grep` and a guarded `Bash`. A hook in each role sends every Bash command to [review_git.py](../tools/review_git.py), which allows `git diff`, `log`, `show`, `status` and similar inspection commands and blocks the rest. The Codex roles have a full read-only shell, so they can run more commands than this. Git can still refresh its index and run converters from your local Git configuration. Supply test evidence directly. The primary agent runs any other commands. See [Claude subagent hooks](https://code.claude.com/docs/en/sub-agents).
 
 Claude Code skips project agent hooks until you trust the workspace, and also when `disableAllHooks` is set. In both cases the session's normal permissions still apply to Bash, but the guard does not. Trust this checkout and keep hooks enabled before assigning a read-only role.

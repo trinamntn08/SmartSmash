@@ -1,6 +1,6 @@
 ---
 name: "domain-builder"
-description: "Implement assigned SmartSmash domain logic, graph execution, integrations and persistence outside the UI."
+description: "Implement assigned SmartSmash domain logic, APIs, integrations and data storage."
 tools: "Read, Edit, Write, Bash, Glob, Grep, WebFetch, WebSearch"
 ---
 

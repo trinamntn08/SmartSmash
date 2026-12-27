@@ -14,11 +14,15 @@ Work in `src/flow/`, `src/analysis/`, `src/measurement/`, `src/geometry/` or `sr
 
 Use [fixture setup](../../DEVELOPMENT.md#development) and assigned paths in `tests/`. Pair Vitest assertions in `tests/unit/` with Playwright checks in `tests/e2e/` when a failure crosses the engine and editor. Keep private recordings outside Git. Serialize builds and browser suites that share outputs or ports.
 
-## graph-tester
+## domain-tester
+
+Start with a working graph. Vary wiring, unavailable operations, cache inputs, cancellation and superseded runs where relevant. Check that previews never replace settled outputs. Compare retained data, results and diagnostics.
 
 Exercise workflow validation, analysis and worker failures. Include unsupported recordings, insufficient evidence and partial versus final results where affected. For the [two sampling steps](../../tests/e2e/rd-pipeline.spec.ts), connect the recording source to both steps. Remove the edge to the slow step and check the missing input diagnostic. Restore the edge, rerun and compare the two sets of sample times.
 
-## workspace-tester
+## ui-tester
+
+Vary focus, invalid edits, workflow switches, undo and redo, rapid reruns and cancellation where relevant. Compare the interface with the saved document and current run. Check restore in the same isolated profile.
 
 Use Chrome with a fresh browser context and disposable fixtures. Check invalid imports, retry, seeking and synchronization between frames and overlays. In `rd-pipeline.html`, open the same sampling workflow with the slow step disconnected. Connect it, check that the warning clears and try undo and redo. Run on the generated recording, compare the export with the canvas and inspector, then reload in the same context to verify restore.
 
