@@ -1,4 +1,4 @@
-"""Check shared agent setup with Python 3.11+; no client or extra packages needed."""
+"""Check the project agent setup with Python 3.11+. Generated from SmartFlow-Sandbox/tools/agent_config."""
 
 from fnmatch import fnmatchcase
 import json
@@ -39,9 +39,7 @@ READ_ONLY_TOOLS = {
     "claude": {"Read", "Glob", "Grep", "Bash"},
 }
 LINK = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
-LOCAL_PATHS = {"CLAUDE.local.md", ".claude/settings.local.json", ".project-tools/",
-               ".tmp/", "dataset/", "dist/"}
-SOURCE_NAME = re.compile(r"[\w.*?/-]+\.(?:css|html|json|md|mjs|py|toml|tsx?|txt|ya?ml)", re.IGNORECASE)
+SOURCE_NAME = re.compile(r"[\w.*?/-]+\.(?:cpp|css|h|html|json|md|mjs|pdf|py|toml|tsx?|txt|ya?ml)", re.IGNORECASE)
 FENCED_BLOCK = re.compile(r"^ {0,3}(`{3,}|~{3,})[^\n]*\n.*?^ {0,3}\1[ \t]*$",
                           re.MULTILINE | re.DOTALL)
 
@@ -151,7 +149,22 @@ def check_skills():
                 f"{wrapper}: missing shared workflow reference")
 
 
+def project_profile():
+    return tomllib.loads((ROOT / "docs/agents/project.toml").read_text(encoding="utf-8"))
+
+
 def check_config():
+    project = project_profile()
+    require(project["slug"] == PLUGIN.name and project["project"] == "SmartSmash",
+            "Project profile changed. Regenerate the shared agent files.")
+    guide = markdown_without_examples(ROOT / "AGENTS.md")
+    anchors = {heading.strip().lower().replace(" ", "-") for heading in re.findall(r"^## (.+)$", guide, re.M)}
+    for key in ("checks", "git"):
+        require(project[key] in anchors, f"AGENTS.md: missing project anchor {project[key]}")
+    local = markdown_without_examples(ROOT / "docs/agents/project.md")
+    for name in sorted(ROLES):
+        require(f"## {name}" in local.splitlines(), f"project.md: missing instructions for {name}")
+
     config = tomllib.loads((ROOT / ".codex/config.toml").read_text(encoding="utf-8"))
     require(config == {"agents": {"max_concurrent_threads_per_session": 3}},
             "Codex settings differ from documented inherited settings and thread cap")
@@ -166,9 +179,9 @@ def check_config():
     deny = permissions["deny"]
     require(isinstance(deny, list) and all(isinstance(rule, str) for rule in deny),
             "Invalid Claude deny rules")
-    secret_reads = {"Read(./.env)", "Read(./.env.*)", "Read(secrets/**)",
-                    "Read(./**/*.pem)", "Read(./**/*.key)", "Read(./**/*.keystore)", "Read(./**/*.jks)"}
-    require(secret_reads.issubset(deny), "Claude settings must deny the shared secret file patterns")
+    required = project["required_read_denials"]
+    require(isinstance(required, list) and required and all(rule in deny for rule in required),
+            "Claude settings must deny the project's secret file patterns")
     for filename, directive in (("CLAUDE.md", "@AGENTS.md"), ("GEMINI.md", "@./AGENTS.md")):
         require(directive in (ROOT / filename).read_text(encoding="utf-8").splitlines(),
                 f"{filename}: missing shared instructions import")
@@ -179,9 +192,10 @@ def markdown_without_examples(document):
 
 
 def check_links():
-    documents = [path for path in ROOT.glob("*.md") if path.name not in LOCAL_PATHS]
+    local_paths = [ROOT / path for path in project_profile()["local_paths"]]
+    documents = [path for path in ROOT.glob("*.md") if path not in local_paths]
     documents.extend(path for path in (ROOT / "docs").rglob("*.md")
-                     if not path.is_relative_to(ROOT / "docs/UI_mockup"))
+                     if not any(path.is_relative_to(local) for local in local_paths))
     for directory in AGENT_DOC_DIRS:
         documents.extend((ROOT / directory).rglob("*.md"))
     for document in documents:
@@ -210,7 +224,9 @@ def repo_path_exists(base, path):
 
 
 def check_instruction_paths():
-    documents = [ROOT / name for name in ("AGENTS.md", "CLAUDE.md", "GEMINI.md", "docs/agents/workflow.md")]
+    local_paths = project_profile()["local_paths"]
+    documents = [ROOT / name for name in ("AGENTS.md", "CLAUDE.md", "GEMINI.md",
+                                           "docs/agents/workflow.md", "docs/agents/project.md")]
     documents.extend((ROOT / "docs").glob("*-setup.md"))
     documents.extend((ROOT / ".codex/agents").glob("*.toml"))
     for directory in AGENT_DOC_DIRS:
@@ -225,7 +241,7 @@ def check_instruction_paths():
             path = value.removeprefix("@")
             directory_path = re.fullmatch(r"[\w.*?/-]+/", path)
             glob_path = "/" in path and re.fullmatch(r"[\w./-]+/\w+[.*?]+", path)
-            if path in LOCAL_PATHS or path.startswith("/") or not (
+            if path in local_paths or path.startswith("/") or not (
                     SOURCE_NAME.fullmatch(path) or directory_path or glob_path):
                 continue
             if value.startswith("@"):

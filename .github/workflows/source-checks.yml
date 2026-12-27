@@ -20,3 +20,13 @@ jobs:
           python-version: "3.11"
       - run: python tools/check_agents.py
       - run: python -B -m unittest discover -s tools -p 'test_check_agents.py'
+      - name: Fetch the shared agent generator
+        uses: actions/checkout@v4
+        with:
+          repository: trinamntn08/SmartFlow-Sandbox
+          ref: 1bb0500a9af1e12f680feaadf56998a5c585866f
+          path: .tmp/agent-source
+          sparse-checkout: tools/agent_config
+          persist-credentials: false
+      - name: Check generated client files against the pinned source
+        run: python .tmp/agent-source/tools/agent_config/generate.py --check .

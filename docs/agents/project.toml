@@ -1,0 +1,15 @@
+# Local identifiers, AGENTS.md anchors and credential exclusions.
+project = "SmartSmash"
+slug = "smartsmash"
+checks = "commands"
+git = "git-and-delegation"
+local_paths = ["CLAUDE.local.md", ".claude/settings.local.json", ".tmp/", ".project-tools/", "dataset/", "dist/", "docs/UI_mockup/"]
+required_read_denials = [
+  "Read(./.env)",
+  "Read(./.env.*)",
+  "Read(./**/*.pem)",
+  "Read(./**/*.key)",
+  "Read(secrets/**)",
+  "Read(./**/*.keystore)",
+  "Read(./**/*.jks)"
+]

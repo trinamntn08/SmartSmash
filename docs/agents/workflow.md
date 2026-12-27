@@ -8,7 +8,7 @@ Use the [repository rules](../../AGENTS.md) for ownership and checks. [Codex](..
 | Dependent changes, test campaign or resumed work | [Orchestration](../../.agents/skills/smartsmash-orchestrate/SKILL.md) | Split by file and dependency. Choose testers for the affected behavior. |
 | Review only | [Review](../../.agents/skills/smartsmash-review-change/SKILL.md) | Give an independent reviewer the baseline, diff and evidence. |
 
-For example, “Use `$smartsmash-orchestrate` to investigate a rejected wire edit. Have both testers compare the retained graph with the SmartFlow canvas after undo and redo. Report reproductions only.”
+For example, “Use `$smartsmash-orchestrate` to investigate a rejected wire edit. Have both testers compare the retained graph with the workspace canvas after undo and redo. Report reproductions only.”
 
 To resume an implementation, replace the placeholders with the agreed scope and record.
 
@@ -21,15 +21,15 @@ Report the verified behavior, skipped checks and remaining decisions.
 
 ## Implement a change
 
-Start from the user's requested outcome and the current Git baseline. Identify the affected entry point, such as recording import, replay, SmartFlow or the portable workflow engine. Read the [project goals](../../GOALS.md), [current status](../status.md) and relevant [algorithm contracts](../algorithms.md).
+Start from the user's requested outcome and the current Git baseline. Use the [project instructions](project.md) to identify the entry point, reference material, platform and applicable checks.
 
-For each feature or fix, assign a builder and a different read-only reviewer. Use separate agents or sessions. The primary agent resolves shared contracts, schemas, workspace state and dependencies before dependent edits. Give each file one writer. For example, if `tdd-engineer` owns `tests/unit/flow-connection.test.ts`, route all edits to that file through that owner. Run independent assignments in batches within the client limit. Serialize work using the same ports, fixtures or build directory.
+For each feature or fix, assign a builder and a different read-only reviewer. Use separate agents or sessions. The primary agent resolves shared contracts, schemas, workspace state and dependencies before dependent edits. Give each file one writer. For example, if `tdd-engineer` owns a shared fixture, route all edits to that file through that owner. Run independent assignments in batches within the client limit. Serialize work using the same ports, fixtures or build directory.
 
 Follow the [shared TDD skill](../../.agents/skills/smartsmash-tdd/SKILL.md). A focused change needs no separate test author. For a shared acceptance case, confirm the test owner's expected failure before assigning the dependent implementation. Recheck the same assertion after integration. Verify documentation directly and use TDD for new checker behavior.
 
-For dependent changes or a handoff, the primary agent maintains one [plan](../../PLANS.md) in `docs/plans/`. Include the relevant [handoff fields](handoff_template.md) in that plan. On resume, compare the recorded revision, local edits and evidence with the working tree. A small fix can record the same evidence in the response. For read-only work, return it in the report.
+For dependent changes or a handoff, the primary agent maintains one task record in the location specified by the [project instructions](project.md). Include the relevant [handoff fields](handoff_template.md). On resume, compare the recorded revision, local edits and evidence with the working tree. A small fix can record the same evidence in the response. For read-only work, return it in the report.
 
-Run the [required checks](../../AGENTS.md#commands) for the affected behavior. Follow the [development guide](../../DEVELOPMENT.md#development) to generate browser fixtures and verify the journey in Chrome. For Android or native viewer changes, record which device or host you actually exercised. Report the commands, results and unavailable checks for this revision.
+Run the [required checks](../../AGENTS.md#commands) for the affected behavior. Exercise the actual target platform and record the commands, results and unavailable checks for this revision.
 
 Update documentation when behavior, public interfaces, setup or commands change. Obtain [independent review](#review-a-change) of the integrated diff for every feature and fix. After verification and review, the primary agent follows the [Git workflow](../../AGENTS.md#git-and-delegation) and reports the resulting behavior and material gaps.
 
@@ -37,14 +37,12 @@ Update documentation when behavior, public interfaces, setup or commands change.
 
 Use the relevant tester for a risky change and both when an edit crosses the graph and SmartFlow UI boundary. Choose testers who did not author the change. If independent testing is unavailable, run feasible checks directly and label them as self-checks. Independent review is still required for features and fixes.
 
-Give each tester a passing control, an observable expectation, a time or iteration limit and the same stable candidate. Identify the commit, any working diff including new files, build and platform. Give each tester separate scratch space, project copies and output paths. Use disposable fixtures and a fresh browser context per trial. Keep that context for reload and restore checks.
+Give each tester a passing control, an observable expectation, a time or iteration limit and the same stable candidate. Identify the commit, any working diff including new files, build and platform. Give each tester separate scratch space, project copies and output paths. Use the same isolated profile for a restart within a trial.
 
-| Tester | Example using the [two sampling steps](../../tests/e2e/rd-pipeline.spec.ts) |
-| --- | --- |
-| `graph-tester` | Connect the recording source to both sampling steps and validate the workflow. Remove the edge to the slow step and check the missing input diagnostic. Restore the edge, rerun and compare the two sets of sample times. |
-| `workspace-tester` | Open the same workflow with the slow step disconnected in `rd-pipeline.html`. Connect it and check that the warning clears. Undo and redo the edit. Open the generated recording, run the workflow, save and reopen the workspace, then compare wiring and step positions. |
+- Give `graph-tester` the [engine cases](project.md#graph-tester), including expected results, rejection and retained data.
+- Give `workspace-tester` the [interface cases](project.md#workspace-tester) on the same input. Compare the interface, current run and restored state.
 
-Vary one condition at a time. Stop a trial on a hang, crash or uncontrolled growth. Keep sources, the Git index, personal profiles and external services untouched. Report attempted cases, limits and gaps even when all pass. Separate browser, device and source-only evidence. Record any missing platform or fixture.
+Vary one condition at a time. Stop a trial on a hang, crash or uncontrolled growth. Keep sources, the Git index, personal profiles and external services untouched. Report attempted cases, limits and gaps even when all pass. Label each observation with its platform and record source-only evidence separately. Record any missing platform or fixture.
 
 For each finding, report the candidate, smallest input and steps, seed when relevant, frequency, expected and actual behavior, impact and confidence. The primary agent routes a confirmed defect through the test-first cycle. Repeat the original sequence on the corrected build with the original tester where available. Invalidate affected evidence after edits and keep intermittent failures visible.
 
@@ -56,7 +54,18 @@ Send findings back to the builder. Repeat verification and independent review on
 
 ## Maintain this setup
 
-Keep the name, description and instructions in `.codex/agents/` synchronized with `.agents/plugins/smartsmash/agents/`, `.gemini/agents/` and `.claude/agents/`. Only client metadata and tools should differ. Keep shared skill metadata synchronized with the Claude wrappers. Frontmatter uses one JSON-compatible YAML value per line so the dependency-free checker can read it.
+The [shared source](https://github.com/trinamntn08/SmartFlow-Sandbox/tree/main/tools/agent_config) owns role text, client tool lists, skills, wrappers, the shared section of AGENTS.md, this workflow, handoff template and checker. The generated files are committed so a normal checkout works offline. Edit shared behavior once in that source and regenerate. See the [update procedure](https://github.com/trinamntn08/SmartFlow-Sandbox/blob/main/tools/agent_config/README.md).
+
+Keep repository instructions outside the shared markers in [AGENTS.md](../../AGENTS.md). Edit [project.md](project.md) for role-specific paths, examples and commands. The [local profile](project.toml) supplies names, links, ignored local paths and credential exclusions. Keep client permissions and plugin metadata local. Changes to ordinary project guidance need no generation.
+
+From SmartFlow-Sandbox, regenerate both checkouts with Python 3.11+ and use `--check` to report differences without writing files. Substitute your actual checkout paths.
+
+```sh
+python tools/agent_config/generate.py . ../SmartSmash
+python tools/agent_config/generate.py --check . ../SmartSmash
+```
+
+When updating SmartSmash, set the shared generator checkout in its [CI workflow](https://github.com/trinamntn08/SmartSmash/blob/main/.github/workflows/source-checks.yml) to the reviewed SmartFlow-Sandbox commit. Normal client sessions use the committed files without fetching anything.
 
 Run the [source checks](../../.github/workflows/source-checks.yml) for the agent setup from the root with Python 3.11+ and Git.
 
@@ -67,11 +76,3 @@ git diff --check
 ```
 
 The [checker](../../tools/check_agents.py) verifies role parity and links, tool lists for read-only roles, shared TDD and orchestration references, Claude wrappers, local links and paths. Its [tests](../../tools/test_check_agents.py) exercise broken copies in temporary directories. These checks cannot prove client discovery, test order or reviewer independence. Shell access still permits writes within the session's permissions. Use a restricted session when isolation must be enforced.
-
-| Instruction | Location |
-| --- | --- |
-| Rules shared across clients | `AGENTS.md` |
-| Client settings and discovery | The client configuration and its setup guide |
-| Role responsibilities | The matching role definitions in all four formats |
-| Coordination, delivery, TDD and review | The shared skills in `.agents/skills/` |
-| Project-specific checks | [Commands](../../AGENTS.md#commands) and the [development guide](../../DEVELOPMENT.md) |

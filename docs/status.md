@@ -75,6 +75,7 @@ The SmartFlow engine lives in `src/flow/`. SmartSmash owns its badminton stages 
 
 ### Code structure and tooling
 
+- SmartFlow-Sandbox generates the shared agent files. SmartSmash keeps its [project instructions](agents/project.md) and checks the generated files against a pinned revision in CI. [Verification](plans/shared-agent-config.md)
 - Codex, Gemini CLI, Antigravity and Claude Code share six roles and four skills adapted from SmartFlow Sandbox. The [setup checks](agents/workflow.md#maintain-this-setup) and 18 regression tests passed. [Integration and client verification](plans/agent-setup.md)
 - Recording analysis lives under `src/analysis/`, grouped by court, players, and rally. [Module structure and verification](plans/analysis-module-structure.md)
 - The refactor in `19f145a` separates capture timing, flight-plane calibration, speed, ranking, rally strokes, and court movement. The review workflow owns session state and calls the algorithms through typed interfaces. [Architecture](architecture.md) · [Algorithm contracts](algorithms.md)

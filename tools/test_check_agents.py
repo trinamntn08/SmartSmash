@@ -1,8 +1,9 @@
-"""Exercise the agent checker on disposable copies of the shared configuration."""
+"""Test disposable configurations. Generated from SmartFlow-Sandbox/tools/agent_config."""
 
 from pathlib import Path
 import shutil
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import patch
 
@@ -12,7 +13,8 @@ import check_agents
 class AgentChecks(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        for pattern in ("AGENTS.md", "CLAUDE.md", "GEMINI.md", ".codex/config.toml",
+        for pattern in ("docs/agents/project.md", "docs/agents/project.toml",
+                        "AGENTS.md", "CLAUDE.md", "GEMINI.md", ".codex/config.toml",
                         ".claude/settings.json", ".agents/plugins/*/plugin.json",
                         ".codex/agents/*.toml", ".agents/plugins/*/agents/*.md",
                         ".gemini/agents/*.md", ".claude/agents/*.md",
@@ -44,14 +46,32 @@ class AgentChecks(unittest.TestCase):
         check_agents.check_roles()
         check_agents.check_skills()
 
-    def test_android_key_protection(self):
-        self.replace(".claude/settings.json", "*.jks", "*.txt")
-        with self.assertRaisesRegex(ValueError, "Claude settings"):
+    def test_credential_protection(self):
+        settings = self.root / ".claude/settings.json"
+        original = settings.read_text(encoding="utf-8")
+        profile = self.root / "docs/agents/project.toml"
+        for rule in tomllib.loads(profile.read_text(encoding="utf-8"))["required_read_denials"]:
+            with self.subTest(rule=rule):
+                settings.write_text(original.replace(rule, "Read(unrelated)"), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "Claude settings"):
+                    check_agents.check_config()
+
+    def test_missing_project_instructions(self):
+        self.replace("docs/agents/project.md", "## graph-tester", "## other")
+        with self.assertRaisesRegex(ValueError, "graph-tester"):
+            check_agents.check_config()
+
+    def test_unknown_project_anchor(self):
+        self.replace("docs/agents/project.toml", 'checks = "', 'checks = "absent-')
+        with self.assertRaisesRegex(ValueError, "anchor"):
             check_agents.check_config()
 
     def test_links_skip_private_files_and_other_worktrees(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(check_agents, "ROOT", Path(folder).resolve()):
-            for name in ("CLAUDE.local.md", ".claude/worktrees/other/README.md", "docs/UI_mockup/notes.md"):
+            profile = Path(folder) / "docs/agents/project.toml"
+            profile.parent.mkdir(parents=True)
+            profile.write_text('local_paths = ["CLAUDE.local.md", "docs/private/"]', encoding="utf-8")
+            for name in ("CLAUDE.local.md", ".claude/worktrees/other/README.md", "docs/private/notes.md"):
                 path = Path(folder) / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text("[local](missing.md)", encoding="utf-8")

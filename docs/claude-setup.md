@@ -8,7 +8,7 @@ The [six project roles](../AGENTS.md#project-roles) live in [.claude/agents/](..
 
 ## Project skills
 
-Both `/smartsmash-deliver-feature` and `/smartsmash-review-change` use `/smartsmash-tdd`. Assign a builder for each feature or bug fix and a separate read-only reviewer. If delegation is unavailable, use separate agent sessions. Use `/smartsmash-orchestrate` for shared acceptance tests and [exploratory testing](agents/workflow.md#exploratory-testing). Thin wrappers in [.claude/skills/](../.claude/skills/) load the shared workflows in [.agents/skills/](../.agents/skills/). Update shared instructions there and keep wrapper metadata in sync. See [Claude skills](https://code.claude.com/docs/en/skills).
+Both `/smartsmash-deliver-feature` and `/smartsmash-review-change` use `/smartsmash-tdd`. Assign a builder for each feature or bug fix and a separate read-only reviewer. If delegation is unavailable, use separate agent sessions. Use `/smartsmash-orchestrate` for shared acceptance tests and [exploratory testing](agents/workflow.md#exploratory-testing). Thin wrappers in [.claude/skills/](../.claude/skills/) load the shared workflows in [.agents/skills/](../.agents/skills/). Regenerate both from the [shared source](agents/workflow.md#maintain-this-setup). See [Claude skills](https://code.claude.com/docs/en/skills).
 
 ## Settings and verification
 

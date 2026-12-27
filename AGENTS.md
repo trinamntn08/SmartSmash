@@ -46,7 +46,6 @@ Run, preview, Android, R&D viewer and benchmark commands are in the [development
 ## Implementation and verification
 
 - Define the observable user outcome. Use the app's normal entry point and preserve behavior outside the requested change.
-- For every feature or bug fix, use [TDD](.agents/skills/smartsmash-tdd/SKILL.md). Write or extend a test, confirm that it fails for the expected reason, make it pass, refactor and rerun it. Give the independent reviewer the failing and passing commands and results.
 - For every change that touches the UI, the primary agent must assign the UI work to the `ui-builder` subagent ([roles](#project-roles)). This applies to design, layout, styling, user-facing copy, interactions, accessibility, and interface bug fixes, including the UI portion of larger changes. If the client cannot select a named role, supply its instructions directly to the assigned agent or separate session.
 - Keep UI, app rules, and persistence separate where their responsibilities differ. Reuse existing contracts and conventions. Record decisions that constrain later work in `docs/decisions/`.
 - Keep secrets, private data, local footage (`dataset/`) and generated output (`.tmp/`, `dist/`, test reports) out of Git. Document needed configuration using example values.
@@ -54,21 +53,26 @@ Run, preview, Android, R&D viewer and benchmark commands are in the [development
 
 ## Project roles
 
+<!-- shared-agents:start -->
+Use the [project-specific instructions](docs/agents/project.md) for role assignments, platform checks and examples.
+
 | Role | Assign | Codex | Antigravity | Gemini CLI | Claude Code |
 | --- | --- | --- | --- | --- | --- |
 | `ui-builder` | All UI work, including copy, accessibility and interaction fixes | [.toml](.codex/agents/ui-builder.toml) | [.md](.agents/plugins/smartsmash/agents/ui-builder.md) | [.md](.gemini/agents/ui-builder.md) | [.md](.claude/agents/ui-builder.md) |
-| `domain-builder` | App rules, workflows, analysis, media and persistence | [.toml](.codex/agents/domain-builder.toml) | [.md](.agents/plugins/smartsmash/agents/domain-builder.md) | [.md](.gemini/agents/domain-builder.md) | [.md](.claude/agents/domain-builder.md) |
+| `domain-builder` | Domain logic, graph execution, integrations and persistence | [.toml](.codex/agents/domain-builder.toml) | [.md](.agents/plugins/smartsmash/agents/domain-builder.md) | [.md](.gemini/agents/domain-builder.md) | [.md](.claude/agents/domain-builder.md) |
 | `tdd-engineer` | Shared acceptance tests, reproductions and fixtures | [.toml](.codex/agents/tdd-engineer.toml) | [.md](.agents/plugins/smartsmash/agents/tdd-engineer.md) | [.md](.gemini/agents/tdd-engineer.md) | [.md](.claude/agents/tdd-engineer.md) |
-| `graph-tester` | Read-only checks of workflows, analysis and workers | [.toml](.codex/agents/graph-tester.toml) | [.md](.agents/plugins/smartsmash/agents/graph-tester.md) | [.md](.gemini/agents/graph-tester.md) | [.md](.claude/agents/graph-tester.md) |
-| `workspace-tester` | Read-only checks of replay, editing and workspace restore | [.toml](.codex/agents/workspace-tester.toml) | [.md](.agents/plugins/smartsmash/agents/workspace-tester.md) | [.md](.gemini/agents/workspace-tester.md) | [.md](.claude/agents/workspace-tester.md) |
+| `graph-tester` | Read-only checks of graph execution and host boundaries | [.toml](.codex/agents/graph-tester.toml) | [.md](.agents/plugins/smartsmash/agents/graph-tester.md) | [.md](.gemini/agents/graph-tester.md) | [.md](.claude/agents/graph-tester.md) |
+| `workspace-tester` | Read-only checks of editing, feedback and workspace restore | [.toml](.codex/agents/workspace-tester.toml) | [.md](.agents/plugins/smartsmash/agents/workspace-tester.md) | [.md](.gemini/agents/workspace-tester.md) | [.md](.claude/agents/workspace-tester.md) |
 | `change-reviewer` | Read-only review of an assigned diff and its evidence | [.toml](.codex/agents/change-reviewer.toml) | [.md](.agents/plugins/smartsmash/agents/change-reviewer.md) | [.md](.gemini/agents/change-reviewer.md) | [.md](.claude/agents/change-reviewer.md) |
 
 - Assign all UI work to `ui-builder` and domain work to `domain-builder`. Split mixed changes by ownership. For each feature or fix, the primary agent assigns development to a builder subagent and independent review to a different `change-reviewer` subagent. If delegation is unavailable, use separate agent sessions.
+- For every feature or bug fix, write or extend a test, confirm that it fails for the expected reason, make it pass, refactor and rerun it. Give the independent reviewer the failing and passing commands and results.
 - Anyone who authored tests, implementation or integration changes is ineligible to review that change. If no independent reviewer is available, prepare a handoff and keep review pending. Resolve findings and obtain independent review of the final diff before publication.
 - Give each worker the baseline, dependencies, exclusive files or read-only scope, acceptance criteria, compatibility requirements and checks. Only the primary agent delegates, integrates, runs final validation and performs Git writes.
 - Use [exploratory testing](docs/agents/workflow.md#exploratory-testing) for risky changes. Use both testers when graph behavior and workspace interactions change together. Keep the candidate stable and give testers separate disposable data.
-- Keep each role's name, description and instruction body identical in all four formats. Update all four definitions in the same commit. Inherit the active session model.
-- Use [orchestration](.agents/skills/smartsmash-orchestrate/SKILL.md) for dependent assignments, testing campaigns and handoffs. Shared skills also cover [delivery](.agents/skills/smartsmash-deliver-feature/SKILL.md) and [review](.agents/skills/smartsmash-review-change/SKILL.md). Claude Code uses thin wrappers in `.claude/skills/` with matching names and descriptions.
+- Keep each role's name, description and instruction body identical in all four formats. Regenerate all four definitions together from the [shared source](docs/agents/workflow.md#maintain-this-setup). Inherit the active session model.
+- Use [orchestration](.agents/skills/smartsmash-orchestrate/SKILL.md) for dependent assignments, testing campaigns and handoffs. Shared skills also cover [delivery](.agents/skills/smartsmash-deliver-feature/SKILL.md), [TDD](.agents/skills/smartsmash-tdd/SKILL.md) and [review](.agents/skills/smartsmash-review-change/SKILL.md). Claude Code uses thin wrappers in `.claude/skills/` with matching names and descriptions.
+<!-- shared-agents:end -->
 
 ## Git and delegation
 
