@@ -15,6 +15,7 @@ import { detectShuttleCandidates, trackShuttleCandidates } from '../../rally/shu
 import { detectYoloContactCandidates } from './yolo-contacts';
 import { recordingSource } from './recording';
 import { detectYoloPlayers, detectYoloShuttle } from './yolo-detectors';
+import { detectTemporalShuttle } from './temporal-detector';
 
 async function mediaOutcome<T>(work: () => Promise<T>): Promise<FlowOutcome<T>> {
   try {
@@ -59,7 +60,8 @@ export function openBrowserStageHost(media: PresentationReviewMedia): BadmintonS
     },
     detectShuttle: (...args) => mediaOutcome(() => detectShuttleCandidates(media, ...args)),
     detectYoloShuttle: (...args) => mediaOutcome(() => detectYoloShuttle(media, ...args)),
-    trackShuttle: trackShuttleCandidates,
+    detectTemporalShuttle: (...args) => mediaOutcome(() => detectTemporalShuttle(media, ...args)),
+    trackShuttle: (points) => trackShuttleCandidates(points, source.width),
     detectContactCandidates: (...args) => mediaOutcome(() => detectYoloContactCandidates(media, ...args)),
     readAudioTransients: (signal) => readAudioTransients(media.recording, signal),
     detectContacts: (flight, tracked, audio) => contactsFromShuttleTrack(flight, tracked, audio, shuttleScale),

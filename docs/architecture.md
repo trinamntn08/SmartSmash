@@ -1,5 +1,11 @@
 # SmartSmash architecture
 
+## Flight experiments and session data
+
+The badminton catalog owns detector, association, refinement, shot and flight contracts. Browser services provide source frames and create one temporal inference worker per detector run. SmartFlow serves a fixed local file allowlist. CPU and WebGPU use identical pinned weights. Model identity travels with detections. No weights, inference server or research credentials enter the Android package. Native window scans seek to preceding sync samples and avoid decoding unrelated groups. Downstream work is cancelled with the run.
+
+Ordinary replay consumes the automatic active-play worker's observed trace and the existing measurement decision. A development flight cannot satisfy a measurement port. See [decision 0014](decisions/0014-flight-experiments.md). Session functions in `src/analysis/sessions.ts` build highlights and retain only opted-in versioned summaries. A read failure disables display and prevents overwriting stored history. Keep media, history and the optional leaderboard independent. Only a deliberate leaderboard action talks to its separate loopback service. [Local operation and rollback](flight-lab.md#local-leaderboard).
+
 For the reusable SmartFlow engine and how the editor calls it, see [SmartFlow codebase](smartflow-architecture.md). For the inputs, units, results and fixtures for each calculation, see [Algorithm contracts](algorithms.md).
 
 ## Dependencies

@@ -48,7 +48,7 @@ function repeatedMotion(width: number, height: number) {
   };
 }
 
-async function analyze({ recording, width, height, corners, alignment, assets }: ActivePlayRequest) {
+async function analyze({ recording, width, height, corners, netY, alignment, assets }: ActivePlayRequest) {
   const scale = Math.min(1, 960 / Math.max(width, height));
   const canvas = new OffscreenCanvas(Math.round(width * scale), Math.round(height * scale));
   const context = canvas.getContext('2d', { willReadFrequently: true });
@@ -76,7 +76,7 @@ async function analyze({ recording, width, height, corners, alignment, assets }:
     (timeUs) => hasAudioTransient(audioEvents, timeUs), (observation) => {
       play.observe(observation);
       if (observation.contact) contactCandidates.push(observation.contact);
-    });
+    }, { width, height });
   const pixels = canvas.width * canvas.height;
   let current = new Uint8Array(pixels);
   let previous = new Uint8Array(pixels);
@@ -119,9 +119,9 @@ async function analyze({ recording, width, height, corners, alignment, assets }:
             const position = projectPoint(toCourt, feet);
             if (!position || position.x < -0.45 || position.x > doublesCourt.widthM + 0.45
               || position.y < -0.50 || position.y > doublesCourt.lengthM + 0.50) return [];
-            const netDistance = Math.abs(position.y - doublesCourt.lengthM / 2);
+            const netDistance = Math.abs(position.y - netY);
             return [{ feet, height: box.height, width: box.width,
-              nearSide: position.y < doublesCourt.lengthM / 2,
+              nearSide: position.y < netY,
               stable: last.some((player) => Math.hypot(player.feet.x - feet.x, player.feet.y - feet.y) < box.height * 0.12),
               servicePosition: netDistance >= 1.2 && netDistance <= 6.2,
             }];
@@ -130,7 +130,7 @@ async function analyze({ recording, width, height, corners, alignment, assets }:
         }
         readCourtLuminance(context.getImageData(0, 0, canvas.width, canvas.height).data, current);
         if (hasPrevious && !retimed) retimed = detectRetiming(current, previous);
-        evidence.observe(timeUs, index.id, current, players);
+        evidence.observe(timeUs, index.id, current, players, offset);
         [current, previous] = [previous, current];
         hasPrevious = true;
       }

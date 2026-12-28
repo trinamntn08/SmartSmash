@@ -16,6 +16,8 @@ export interface ShuttlePlayer {
 interface ShuttleFrame {
   readonly timeUs: number;
   readonly frameId: string;
+  readonly offset: Point;
+  trace?: PlayObservation['trace'];
   readonly visible: boolean;
   readonly players: readonly ShuttlePlayer[];
   readonly quietUs: number;
@@ -182,6 +184,7 @@ interface Landing {
 export function createShuttleEvidence(
   width: number, height: number, corners: readonly Point[], toCourt: Matrix3,
   audioNear: (timeUs: number) => boolean, receive: (observation: PlayObservation) => void,
+  source = { width, height },
 ) {
   const detect = createMovingShuttleDetector(width, height, corners);
   let previousImage: Uint8Array | null = null;
@@ -218,6 +221,7 @@ export function createShuttleEvidence(
         frameId: frame.frameId,
         visibility: frame.visible || frame.flight ? 'reviewable' : 'unresolved',
         shuttle: frame.flight,
+        trace: frame.trace,
         possiblePlay: frame.action || undefined,
         serve: frame.serve,
         dead: frame.dead,
@@ -303,8 +307,16 @@ export function createShuttleEvidence(
     }
     if (!best || bestScore - competingScore < 1.2) return;
     const path = trajectory(best);
-    for (const point of path) {
-      if (point.frame.timeUs > lastDeadUs) point.frame.flight = true;
+    for (const [i, point] of path.entries()) {
+      if (point.frame.timeUs <= lastDeadUs) continue;
+      point.frame.flight = true;
+      // Lookahead changes the active alignment. Restore each observation with its own offset.
+      const { offset } = point.frame;
+      const x = point.x * source.width / width + offset.x;
+      const y = point.y * source.height / height + offset.y;
+      if (x >= 0 && x < source.width && y >= 0 && y < source.height) {
+        point.frame.trace ??= { point: { x, y }, offset, previousFrameId: path[i - 1]?.frame.frameId };
+      }
     }
     if (pendingEnd && best.frame.timeUs - pendingEnd.frame.timeUs >= 150_000) {
       pendingEnd = undefined;
@@ -368,13 +380,13 @@ export function createShuttleEvidence(
     });
   }
 
-  function observe(timeUs: number, frameId: string, current: Uint8Array, players: readonly ShuttlePlayer[]) {
+  function observe(timeUs: number, frameId: string, current: Uint8Array, players: readonly ShuttlePlayer[], offset = { x: 0, y: 0 }) {
     const visible = players.length > 0;
     if (visible && lastVisibleUs === -Infinity) lastVisibleUs = timeUs;
     if (!visible) lastVisibleUs = -Infinity;
     const movingPlayers = previousImage ? playersInMotion(current, previousImage, width, players) : [];
     const frame: ShuttleFrame = {
-      timeUs, frameId, visible, players, movingPlayers,
+      timeUs, frameId, visible, players, movingPlayers, offset,
       action: movingPlayers.some((player) => player.nearSide) && movingPlayers.some((player) => !player.nearSide),
       quietUs: timeUs - Math.max(lastFlight?.frame.timeUs ?? -Infinity, lastVisibleUs),
     };

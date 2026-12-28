@@ -1,4 +1,4 @@
-import type { RallyBoundary, ActivePlayGap, DetectedRally, ActivePlayAnalysis } from '../badminton';
+import type { RallyBoundary, ActivePlayGap, DetectedRally, ActivePlayAnalysis, Point, ShuttleTrackSample } from '../badminton';
 import type { ContactEvent } from './replay-measurements';
 
 export type { RallyBoundary, ActivePlayGap, DetectedRally, ActivePlayAnalysis } from '../badminton';
@@ -48,6 +48,7 @@ export interface PlayObservation {
   readonly frameId: string;
   readonly visibility: 'reviewable' | 'unresolved' | 'cut';
   readonly shuttle?: true;
+  readonly trace?: { readonly point: Point; readonly offset: Point; readonly previousFrameId?: string };
   readonly serve?: readonly string[];
   readonly dead?: readonly string[];
   readonly audio?: true;
@@ -74,6 +75,8 @@ function appendGap(gaps: ActivePlayGap[], startUs: number, endUs: number, reason
 export function createActivePlayAccumulator() {
   const finished: DetectedRally[] = [];
   const excluded: ActivePlayGap[] = [];
+  const shuttle: ShuttleTrackSample[] = [];
+  let segment = 0;
   let state: 'unresolved' | 'between' | 'active' = 'unresolved';
   let previous: PlayObservation | undefined;
   let reviewedThroughUs: number | null = null;
@@ -105,6 +108,16 @@ export function createActivePlayAccumulator() {
     previous = next;
     const missingSamples = last && next.timeUs - last.timeUs > maxSampleGapUs;
     const interrupted = next.visibility === 'cut' || missingSamples;
+    if (next.visibility === 'reviewable' && next.shuttle && next.trace) {
+      const { offset, point, previousFrameId } = next.trace;
+      if (!last?.trace || last.frameId !== previousFrameId || last.dead || next.serve
+        || next.timeUs <= last.timeUs || next.timeUs - last.timeUs > 112_000) segment++;
+      shuttle.push({ timeUs: next.timeUs, frameId: next.frameId, offset, point, segment, cutBefore: false });
+    } else {
+      // Missing samples belong in the coverage denominator and must break the visible trail.
+      shuttle.push({ timeUs: next.timeUs, frameId: next.frameId, offset: null, point: null,
+        segment: null, cutBefore: next.visibility === 'cut' });
+    }
     if (interrupted || next.visibility === 'unresolved') {
       const reason = next.visibility === 'cut' ? 'Camera cut or court reframing'
         : missingSamples ? 'Missing video observations' : 'Insufficient shuttle or player visibility';
@@ -197,6 +210,7 @@ export function createActivePlayAccumulator() {
     }
     return {
       schemaVersion: 1,
+      ...(shuttle.length && { shuttle: [...shuttle] }),
       intervals: retimed ? intervals.map((rally) => ({ ...rally, realDurationSeconds: null })) : intervals,
       gaps,
       reviewedThroughUs: endUs,

@@ -157,6 +157,28 @@
 .pipeline-results-empty h3 { font-size: .94rem; }
 .pipeline-contact-results { display: grid; gap: .5rem; }
 .pipeline-contact-results h3 { font-size: .94rem; }
+.flight-inspection { display: grid; gap: .9rem; font-size: .82rem; overflow-wrap: anywhere; }
+.flight-inspection section { display: grid; gap: .5rem; min-width: 0; }
+.flight-inspection section + section { padding-top: .8rem; border-top: 1px solid var(--line); }
+.flight-inspection :is(h3, h4) { font-size: .94rem; }
+.flight-inspection .flight-check { display: flex; gap: .4rem; align-items: center; }
+.flight-check input { accent-color: var(--accent); min-height: 1rem; }
+.flight-inspection dl { display: grid; grid-template-columns: auto 1fr; gap: .3rem; margin: 0; }
+.flight-inspection dt, .flight-inspection small { color: var(--muted); }
+.flight-inspection dd { text-align: right; margin: 0; font-variant-numeric: tabular-nums; }
+.flight-inspection table { border-collapse: collapse; table-layout: fixed; width: 100%; font-size: .76rem; }
+.flight-inspection :is(th, td) { text-align: start; padding: .38rem .25rem; border-bottom: 1px solid var(--line); }
+.flight-inspection th:first-child { width: 44%; }
+.flight-inspection th:last-child { width: 23%; }
+.flight-inspection small { display: block; }
+.flight-inspection [aria-current] { color: var(--accent); background: #193340; }
+.flight-crop { position: relative; width: min(100%, 16rem); margin-inline: auto; }
+.flight-crop canvas { display: block; width: 100%; background: var(--field); border-radius: .4rem; }
+.flight-crop::after { content: ''; position: absolute; inset: 50%; width: 1.65rem; height: 1.65rem; border-radius: 50%;
+  transform: translate(-50%, -50%); border: 1px solid #ffedbe; box-shadow: 0 0 0 1px #0e1821; }
+.flight-speed { margin: 0; font-size: .76rem; }
+.flight-speed svg { width: 100%; background: var(--field); }
+.flight-speed > div { display: flex; justify-content: space-between; }
 .pipeline-results-empty p { margin-top: .5rem; color: var(--muted); font-size: .85rem; }
 @container (max-width: 48rem) {
   .pipeline-viewer-notes { display: grid; }

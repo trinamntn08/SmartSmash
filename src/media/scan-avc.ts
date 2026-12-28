@@ -1,4 +1,4 @@
-import { openPresentationAvcSource, type AvcSource } from './avc-source';
+import { openPresentationAvcSource, type AvcSource, type DecodeSample } from './avc-source';
 import type { IndexedFrame } from '../measurement/contracts';
 
 export type AvcFrameSelection = Pick<IndexedFrame, 'id' | 'ordinal' | 'presentationUs'>;
@@ -28,6 +28,20 @@ export async function scanAvc(
   return scanOpenedAvc(recording, source, selectAvcFrames(source.metadata.index.frames, samplePeriodUs), receive, signal, inspectFrame);
 }
 
+/** Walk backwards in decode order. A B-frame's future reference has an earlier decode index. */
+function selectedDecodeRanges(samples: readonly DecodeSample[], selected: ReadonlyMap<number, IndexedFrame>) {
+  const required: DecodeSample[] = [];
+  let preRoll = false;
+  for (let i = samples.length - 1; i >= 0; i--) {
+    const sample = samples[i];
+    if (!preRoll && !selected.has(sample.timestamp)) continue;
+    required.push(sample);
+    preRoll = !sample.sync;
+  }
+  if (preRoll) throw new Error('The selected video frames are missing an earlier sync sample.');
+  return required.reverse();
+}
+
 export async function scanOpenedAvc(
   recording: File,
   source: AvcSource,
@@ -36,6 +50,7 @@ export async function scanOpenedAvc(
   signal: AbortSignal,
   inspectFrame?: (frame: VideoFrame, selected: boolean) => void,
   beforeSelectedDecode?: (frame: IndexedFrame) => Promise<void>,
+  selectedGopsOnly = false,
 ): Promise<void> {
   signal.throwIfAborted();
   if (!selection.length) return;
@@ -53,6 +68,7 @@ export async function scanOpenedAvc(
     previousUs = frame.presentationUs;
   }
 
+  const samples = selectedGopsOnly ? selectedDecodeRanges(source.samples, selected) : source.samples;
   let failure: unknown;
   let completed = 0;
   let lastUs = -1;
@@ -79,7 +95,7 @@ export async function scanOpenedAvc(
   try {
     signal.throwIfAborted();
     decoder.configure(source.config);
-    for (const sample of source.samples) {
+    for (const sample of samples) {
       // Wait before submitting compressed data so asynchronous inputs never retain decoded frames.
       // AVC decode order can differ from presentation order, so gate each input by its own timestamp.
       if (beforeSelectedDecode) {

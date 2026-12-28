@@ -60,11 +60,29 @@ function observeReplay() {
     if (event.target instanceof HTMLInputElement && event.target.files?.length) started ??= performance.now();
   }, true);
   const mark = (name) => { observations.timesMs[name] ??= Math.round(performance.now() - started); };
+  // Sample only the renderer JS heap. Decoder, worker and accelerator memory are outside this metric.
+  setInterval(() => {
+    if (started === undefined) return;
+    const bytes = performance.memory?.usedJSHeapSize;
+    if (Number.isFinite(bytes)) observations.peakJsHeapBytes = Math.max(bytes, observations.peakJsHeapBytes ?? 0);
+  }, 250);
+  document.addEventListener('canplay', event => {
+    if (started !== undefined && event.target instanceof HTMLVideoElement &&
+        event.target.dataset.testid === 'recording-video') mark('firstPlayableFrame');
+  }, true);
   const status = (id) => document.querySelector(`[aria-labelledby="${id}"] [role="status"]`)?.textContent;
   new MutationObserver(() => {
     if (started === undefined) return;
     if (document.querySelector('[data-testid="review-frame"][data-frame-id]')) mark('firstDecodedFrame');
     if (document.querySelector('#automatic-replay .player-tag')) mark('firstVisiblePlayerLabel');
+    if (document.querySelector('[aria-label="Observed shuttle"]')) mark('firstVisibleShuttle');
+    if (observations.timesMs.firstCompleteRally === undefined) {
+      for (const rally of document.querySelectorAll('.match-summary .event-strip button')) {
+        if (!rally.textContent?.startsWith('Rally ')) continue;
+        mark('firstRallyMarker');
+        if (!rally.textContent.includes('partial')) { mark('firstCompleteRally'); break; }
+      }
+    }
     const court = status('automatic-court-title');
     if (court && !court.startsWith('Finding the court')) {
       observations.court = court;
@@ -268,6 +286,8 @@ async function run(browser, url, clip, mode, repeat, out) {
       }
       if (playerFrames.has(frameNumber)) result.playerObservations.push(await observePlayerMovement(page, sought, clip));
     }
+    const latencies = result.seeks.map(s => s.wallMs).sort((a,b) => a-b);
+    result.seekP95Ms = latencies[Math.ceil(latencies.length * .95)-1] ?? null;
     result.finalDistances = await page.locator('.rally-distances li').evaluateAll((rows) => rows.map((row) => ({
       player: row.querySelector('.movement-name')?.textContent,
       distance: row.querySelector('.movement-distance')?.textContent,

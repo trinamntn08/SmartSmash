@@ -42,6 +42,9 @@ export interface BadmintonStageHost extends Recording, ActivePlayHost {
     startUs: number, endUs: number): AutomaticPlayersResult;
   openPlayerTracker?(court: DetectedCourt, startUs: number): PlayerTrackAccumulator | null;
   detectShuttle(court: DetectedCourt, frames: readonly IndexedFrame[], maxCandidates: number,
+    signal: AbortSignal, progress: FlowProgress, nativePixels?: boolean): Promise<FlowOutcome<readonly ShuttleCandidateSample[]>>;
+  detectTemporalShuttle?(court: DetectedCourt, frames: readonly IndexedFrame[], model: 'tracknet-v3' | 'wasb',
+    settings: { threshold: number; crop: boolean; cpu: boolean; overlap: number },
     signal: AbortSignal, progress: FlowProgress): Promise<FlowOutcome<readonly ShuttleCandidateSample[]>>;
   detectYoloShuttle?(court: DetectedCourt, frames: readonly IndexedFrame[], maxCandidates: number,
     scoreThreshold: number, signal: AbortSignal, progress: FlowProgress): Promise<FlowOutcome<readonly ShuttleCandidateSample[]>>;

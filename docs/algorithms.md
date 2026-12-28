@@ -1,5 +1,9 @@
 # SmartSmash algorithm contracts
 
+## Shuttle and flight experiments
+
+The [lab guide](flight-lab.md) describes the selectable temporal detectors, timestamp-aware association, strike proposals, native windows and image-space shot classifier. Compare only observations on the same source, track, oriented coordinates, framing and frame plan. A candidate, prediction, image-plane turn or modeled sample never supplies an observed cork position. [Decision 0014](decisions/0014-flight-experiments.md) defines the four 3D experiments, validation cohorts and promotion criteria.
+
 See the [architecture overview](architecture.md) for the call paths and state ownership. Shared types and version identifiers live in [measurement contracts](../src/measurement/contracts.ts). Time fields ending in `Us` are microseconds and fields ending in `Ms` are milliseconds. Pixel points are in the oriented image unless the field specifies coded pixels.
 
 ## Capture timing and eligibility

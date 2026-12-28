@@ -62,6 +62,8 @@ Install `.tmp/deliverables/SmartSmash-preview.apk` on the test phone, open **Sma
 
 ## Local SmartFlow
 
+The [shuttle and flight lab guide](docs/flight-lab.md) covers the optional model setup, local comparison presets, reviewed labels, capture and ranking checks, and local leaderboard simulation. Run `node scripts/benchmark-flight.mjs --synthetic` to check the four reconstruction models without footage or model downloads.
+
 On Windows, install Node.js 24 and desktop Google Chrome, then open SmartFlow from the SmartSmash repository.
 
 ```powershell
@@ -71,7 +73,7 @@ npm.cmd run smartflow
 
 The launcher opens a dedicated Chrome window and serves SmartFlow on loopback. The first launch prepares the verified player model and its local runtime. Closing the window ends the session. On the next launch, SmartFlow restores your workflow, step positions, pan, zoom, selected step and panel layout automatically. Reopen the recording to run the workflow again.
 
-Open **Analysis workflow** to choose **Near-side players**, **Full badminton**, or a workflow you previously imported or exported. Choose **Import workflow JSON** in that menu to open a workflow file and add it to your local library. Choose **Export workflow JSON** to download the current workflow. The first time you export a custom workflow, give it a name so you can select it again. The file contains the steps, algorithms, settings and connections.
+Open **Analysis workflow** to choose **Near-side players**, **Full badminton**, **Shuttle comparison**, **Flight laboratory** or a saved workflow. Choose **Import workflow JSON** in that menu to open a workflow file and add it to your local library. Choose **Export workflow JSON** to download the current workflow. The first time you export a custom workflow, give it a name so you can select it again. The file contains the steps, algorithms, settings and connections.
 
 You can edit the workflow before loading a recording. Right-click where you want a step in the **Workflow editor** and choose it from the list. Connect an output to a compatible input by dragging between ports or choosing the connection in the inspector. To remove a step and its connections, click the step and press **Delete**. **Undo** restores both.
 
@@ -90,7 +92,12 @@ Select **Full badminton** under **Analysis workflow** to see both detector steps
 | Step | Algorithms to compare |
 | --- | --- |
 | Detect players | EfficientDet Lite0 on the near-side crop, EfficientDet Lite0 on the full frame, or YOLO11n Pose on the full frame |
-| Detect shuttle | Bright motion or YOLO11s shuttle |
+| Detect shuttle | Bright motion, YOLO11s shuttle, TrackNet V3 or WASB badminton |
+| Track shuttle | Observed flight paths or Kalman association |
+| Detect contacts | Visual changes, optional cue fusion or the original player and audio method |
+| Refine shuttle near contacts | Native windows around proposals or detected events |
+| Classify shots | Image trajectory rules |
+| Reconstruct flight | Straight vertical lane, free gravity, free drag or net crossing with drag |
 | Find contact candidates | YOLO pose motion, YOLO shuttle flight, or YOLO pose + shuttle |
 
 For contact experiments, choose **Find contact candidates** with the desired algorithm in **Choose a step**, click **Add step**, and connect its **frames** input to the **Sample frames** output (`samples.plan` in the presets) in the inspector. Run the workflow and select the new step to review possible contact times. When the connected frame plan has no shuttle samples, as in **Near-side players**, the step samples the recording itself at its **Sample period without a shuttle plan (µs)** setting, 32,000 by default. Player and shuttle detection also work as parallel branches when you add a second algorithm and give it the same inputs.
@@ -167,6 +174,8 @@ npm run validate:reference
 The recordings and tables are in `.tmp/reference/collet-18142286/`, and the results are in `.tmp/reference/collet-validation.json`. The [reference validation plan](docs/plans/first-measurement.md#5-validate-reference-accuracy-and-the-owner-workflow) describes what these checks establish and what a paired speed comparison still needs.
 
 ## Replay baseline benchmark
+
+The report includes the first playable frame, first visible shuttle and rally marker when present, first complete rally when supported, the nearest-rank p95 of the requested seeks in milliseconds, and the maximum renderer JavaScript heap observed at 250 ms intervals where available. This heap sample excludes worker, decoder and accelerator memory. Keep the same seek list for each comparison. With only three seeks, p95 is the slowest of the three.
 
 <details>
 <summary>Run a replay baseline and score court and player estimates</summary>

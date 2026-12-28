@@ -11,12 +11,15 @@ SmartSmash turns a badminton recording into a match you can explore. Open a vide
 - **Court position.** SmartSmash finds the playing court automatically. Step through the video with court lines over the picture, or use the overhead map to follow the players nearest the camera.
 - **Movement between shots.** See how far each near-side player traveled. Each distance estimate includes tracking coverage, so you can tell how much of the recording supports it.
 - **Time in play.** Follow the estimated active-play clock as you watch, then inspect the rally intervals to see where play started and stopped.
+- **Match summary.** Check recording quality, follow the visible shuttle and play rally highlights. Export a timestamp playlist or a silent clip on supported browsers. Turn on session history to keep summaries on this device.
 
 ## Where it runs
 
 Players can open a local H.264 MP4 in the **desktop browser** or use the **offline Android preview** courtside. Both analyze the recording on the device. A fixed camera behind the baseline gives the clearest view.
 
 **SmartFlow** is the local workflow editor for SmartSmash on Windows. Select a step to inspect its result on the original frame, or compare two player detectors on the same rally. A native desktop viewer also lets you step through recordings with court and player overlays.
+
+Run `npm.cmd run smartflow` and choose **Shuttle comparison** or **Flight laboratory**. Follow the [experiment guide](docs/flight-lab.md) to prepare the optional local models, compare tracking methods or run the flight controls. Ordinary replay needs none of these research assets.
 
 ## In development
 

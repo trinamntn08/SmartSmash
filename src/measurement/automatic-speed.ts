@@ -7,6 +7,8 @@ export interface ReplaySpeedWindow {
   /** Exclusive. */
   readonly endUs: number;
   readonly kmh: number;
+  readonly comparison?: Pick<Measurement, 'metricVersion'|'sourceSha256'|'calibrationId'|'calibrationRevision'
+    |'lowerKmh'|'upperKmh'|'depth'>;
 }
 
 interface AutomaticSmashMeasurement {
@@ -53,5 +55,10 @@ export function evaluateAutomaticSmash(
     startUs: endpoint.presentationUs,
     endUs: Math.min(flightEndPresentationUs, endpoint.presentationUs + MAX_REPLAY_US),
     kmh: nominalKmh,
+    comparison: {
+      metricVersion: measurement.metricVersion, sourceSha256: measurement.sourceSha256,
+      calibrationId: measurement.calibrationId, calibrationRevision: measurement.calibrationRevision,
+      lowerKmh, upperKmh, depth: measurement.depth,
+    },
   } } };
 }

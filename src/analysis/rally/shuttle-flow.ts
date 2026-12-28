@@ -13,6 +13,7 @@ export interface ShuttleFlowRequest {
   readonly court: DetectedCourt;
   readonly frames: readonly AvcFrameSelection[];
   readonly maxCandidates: number;
+  readonly nativePixels?: boolean;
 }
 
 export type ShuttleFlowReply =
@@ -22,7 +23,7 @@ export type ShuttleFlowReply =
 
 export async function detectShuttleCandidates(
   media: PresentationReviewMedia, court: DetectedCourt, frames: readonly IndexedFrame[], maxCandidates: number,
-  signal: AbortSignal, onProgress: FlowProgress,
+  signal: AbortSignal, onProgress: FlowProgress, nativePixels = false,
 ): Promise<readonly ShuttleCandidateSample[]> {
   signal.throwIfAborted();
   const worker = new Worker(new URL('./shuttle-flow.worker.ts', import.meta.url), { type: 'module' });
@@ -44,7 +45,7 @@ export async function detectShuttleCandidates(
       worker.onmessageerror = () => reject(new Error('The browser could not read shuttle detection evidence.'));
       worker.postMessage({
         recording: media.recording, framingId: media.framingId, playbackOffsetUs: media.playbackOffsetUs,
-        frameCount: media.index.frames.length, court, maxCandidates,
+        frameCount: media.index.frames.length, court, maxCandidates, nativePixels,
         frames: frames.map(({ id, ordinal, presentationUs }) => ({ id, ordinal, presentationUs })),
       } satisfies ShuttleFlowRequest);
     });
@@ -59,6 +60,9 @@ const nominalFrameUs = 33_333;
 const ambiguityCostPx = 3;
 const ambiguityDistancePx = 4;
 const confirmationPoints = 4;
+const confirmationUs = 64_000;
+// Cap even malformed high-cadence streams while retaining 64 ms of history up to 480 fps.
+const seedLimit = 36;
 
 interface Observation {
   readonly index: number;
@@ -93,7 +97,7 @@ function linkCost(next: Observation, last: Observation, before?: Observation): n
   if (elapsedUs <= 0 || elapsedUs > maxLinkUs) return null;
   const elapsed = elapsedUs / nominalFrameUs;
   const moved = distance(next.fitted, last.fitted);
-  if (moved < 1.25 || moved > 75 * elapsed + 3) return null;
+  if (moved < 1.25 * Math.min(elapsed, 1) || moved > 75 * elapsed + 3) return null;
   if (!before) return moved / elapsed;
   const scale = elapsedUs / (last.timeUs - before.timeUs);
   const expected = {
@@ -105,7 +109,8 @@ function linkCost(next: Observation, last: Observation, before?: Observation): n
 }
 
 /** Associate observed candidates in fitted coordinates and publish their original source points. */
-export function trackShuttleCandidates(input: readonly ShuttleCandidateSample[]): readonly ShuttleTrackSample[] {
+export function trackShuttleCandidates(input: readonly ShuttleCandidateSample[], width = 960): readonly ShuttleTrackSample[] {
+  const scale = 960 / width;
   const output: ShuttleTrackSample[] = input.map(({ frameId, timeUs, offset, cutBefore }) =>
     ({ frameId, timeUs, offset, cutBefore, point: null, segment: null }));
   let seeds: readonly SeedPath[] = [];
@@ -124,7 +129,7 @@ export function trackShuttleCandidates(input: readonly ShuttleCandidateSample[])
       continue;
     }
     const observations: Observation[] = frame.candidates.map(({ point, strength }) => ({
-      index, timeUs, point, strength, fitted: { x: point.x - offset.x, y: point.y - offset.y },
+      index, timeUs, point, strength, fitted: { x: (point.x - offset.x) * scale, y: (point.y - offset.y) * scale },
     }));
     if (track && timeUs - track.last.timeUs <= maxLinkUs) {
       const { last, before } = track;
@@ -145,15 +150,20 @@ export function trackShuttleCandidates(input: readonly ShuttleCandidateSample[])
       const best = uniqueBest(previous.flatMap((path) => {
         const cost = linkCost(tail, path.tail, path.points.at(-2));
         if (cost === null) return [];
-        const points = [...path.points.slice(1 - confirmationPoints), tail];
-        const error = (path.error * (points.length - 2) + cost) / (points.length - 1);
+        // Keep the shortest qualifying suffix, including the point just before the time boundary.
+        let start = Math.max(0, path.points.length + 1 - seedLimit);
+        while (path.points.length - start >= confirmationPoints
+          && timeUs - path.points[start + 1].timeUs >= confirmationUs) start++;
+        const points = [...path.points.slice(start), tail];
+        // The first link chooses a neighbour by distance. It has no prediction residual yet.
+        const error = points.length === 2 ? 0 : (path.error * (points.length - 3) + cost) / (points.length - 2);
         return [{ value: { tail, points, error }, cost: cost - 4 * path.points.length, where: path.tail.fitted }];
       }));
       return best ?? { tail, points: [tail], error: 0 };
     });
     const match = uniqueBest(seeds.flatMap((path) => {
       const first = path.points[0];
-      if (path.points.length < confirmationPoints || timeUs - first.timeUs < 64_000 || path.error > 16
+      if (path.points.length < confirmationPoints || timeUs - first.timeUs < confirmationUs || path.error > 16
         || !path.points.some(({ fitted }) => distance(fitted, first.fitted) >= 12)) return [];
       return [{ value: path, cost: path.error - Math.min(150, path.tail.strength) / 150, where: path.tail.fitted }];
     }));

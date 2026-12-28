@@ -159,6 +159,7 @@ export interface DetectedRally {
 }
 
 export interface ActivePlayAnalysis {
+  readonly shuttle?: readonly import('./ports.js').ShuttleTrackSample[];
   readonly schemaVersion: 1;
   readonly intervals: readonly DetectedRally[];
   readonly gaps: readonly ActivePlayGap[];

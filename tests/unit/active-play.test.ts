@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { activePlayAt, createActivePlayAccumulator, type PlayObservation } from '../../src/analysis/rally/active-play';
 import { calibrateCourt } from '../../src/analysis/court/court-geometry';
 import { createShuttleEvidence, type ShuttlePlayer } from '../../src/analysis/rally/shuttle-flight';
+import { analyzeActivePlay, type ActivePlayRequest } from '../../src/analysis/rally/analyze-active-play';
+import type { PresentationReviewMedia } from '../../src/media/contracts';
+import type { PlayerAssets } from '../../src/analysis/players/player-assets';
 
 function frame(timeUs: number, fields: Partial<PlayObservation> = {}): PlayObservation {
   return { timeUs, frameId: `frame-${timeUs}`, visibility: 'reviewable', ...fields };
@@ -62,13 +65,53 @@ describe('active-play timeline', () => {
 });
 
 describe('shuttle image evidence', () => {
+  it('passes the observed net floor to rally analysis, and defaults to the court midpoint without observations', async () => {
+    const netValues: (number | undefined)[] = [];
+    vi.stubGlobal('Worker', class {
+      onmessage!: (event: unknown) => void;
+      terminate() {}
+      postMessage(request: ActivePlayRequest) {
+        netValues.push(request.netY);
+        this.onmessage({ data: { type: 'snapshot', analysis: createActivePlayAccumulator().snapshot(true, false) } });
+      }
+    });
+    const corners = [{ x: 50, y: 220 }, { x: 270, y: 220 }, { x: 220, y: 100 }, { x: 100, y: 100 }] as const;
+    const media = { geometry: { width: 320, height: 240 } } as PresentationReviewMedia;
+    try {
+      for (const netY of [7.05, undefined]) {
+        await analyzeActivePlay(media, { status: 'detected', corners, netY, lines: [] },
+          vi.fn(), new AbortController().signal, {} as PlayerAssets);
+      }
+      expect(netValues).toEqual([7.05, 6.7]);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('breaks source-linked trails at cuts, gaps and different paths without changing earlier snapshots', () => {
+    const play = createActivePlayAccumulator();
+    const mark = (i: number, prev: number) => frame(i * 32_000, {
+      shuttle: true, trace: { point: { x: 40 + i, y: 50 }, offset: { x: 2, y: -3 }, previousFrameId: 'frame-' + prev * 32_000 },
+    });
+    play.observe(mark(1, 0));
+    play.observe(mark(2, 1));
+    const progress = play.snapshot(false, false);
+    play.observe(frame(96_000, { visibility: 'cut' }));
+    play.observe(mark(4, 2));
+    play.observe(mark(5, 4));
+    play.observe(mark(6, 0));
+    play.observe(mark(12, 6));
+    const trail = play.snapshot(true, false).shuttle;
+    expect(trail?.map((row) => row.segment)).toEqual([1, 1, null, 2, 2, 3, 4]);
+    expect(trail?.[2]).toMatchObject({ timeUs: 96_000, cutBefore: true, offset: null, point: null });
+    expect(progress.shuttle?.map((row) => row.segment)).toEqual([1, 1]);
+  });
+
   it('requires a sustained player-associated trajectory and stops at the stationary landing spot', () => {
     const width = 320;
     const height = 240;
     const corners = [{ x: 50, y: 220 }, { x: 270, y: 220 }, { x: 220, y: 100 }, { x: 100, y: 100 }] as const;
     const analyzer = createActivePlayAccumulator();
     const vision = createShuttleEvidence(width, height, corners, calibrateCourt(corners)!,
-      (timeUs) => timeUs === 792_000, analyzer.observe);
+      (timeUs) => timeUs === 792_000, analyzer.observe, { width: 640, height: 720 });
     const players: ShuttlePlayer[] = [{
       feet: { x: 110, y: 190 }, width: 22, height: 46, nearSide: true, stable: true, servicePosition: true,
     }];
@@ -81,7 +124,7 @@ describe('shuttle image evidence', () => {
         const [x, y] = point;
         for (let row = y - 1; row <= y + 1; row++) image.fill(222, row * width + x - 1, row * width + x + 2);
       }
-      vision.observe(i * 33_000, `frame-${i}`, image, players);
+      vision.observe(i * 33_000, `frame-${i}`, image, players, { x: i % 3, y: -1 });
     }
     vision.finish();
     const result = analyzer.snapshot(true, false);
@@ -92,5 +135,10 @@ describe('shuttle image evidence', () => {
       end: { timeUs: 1_122_000, frameId: 'frame-34' },
     });
     expect(activePlayAt(result, 1_650_000)).toEqual({ status: 'estimated', seconds: 0.33 });
+    expect(result.shuttle).toHaveLength(53);
+    expect(result.shuttle?.filter(r => r.point)).toEqual(points.map(([x, y], i) => ({
+      frameId: 'frame-' + (i + 24), timeUs: (i + 24) * 33_000, cutBefore: false, segment: 1,
+      point: { x: 2 * x + i % 3, y: 3 * y - 1 }, offset: { x: i % 3, y: -1 },
+    })));
   });
 });

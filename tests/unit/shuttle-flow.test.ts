@@ -6,6 +6,32 @@ import { trackShuttleCandidates } from '../../src/analysis/rally/shuttle-flow';
 
 const fixed = { x: 0, y: 0 };
 
+it.each([24, 30, 45, 48, 50, 60, 90, 100, 120, 240])('links a full second of clean %i fps samples', (fps) => {
+  const input = Array.from({ length: fps + 1 }, (_, i) => ({
+    ...sample(i, []), timeUs: Math.round(i * 1_000_000 / fps),
+    candidates: [{ point: { x: 100 + 1200 * i / fps, y: 150 }, strength: 125 }],
+  }));
+  const observed = trackShuttleCandidates(input);
+  expect(observed.filter((row) => row.point)).toHaveLength(input.length);
+  expect(observed.every((row, i) => row.segment === 1 && row.point === input[i].candidates[0].point)).toBe(true);
+});
+
+it('allows subpixel motion across uneven short intervals and preserves cuts, dropped and duplicate frames', () => {
+  const times = Array.from({ length: 60 }, (_, i) => i * 4_200 + (i % 3) * 90);
+  const input = times.map((timeUs, i) => ({
+    ...sample(i, i === 25 ? [] : [{ x: 100 + 0.0002 * timeUs, y: 50 }]), timeUs: i === 34 ? times[33] : timeUs,
+  }));
+  const tracked = trackShuttleCandidates(input);
+  expect(tracked.map((row) => row.segment)).toEqual(times.map((_, i) => [25, 34].includes(i) ? null : i < 34 ? 1 : 2));
+  expect(trackShuttleCandidates(input.slice(0, 15)).every((row) => row.point === null)).toBe(true);
+});
+
+it('keeps the same motion gates in proportionally resized views', () => {
+  const input = Array.from({ length: 7 }, (_, i) => sample(i, [{ x: 120 + 130 * i, y: 80 }]));
+  expect(trackShuttleCandidates(input, 1920).every((row) => row.segment === 1)).toBe(true);
+  expect(trackShuttleCandidates(input, 960).every((row) => row.segment === null)).toBe(true);
+});
+
 function sample(index: number, points: readonly Point[], offset: Point | null = fixed, cutBefore = false): ShuttleCandidateSample {
   return {
     frameId: `frame-${index}`, timeUs: index * 33_333, offset, cutBefore,

@@ -1,25 +1,36 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { FlowRun } from '../analysis/badminton';
 import { createCourtFrameAligner } from '../analysis/court/court-alignment';
 import type { PresentationReviewMedia } from '../media/contracts';
 import { stepLabel } from './step-labels';
 import { DetectionOverlay, NetOverlay, ShuttleOverlay } from '../review/flow-overlays';
+import { FlightOverlay, useTrajectory } from '../review/FlightOverlay';
+import { FlightInspection } from './FlightInspection';
 import { FrameViewer } from '../review/FrameViewer';
 import { PipelineResults } from './PipelineResults';
 import { frameMap, playersAt, useBranchArtifacts } from './branch-artifacts';
 import { frameNote, videoSeconds } from './frame-note';
 import { useRecordingPlayback } from '../review/useRecordingPlayback';
 
-export function PipelineViewer({ media, run, selected, visible, resultsHost, resultNode }: {
+export function PipelineViewer({ media, run, selected, visible, resultsHost, resultNode, openResults }: {
   readonly media: PresentationReviewMedia;
   readonly run: FlowRun | null;
   readonly selected: string | null;
   readonly visible: boolean;
   readonly resultsHost: HTMLElement | null;
   readonly resultNode: string | null;
+  readonly openResults: () => void;
 }) {
   const [position, setPosition] = useState(0);
+  const [showTrajectory, setShowTrajectory] = useState(true);
+  const focusInspection = useRef(false);
+  useEffect(() => {
+    if (resultsHost && focusInspection.current) {
+      resultsHost.querySelector<HTMLInputElement>('.flight-check input')?.focus();
+      focusInspection.current = false;
+    }
+  }, [resultsHost]);
   const { value, schema: selectedSchema, detectorId, trackerId, branchNote } = useBranchArtifacts(run, selected, true);
   const court = value('court-fit@1') ?? null;
   const net = value('net-evidence@1');
@@ -30,6 +41,14 @@ export function PipelineViewer({ media, run, selected, visible, resultsHost, res
   const candidateOutput = value('shuttle-candidates@1');
   const contactCandidates = value('contact-candidates@1');
   const trackOutput = value('shuttle-tracks@1');
+  const contacts = value('contact-events@1');
+  const shots = value('shot-classes@1');
+  const model = value('flight-estimates@1');
+  const projected = useMemo(() => model?.flights.flatMap((flight, segment) =>
+    flight.samples.map(sample => ({ ...sample, segment }))), [model]);
+  const observedAt = useTrajectory(trackOutput);
+  const modeledAt = useTrajectory(projected);
+  const contactFrames = useMemo(() => new Set(contacts?.map(event => event.frameId)), [contacts]);
   const framePlan = value('frame-plan@1');
   const { width, height } = media.geometry;
   const { frames } = media.index;
@@ -38,6 +57,8 @@ export function PipelineViewer({ media, run, selected, visible, resultsHost, res
   const detectorReport = run?.nodes.find(({ id }) => id === detectorId);
   const inspectingTracker = selectedNode?.contract.id === 'player.track';
   const inspectingContacts = selectedNode?.contract.id === 'contact.candidates';
+  const inspectingFlight = selectedNode && ['shuttle.detect', 'shuttle.track', 'shuttle.refine', 'contact.detect',
+    'shot.classify', 'flight.fit'].includes(selectedNode.contract.id);
   const trackingInProgress = run?.nodes.some(({ id, status }) => id === trackerId && status === 'running');
   const detections = useMemo(() => frameMap(detectorOutput), [detectorOutput]);
   const frameAlignment = useMemo(() => frameMap(alignment), [alignment]);
@@ -45,6 +66,7 @@ export function PipelineViewer({ media, run, selected, visible, resultsHost, res
   const shuttleTracks = useMemo(() => frameMap(trackOutput), [trackOutput]);
   const sampleRows = selectedNode?.contract.id === 'player.detect' ? detectorOutput
     : inspectingContacts ? contactCandidates
+    : inspectingFlight ? shots ?? (selectedNode.contract.id === 'contact.detect' ? contacts : trackOutput ?? candidateOutput)
     : inspectingTracker ? playerTracks?.sourceFrames
     : selectedSchema === 'court-fit@1' ? framePlan?.court
       : selectedSchema === 'frame-evidence@1' ? alignment
@@ -92,6 +114,8 @@ export function PipelineViewer({ media, run, selected, visible, resultsHost, res
           {aligned && net && <NetOverlay net={net} offset={offset} width={width} height={height} />}
           {!!detection?.boxes.length && detection.offset && <DetectionOverlay sample={detection} width={width} height={height} />}
           <ShuttleOverlay candidates={shuttleCandidates.get(id)} track={shuttleTracks.get(id)} width={width} height={height} />
+          {showTrajectory && <FlightOverlay observed={observedAt(id)} model={modeledAt(id)} contact={contactFrames.has(id)}
+            width={width} height={height} />}
         </>;
       },
       renderWorkspace: (viewer, { players, frame, aligned, image }) => {
@@ -123,6 +147,10 @@ export function PipelineViewer({ media, run, selected, visible, resultsHost, res
           <div className="pipeline-viewer-notes">
             {playback.failure && <p role="alert">Playback is unavailable. You can still review individual frames.</p>}
             {note && <p>{note}</p>}
+            {inspectingFlight && !resultsHost && <button type="button" onClick={() => {
+              focusInspection.current = true;
+              openResults();
+            }}>Inspect flight</button>}
             {(exactSamples.size > 0 || showBoxNavigation) && <div className="pipeline-sample-actions">
               {showBoxNavigation && <button type="button" disabled={!frame || !boxedSamples?.length || (!playback.playing && showsBoxes)}
                 onClick={navigateToBox}>Nearest frame with boxes</button>}
@@ -133,7 +161,14 @@ export function PipelineViewer({ media, run, selected, visible, resultsHost, res
             </div>}
           </div>
           <div className="pipeline-viewer-body">{viewer}</div>
-          {resultsHost && createPortal(inspectingContacts ? <div className="pipeline-contact-results">
+          {resultsHost && createPortal(inspectingFlight && run && selected ? <FlightInspection
+            run={run} node={selected} image={playback.playing ? null : image} frame={frame} width={width} height={height}
+            candidate={frame ? shuttleCandidates.get(frame.id) : undefined} track={frame ? shuttleTracks.get(frame.id) : undefined}
+            tracks={trackOutput} model={model} contacts={contacts} shots={shots} showTrajectory={showTrajectory}
+            setShowTrajectory={setShowTrajectory} navigate={id => {
+              const index = framePositions.get(id);
+              if (index !== undefined) navigate(index);
+            }} /> : inspectingContacts ? <div className="pipeline-contact-results">
             <h3>Contact candidates{contactCandidates && ` (${contactCandidates.length})`}</h3>
             {contactCandidates?.length ? <label className="pipeline-field">Review candidate
               <select value={frame && exactSamples.has(frame.id) ? frame.id : ''} onChange={(event) => {

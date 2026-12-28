@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { PresentationReviewMedia } from '../media/contracts';
+import { presentationPositionAt } from '../media/presentation-clock';
+import { highlights } from '../analysis/sessions';
 import { createCourtFrameAligner } from '../analysis/court/court-alignment';
 import type { AutomaticCourtResult } from '../analysis/court/detect-court';
 import { startAutomaticReplay, type AutomaticReplayUpdate } from '../analysis/flow/browser/automatic';
@@ -9,6 +11,8 @@ import { activePlayAt } from '../analysis/rally/active-play';
 import type { ActivePlayAnalysis } from '../analysis/rally/active-play';
 import { recordingSpeedIndex, shotCountAt, speedAt } from '../analysis/rally/replay-measurements';
 import { FrameViewer } from './FrameViewer';
+import { FlightOverlay, useTrajectory } from './FlightOverlay';
+import { MatchSummary } from './MatchSummary';
 import { PlayerAnalytics } from './RallyOverlays';
 import type { AutomaticReplayStats } from './RallyOverlays';
 import { useRecordingPlayback } from './useRecordingPlayback';
@@ -19,15 +23,19 @@ type PlayerAnalysis = AutomaticPlayersResult
   | { readonly status: 'tracking'; readonly fraction: number; readonly preview?: TrackedPlayers }
   | { readonly status: 'failed' };
 
-export function AutomaticCourtWorkspace({ media, yoloPreview }: {
+export function AutomaticCourtWorkspace({ media, yoloPreview, offline }: {
   readonly media: PresentationReviewMedia;
   readonly yoloPreview: boolean;
+  readonly offline: boolean;
 }) {
   const [analysis, setAnalysis] = useState<CourtAnalysis | null>(null);
   const [playerAnalysis, setPlayerAnalysis] = useState<PlayerAnalysis>({ status: 'tracking', fraction: 0 });
   const [activePlay, setActivePlay] = useState<ActivePlayAnalysis | null>(null);
   const [activePlayFailed, setActivePlayFailed] = useState(false);
   const [position, setPosition] = useState(0);
+  const [trail, showTrail] = useState(true);
+  const [playlist, setPlaylist] = useState<{ index: number; single: boolean } | null>(null);
+  const [origin, setOrigin] = useState<number | null>(null);
   const court = analysis?.status === 'detected' ? analysis : null;
   const alignment = court?.alignment;
   const { width, height } = media.geometry;
@@ -35,8 +43,20 @@ export function AutomaticCourtWorkspace({ media, yoloPreview }: {
     [alignment, width, height]);
   const playback = useRecordingPlayback(media, setPosition, alignCourt);
   const frames = media.index.frames;
-  const replaySpeed = useMemo(() => recordingSpeedIndex(frames), [frames]);
+  const replaySpeed = useMemo(() => {
+    const index = recordingSpeedIndex(frames);
+    if (index.status === 'ready' && index.windows.some(({ comparison }) =>
+      comparison && comparison.sourceSha256 !== media.index.clip.sourceSha256)) {
+      return { status: 'unavailable' as const, reason: 'Some speed measurements belong to another recording.' };
+    }
+    return index;
+  }, [frames, media.index.clip.sourceSha256]);
   const frame = frames[position];
+  const observedAt = useTrajectory(activePlay?.shuttle);
+  const contacts = useMemo(() => new Set(activePlay?.contacts?.qualification === 'qualified'
+    ? activePlay.contacts.events.map(event => event.frameId) : []), [activePlay?.contacts]);
+  const clips = useMemo(() => activePlay?.complete
+    ? highlights(activePlay, frames.at(-1)!.presentationUs) : [], [activePlay, frames]);
   const tracking = playerAnalysis.status === 'tracking' ? playerAnalysis : null;
   const tracked = playerAnalysis.status === 'tracked' ? playerAnalysis : tracking?.preview;
 
@@ -109,10 +129,11 @@ export function AutomaticCourtWorkspace({ media, yoloPreview }: {
 
   function exportRallies() {
     if (!activePlay) return;
+    const { shuttle: _trail, ...intervals } = activePlay;
     const json = JSON.stringify({
       kind: 'smartsmash-rally-intervals',
       source: { ...media.index.clip, name: media.label, byteLength: media.byteLength },
-      ...activePlay,
+      ...intervals,
     }, null, 2);
     const host = window.SmartSmashHost;
     if (typeof host?.postMessage === 'function') {
@@ -129,17 +150,20 @@ export function AutomaticCourtWorkspace({ media, yoloPreview }: {
 
   function navigate(next: number) {
     if (next < 0 || next >= frames.length) return;
+    setPlaylist(null);
     playback.pause();
     setPosition(next);
   }
 
   function seekAndPlay(next: number) {
     if (next < 0 || next >= frames.length) return;
+    setPlaylist(null);
     setPosition(next);
     playback.play(next, true);
   }
 
   function togglePlayback() {
+    setPlaylist(null);
     if (playback.playing) {
       playback.pause();
       return;
@@ -148,6 +172,27 @@ export function AutomaticCourtWorkspace({ media, yoloPreview }: {
     setPosition(start);
     playback.play(start);
   }
+
+  function playClip(index: number, single: boolean) {
+    const clip = clips[index];
+    if (!clip) return;
+    let start = presentationPositionAt(frames, clip.startUs);
+    if (frames[start].presentationUs < clip.startUs && start + 1 < frames.length) start++;
+    setPosition(start);
+    setPlaylist({ index, single });
+    playback.play(start, true);
+  }
+
+  useEffect(() => {
+    if (!playlist) return;
+    if (!playback.playing || !clips[playlist.index]) {
+      setPlaylist(null);
+      return;
+    }
+    if (frame.presentationUs < clips[playlist.index].endUs) return;
+    if (!playlist.single && playlist.index + 1 < clips.length) playClip(playlist.index + 1, false);
+    else navigate(presentationPositionAt(frames, clips[playlist.index].endUs - 2));
+  }, [playlist, playback.playing, clips, frame]);
 
   const trackingInProgress = court !== null && tracking !== null;
   const analysisStatus = <div className="panel automatic-analysis-status">
@@ -203,10 +248,21 @@ export function AutomaticCourtWorkspace({ media, yoloPreview }: {
     showNavigation reviewedCount={0} resultSpeedKmh={null} automatic={{ court, alignCourt, togglePlayback, seekAndPlay, replayStatsAt,
       playersAt: (timeUs) => tracked && timeUs >= tracked.startUs && timeUs <= tracked.endUs
         ? playerMovementAt(tracked.tracks, tracked.startUs, timeUs) : undefined,
-      renderWorkspace: (viewer, { players, hasImage }) => <div className="workspace-grid automatic-court-workspace">
+      renderFrameOverlay: ({ id }) => trail && id === frame.id && <FlightOverlay observed={observedAt(id)}
+        contact={contacts.has(id)} width={width} height={height} marker />,
+      renderWorkspace: (viewer, { players, hasImage, aligned }) => <div className="workspace-grid automatic-court-workspace">
         <div className="workspace-column">
           {playback.failure && <p className="alert" role="alert">Playback is unavailable. You can still review individual frames.</p>}
           {viewer}
+          <MatchSummary media={media} analysis={activePlay} aligned={aligned} court={court} tracked={tracked}
+            tracking={trackingInProgress} offline={offline} speed={replaySpeed} failed={activePlayFailed || !!analysis && !court}
+            showTrail={trail} toggleTrail={() => showTrail(!trail)} clips={clips} playingClip={playlist?.index ?? null}
+            play={(index, single) => { setOrigin(position); playClip(index, single); }} origin={origin}
+            restore={() => { if (origin !== null) navigate(origin); setOrigin(null); }}
+            jump={(timeUs, id) => {
+              const found = id ? frames.findIndex(entry => entry.id === id) : -1;
+              navigate(found >= 0 ? found : presentationPositionAt(frames, timeUs));
+            }} />
         </div>
         <aside className="automatic-analysis-sidebar" aria-labelledby="automatic-analysis-title">
           <h2 id="automatic-analysis-title" className="sr-only">Replay analysis</h2>

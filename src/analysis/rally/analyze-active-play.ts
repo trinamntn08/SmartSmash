@@ -3,6 +3,7 @@ import type { PresentationReviewMedia } from '../../media/contracts';
 import type { ActivePlayAnalysis } from './active-play';
 import type { AutomaticCourtResult } from '../court/detect-court';
 import type { CourtAlignment } from '../court/court-alignment';
+import { courtMidpointY } from '../court/court-geometry';
 import { playerAssetDirectory, type PlayerAssets } from '../players/player-assets';
 
 export interface ActivePlayRequest {
@@ -10,6 +11,7 @@ export interface ActivePlayRequest {
   readonly width: number;
   readonly height: number;
   readonly corners: Quad<Point>;
+  readonly netY: number;
   readonly alignment?: CourtAlignment;
   readonly assets: PlayerAssets;
 }
@@ -46,7 +48,7 @@ export async function analyzeActivePlay(
       worker.onmessageerror = fail;
       const request: ActivePlayRequest = {
         recording: media.recording, width: media.geometry.width, height: media.geometry.height,
-        corners: court.corners, alignment: court.alignment,
+        corners: court.corners, alignment: court.alignment, netY: court.netY ?? courtMidpointY,
         assets: packagedAssets ?? playerAssetDirectory(),
       };
       worker.postMessage(request);

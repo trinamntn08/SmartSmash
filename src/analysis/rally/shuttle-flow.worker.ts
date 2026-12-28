@@ -11,7 +11,7 @@ function send(message: ShuttleFlowReply) {
   self.postMessage(message);
 }
 
-async function detect({ recording, framingId, playbackOffsetUs, frameCount, court, frames, maxCandidates }: ShuttleFlowRequest) {
+async function detect({ recording, framingId, playbackOffsetUs, frameCount, court, frames, maxCandidates, nativePixels }: ShuttleFlowRequest) {
   const { signal } = new AbortController();
   const source = await openPresentationAvcSource(recording, signal);
   const { metadata } = source;
@@ -21,7 +21,7 @@ async function detect({ recording, framingId, playbackOffsetUs, frameCount, cour
   }
 
   const { width, height } = metadata.geometry;
-  const scale = Math.min(1, 960 / Math.max(width, height));
+  const scale = nativePixels ? 1 : Math.min(1, 960 / Math.max(width, height));
   const canvas = new OffscreenCanvas(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
   const context = canvas.getContext('2d', { willReadFrequently: true });
   if (!context) throw new Error('Shuttle detection could not prepare the recording image.');
@@ -64,7 +64,7 @@ async function detect({ recording, framingId, playbackOffsetUs, frameCount, cour
       send({ kind: 'progress', done: samples.length });
       percent = nextPercent;
     }
-  }, signal);
+  }, signal, undefined, undefined, nativePixels);
   send({ kind: 'complete', samples });
 }
 

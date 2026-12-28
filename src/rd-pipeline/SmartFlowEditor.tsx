@@ -199,6 +199,8 @@ export function SmartFlowEditor() {
       {message && <p className="pipeline-canvas-message" role="status">{message}</p>}
     </>,
     viewer: media ? <PipelineViewer key={viewerKey} media={media} run={run} selected={selection}
+      openResults={() => updateWorkspace(previous => previous.panels.includes('results')
+        ? previous : { ...previous, panels: [...previous.panels, 'results'] })}
       visible={workspace.panels.includes('viewer')} resultsHost={resultsHost} resultNode={replay?.id ?? selection} /> : <div className="pipeline-media-empty">
       <span className="brand-mark" aria-hidden="true" />
       <h3>Open a badminton recording</h3>

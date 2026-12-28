@@ -4,6 +4,8 @@ import type {
 import type { ActivePlayAnalysis, AutomaticCourtResult, AutomaticPlayersResult, ContactEvent, IndexedFrame, PlayerDetection, Point, Quad } from './evidence.js';
 
 export type * from './evidence.js';
+export type { FlightAnalysis, FlightEstimate } from './flight.js';
+export type { ShotClass } from './shots.js';
 export type { Endpoint, FlowGraph, FlowNode, FlowNodeReport, FlowOutcome, FlowParameters, FlowProgress, Json, VersionRef } from '../../flow/index.js';
 
 export interface FlowSource {
@@ -75,15 +77,20 @@ export interface FlowNet {
 }
 
 export interface ShuttleCandidate {
+  readonly confidence?: number;
   readonly point: Point;
   readonly strength: number;
 }
 
 export interface ShuttleCandidateSample extends PlayerFrameEvidence {
+  readonly inference?: { readonly backend: string; readonly modelSha256: string };
   readonly candidates: readonly ShuttleCandidate[];
 }
 
 export interface ShuttleTrackSample extends PlayerFrameEvidence {
+  readonly predicted?: Point;
+  readonly filtered?: Point;
+  readonly uncertaintyPx?: number;
   readonly point: Point | null;
   readonly segment: number | null;
 }
@@ -106,6 +113,8 @@ export interface FlowPortValues {
   'net-evidence@1': FlowNet;
   'shuttle-candidates@1': readonly ShuttleCandidateSample[];
   'shuttle-tracks@1': readonly ShuttleTrackSample[];
+  'flight-estimates@1': import('./flight.js').FlightAnalysis;
+  'shot-classes@1': readonly import('./shots.js').ShotClass[];
   'audio-transients@1': readonly number[];
   'contact-candidates@1': readonly ContactCandidate[];
   'contact-events@1': readonly ContactEvent[];

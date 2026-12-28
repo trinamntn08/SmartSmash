@@ -1,7 +1,7 @@
 import type { FlowGraph } from '../../flow/contracts.js';
 import { canonical } from '../../flow/digest.js';
 import { readFlowGraph } from '../../flow/validate-flow.js';
-import { fullBadmintonFlow, nearSideFlow } from '../badminton/preset.js';
+import { flightLaboratory, fullBadmintonFlow, nearSideFlow, shuttleComparison } from '../badminton/preset.js';
 
 export interface WorkflowEntry {
   readonly key: string;
@@ -12,6 +12,8 @@ export interface WorkflowEntry {
 export const builtinWorkflows: readonly WorkflowEntry[] = [
   { key: 'near', label: 'Near-side players', graph: nearSideFlow },
   { key: 'full', label: 'Full badminton', graph: fullBadmintonFlow },
+  { key: 'shuttles', label: 'Shuttle comparison', graph: shuttleComparison },
+  { key: 'flight', label: 'Flight laboratory', graph: flightLaboratory },
 ];
 
 const storagePrefix = 'smartsmash.smartflow.workflow.v1.';

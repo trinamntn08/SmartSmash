@@ -9,6 +9,7 @@ import { corners, shotLandmarks, shotName } from './model';
 import type { CalibrationSlot, Phase } from './model';
 import { CalibrationPanel, ResultPanel, ShotPanel } from './Panels';
 import { RallyPreview } from './RallyPreview';
+import { SessionHistory } from './SessionHistory';
 import { createRallySession, RallyWorkspace } from './RallyWorkspace';
 import { RecordingPicker } from './RecordingPicker';
 import { useRecordingImport } from './useRecordingImport';
@@ -161,6 +162,7 @@ export function App() {
         onImport={(recording, manifest) => void openRecording({ kind: 'local', recording, manifest })}
         onClearIssue={clearImportIssue} onOpenLink={offline ? undefined : () => setLinkOpen(true)} />
       <RallyPreview />
+      <SessionHistory home />
     </main>}
     {media && frame && <main className="review-layout">
       <div className="recording-bar">
@@ -190,7 +192,7 @@ export function App() {
               <FlowWorkspace key={formKey} media={media} />
             </Suspense>
           </section>
-        : <AutomaticCourtWorkspace key={formKey} media={media} yoloPreview={yoloRecording} />
+        : <AutomaticCourtWorkspace key={formKey} media={media} yoloPreview={yoloRecording} offline={offline} />
         : rallyOpen ? <RallyWorkspace key={formKey} media={media} reviews={reviews} session={rallySession} onChange={setRallySession}
         position={rallyPosition ?? position} onNavigate={setRallyPosition} /> : <div className="workspace-grid">
         <div className="workspace-column">

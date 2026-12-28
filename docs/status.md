@@ -2,9 +2,13 @@
 
 ## Current baseline
 
-The SmartFlow engine lives in `src/flow/`. SmartSmash owns its badminton stages and presets in `src/analysis/badminton/`. Type checking, 201 unit tests, 30 Chrome tests, the public reference check and both builds passed. [Verification](plans/portable-flow-module.md#engine-isolation)
+The [SmartFlow engine](plans/portable-flow-module.md#engine-isolation) lives in `src/flow/`. SmartSmash owns its badminton stages and presets in `src/analysis/badminton/`. Type checking, 354 unit tests, 71 Chrome tests, the public reference check and both builds passed. The signed Android preview passed an offline emulator run on retry. Physical hardware and GPU inference remain unverified. [Verification and review](plans/flight-experiments.md#engineering-checks)
 
 ### SmartFlow and R&D hosts
+
+- [Shuttle and flight experiments](plans/flight-experiments.md) adds **Shuttle comparison** and **Flight laboratory**. Both ran on a 105-frame doubles excerpt. Bright motion linked the most frames. TrackNet V3 and WASB agreed with native ONNX peak locations in the tested window. No model is qualified for automated speed, shot classification or player ranking. [Setup and controls](flight-lab.md)
+- Ordinary replay now shows observed trails, recording quality, a match summary, rally highlights and optional local history. Browser export supports timestamp playlists and silent clips where media APIs permit. Measured highlights, personal speed statistics and the disabled-by-default local leaderboard were tested with controls. No recordings or scores were published.
+- The high-rate regression now links the complete 24–240 Hz control. Physical qualification still needs independent camera timing, lane checks and paired same-shot references. Contact refinement missed both first-pass marks in a two-contact pilot. A 720p replay pilot exceeded the half-duration analysis target. [Definitions and release gates](decisions/0014-flight-experiments.md)
 
 - SmartFlow calls the connected steps a **workflow**. Both editors use **Add step**, **Run workflow** and workflow JSON labels. Type checking, 274 unit tests and both production builds passed. Chrome verified all 52 scenarios, including workflow import, export and workspace restore. The Android preview scenario passed on rerun. [SmartFlow codebase](smartflow-architecture.md)
 - SmartFlow keeps graph replacements in undo history, validates numeric edits in the inspector, and reads step names and parameter ranges from the badminton catalog. [Issue 4 integration and verification](plans/smartflow-issue-4.md)

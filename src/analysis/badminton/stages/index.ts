@@ -8,11 +8,14 @@ import { playerDetect, playerStages, playerTrack } from './players.js';
 import { audioTransients, contactDetect, rallyReference, rallySegment, rallyStages } from './rally.js';
 import { replayOutput, replayOutputStage } from './replay.js';
 import { shuttleDetect, shuttleStages, shuttleTrack } from './shuttle.js';
+import { flightFit, flightFitStage } from './flight.js';
+import { shuttleRefine, shotClassify, shotStages } from './shots.js';
 
 /** Every editable stage in catalog order. Listing and validating them needs no recording. */
 const contracts: readonly NodeContract<FlowPortValues>[] = [
   recordingInput, framePlan, courtFit, frameAlignment, playerDetect, playerTrack, net,
-  shuttleDetect, shuttleTrack, audioTransients, contactDetect, rallySegment, rallyReference, contactCandidates, replayOutput,
+  shuttleDetect, shuttleTrack, audioTransients, contactDetect, rallySegment, rallyReference, contactCandidates,
+  shuttleRefine, shotClassify, flightFit, replayOutput,
 ];
 const contractRegistry = new Map(contracts.map((contract) => [contract.id, contract]));
 
@@ -27,6 +30,8 @@ export function createStageRegistry(recording: RecordingProvider, { progressiveP
     ...shuttleStages(recording),
     ...rallyStages(recording),
     contactCandidatesStage(recording),
+    ...shotStages(recording),
+    flightFitStage(),
     replayOutputStage,
   ];
   return new Map(definitions.map((node) => [node.id, node]));

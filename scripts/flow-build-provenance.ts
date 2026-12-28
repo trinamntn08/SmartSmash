@@ -33,7 +33,7 @@ export function flowBuildProvenance(): Plugin {
     load(id) {
       if (id !== resolvedId) return;
       const files = globSync(['src/**/*.{ts,tsx}', 'package-lock.json', 'scripts/prepare-player-model.mjs',
-        'scripts/rd/smartflow-yolo*'], { cwd: root })
+        'scripts/rd/smartflow-yolo*', 'scripts/rd/prepare-temporal.py', 'scripts/rd/temporal-server.ts'], { cwd: root })
         .map((path) => path.replaceAll('\\', '/')).sort();
       const hash = createHash('sha256');
       for (const file of files) {

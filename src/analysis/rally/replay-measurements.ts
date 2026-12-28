@@ -14,7 +14,7 @@ export type ShotCountView =
 export type ReplaySpeedIndex =
   | { readonly status: 'unavailable'; readonly reason: string }
   | { readonly status: 'analyzing' }
-  | { readonly status: 'ready'; readonly windows: readonly ReplaySpeedWindow[] };
+  | { readonly status: 'ready'; readonly windows: readonly ReplaySpeedWindow[]; readonly eligibleSmashes?: number };
 
 export type ReplaySpeedView =
   | { readonly status: 'idle' }
