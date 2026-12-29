@@ -1,8 +1,8 @@
-# SmartFlow Sandbox bridge
+# SmartFlow SDK in SmartSmash
 
-SmartFlow Sandbox checks typed connections and schedules work in a C++ engine compiled to WebAssembly. [The bridge](sandbox.ts) compiles the bundled module once and creates a separate instance for each workflow compilation or run. ABI v1 accepts up to 64 steps, 256 connections and 1,024 declared inputs across all steps. The engine receives numeric step and schema IDs, dependency updates and outcome codes. The host retains the payloads, operation callbacks, previews, cache and diagnostic text.
+[This entry point](index.ts) re-exports the [Sandbox TypeScript SDK](https://github.com/trinamntn08/SmartFlow-Sandbox/blob/9efb7b46bf2b011752b93244c30136d2910af479/sdk/typescript/README.md). Run `npm ci` or `npm run sandbox:prepare` to compile the SDK and its embedded WebAssembly module from the [same revision](../../integrations/smartflow-desktop/sandbox.lock.json). The generated package lives under `node_modules/@smartflow/sdk`. Use the Sandbox build instructions for a standalone application.
 
-To use the runner outside SmartSmash, first [prepare SmartSmash](../../README.md), then copy this directory **including the generated `sandbox-binary.ts`** into a TypeScript ESM project. The generated module contains the pinned engine bytes and Sandbox revision. No separate runtime package or download is required. Compile with a modern TypeScript target, such as ES2024 with NodeNext module resolution. The runner needs WebAssembly, Web Crypto, a monotonic clock, structured cloning and abort signals, available in Node 24 and modern browsers on a secure origin.
+Sandbox owns validation, scheduling, streaming coordination, previews and the per-runner cache. Use `portableLimits` to query the compiled limits. SmartSmash supplies recording services, badminton registrations, worker lifetimes and product-specific diagnostics. The [workspace adapter](../rd-pipeline/sandbox-exchange.ts) keeps legacy drafts editable and checks imported steps against the local catalog.
 
 <a id="run-a-graph"></a>
 

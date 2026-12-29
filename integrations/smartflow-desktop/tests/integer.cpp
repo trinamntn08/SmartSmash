@@ -5,7 +5,6 @@
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QMainWindow>
-#include <QStatusBar>
 #include <cstdio>
 
 using namespace smartflow;
@@ -34,7 +33,6 @@ int main(int argc, char** argv)
     window.setAttribute(Qt::WA_DontShowOnScreen);
     auto editor{new WorkflowWorkspaceWidget(options, &window)};
     window.setCentralWidget(editor);
-    watchIntegerParameters(*editor, *window.statusBar(), catalog);
     window.show();
     if (!editor->selectNode("samples"))
         return 4;
@@ -49,7 +47,7 @@ int main(int argc, char** argv)
     QApplication::sendEvent(field, &enter);
     bool valid{true};
     if (editor->activeGraph() != before || field->text() != "166667" ||
-        !window.statusBar()->currentMessage().contains("integer"))
+        !field->accessibleDescription().contains("integer. Previous value restored."))
     {
         std::fprintf(stderr, "Fractional edit was not refused with feedback. Field now %s.\n",
                      qPrintable(field->text()));

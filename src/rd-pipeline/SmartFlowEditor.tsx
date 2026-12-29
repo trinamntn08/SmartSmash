@@ -197,8 +197,9 @@ export function SmartFlowEditor() {
       </div>
       <PipelineCanvas graph={graph} catalog={catalog} positions={positions} viewport={workspace.viewport} selected={selection} reports={run?.nodes ?? []}
         stepChoices={stepChoices} onAdd={addNode} onRemove={removeNode}
-        onSelect={select} onViewport={(viewport) => updateWorkspace((previous) => ({ ...previous, viewport }))}
-        onConnect={connect} onMessage={setMessage} onMove={(id, position) => edit({ graph, positions: { ...positions, [id]: position } }, id)} />
+        onSelect={select} onViewport={(view) => updateWorkspace((previous) => ({ ...previous, viewport: { ...previous.viewport, ...view } }))}
+        onConnect={connect} onMessage={setMessage}
+        onMove={(id, point) => edit({ graph, positions: { ...positions, [id]: { ...positions[id], ...point } } }, id)} />
       {message && <p className="pipeline-canvas-message" role="status">{message}</p>}
     </>,
     viewer: media ? <PipelineViewer key={viewerKey} media={media} run={run} selected={selection}

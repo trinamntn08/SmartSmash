@@ -1,6 +1,7 @@
 #include "registry.h"
 #include "tests/verification.h"
 
+#include <smartflow/workflowWorkspaceWidget.h>
 #include <smartflow/workspaceData.h>
 #include <QApplication>
 #include <QCommandLineParser>
@@ -112,7 +113,7 @@ int main(int argc, char** argv)
                                         ? readFile(options.value("graph"))
                                         : settings.presets.value(config.value("initial").toString())};
         const bool checking{options.isSet("verify")};
-        const QString issue{integerIssue(initial.graph(), catalog)};
+        const QString issue{integerIssue(initial.graph(), settings.registry)};
         if (!issue.isEmpty())
             throw std::runtime_error(issue.toStdString());
         if (checking)
@@ -127,7 +128,6 @@ int main(int argc, char** argv)
         window.setAttribute(Qt::WA_DontShowOnScreen, checking);
         auto editor{new WorkflowWorkspaceWidget(std::move(settings), &window)};
         window.setCentralWidget(editor);
-        watchIntegerParameters(*editor, *window.statusBar(), catalog);
         connectRecording(window, *editor, options.value("recording"));
         window.resize(1280, 800);
         window.show();

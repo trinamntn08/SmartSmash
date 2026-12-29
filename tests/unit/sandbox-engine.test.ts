@@ -79,6 +79,9 @@ it('cancels the old engine instance and ignores stale partial and final results 
   const [old, current] = runs;
   expect([old.sf_state(0), old.sf_state(1), old.sf_partial(0), old.sf_finish(0, 0)]).toEqual([6, 6, 0, 0]);
   expect([current.sf_state(0), current.sf_state(1)]).toEqual([2, 2]);
+  const retry = await runner.run(graph, () => {});
+  expect(retry.artifacts?.at(-1)?.outcome).toEqual({ status: 'ok', value: 6 });
+  expect(retry.nodes.map(node => node.status)).toEqual(['reused', 'reused']);
 });
 
 it('starts Double while Count runs and retracts provisional results when Count fails', async () => {

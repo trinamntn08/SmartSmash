@@ -12,8 +12,12 @@ it.each([
   const project = await mkdtemp(join(tmpdir(), 'smartsmash-flow-consumer-'));
   try {
     await mkdir(join(project, 'tests/fixtures'), { recursive: true });
+    await cp(new URL('../../node_modules/@smartflow/sdk/', import.meta.url), join(project, 'node_modules/@smartflow/sdk'),
+      { recursive: true });
     for (const module of modules) {
-      await cp(new URL(`../../src/${module}/`, import.meta.url), join(project, 'src', module), { recursive: true });
+      await cp(new URL(`../../src/${module}/`, import.meta.url), join(project, 'src', module), {
+        recursive: true, filter: path => !path.endsWith('sandbox-binary.ts'),
+      });
     }
     expect(await readdir(join(project, 'src/flow'))).not.toContain('badminton');
     await cp(new URL(`../fixtures/${consumer}.ts`, import.meta.url), join(project, 'tests/fixtures', `${consumer}.ts`));

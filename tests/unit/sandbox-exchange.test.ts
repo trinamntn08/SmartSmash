@@ -49,3 +49,23 @@ test('omits only the browser-specific Results panel when exporting the shared la
   expect(toSandboxWorkspace({ ...legacy, panels: ['results', 'viewer', 'graph'] }).panels).toEqual(['viewer', 'graph']);
   expect(toSandboxWorkspace({ ...legacy, panels: ['results'] }).panels).toEqual(['graph']);
 });
+
+test('consumes the legacy Results layout once, preserving workspace metadata across edits', () => {
+  const saved = { workspaceVersion: 1, graph, layout: 'results', panels: ['viewer'], hostMetadata: { label: 'Local' } };
+  const migrated = readWorkspace(saved);
+  expect(migrated.panels).toEqual(['viewer', 'results']);
+  const exported = toSandboxWorkspace(migrated);
+  expect(exported).not.toHaveProperty('layout');
+  expect(exported).toMatchObject({ panels: ['viewer'], hostMetadata: saved.hostMetadata });
+  expect(readWorkspace({ ...migrated, panels: ['viewer'] }, 'autosave').panels).toEqual(['viewer']);
+  expect(saved.layout).toBe('results');
+});
+
+test.each(['autosave', 'file'] as const)('leaves the local revision out of workspaces restored from %s', (source) => {
+  const document = { ...defaultDocument(), hostMetadata: { label: 'Local' } };
+  const saved = { ...document, autosaveRevision: '0000000000000001.writer' };
+  const restored = readWorkspace(saved, source);
+  expect(restored).toEqual(document);
+  expect(toSandboxWorkspace(restored)).toEqual(toSandboxWorkspace(document));
+  expect(saved.autosaveRevision).toBe('0000000000000001.writer');
+});

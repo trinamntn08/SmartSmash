@@ -29,7 +29,7 @@ Today, tracking focuses on the half nearest the camera. Contact counts are exper
 
 ## Try SmartSmash
 
-Use Node 24, Git and Python 3.11+ with pip. `npm ci` prepares the [pinned Sandbox engine](integrations/smartflow-desktop/sandbox.lock.json) from source. The first install downloads the pinned Git revision and a project-local Zig toolchain. Subsequent installs check the cached WebAssembly checksum. After pulling a dependency update, run `npm run sandbox:prepare`.
+Use Node 24, Git and Python 3.11+ with pip. `npm ci` prepares the [pinned Sandbox engine](integrations/smartflow-desktop/sandbox.lock.json) from source. The first install downloads the pinned Git revision and a project-local Zig toolchain. Subsequent installs verify the cached WebAssembly checksum. The install builds the matching [TypeScript SDK](src/flow/README.md) locally. After pulling a dependency update, run `npm run sandbox:prepare`.
 
 On Windows, `npm.cmd run smartflow:desktop` opens the native Qt editor. `npm.cmd run smartflow` opens the browser editor. Both use the same badminton catalog. See [Windows prerequisites and workflow exchange](DEVELOPMENT.md#native-smartflow-editor).
 

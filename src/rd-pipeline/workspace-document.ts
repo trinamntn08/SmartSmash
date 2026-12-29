@@ -1,26 +1,14 @@
+import { normalizeWorkspace, type Position, type Workspace } from '@smartflow/sdk/workspace';
+export { dividerBounds, initialViewport, placeNode, type Position, type Viewport } from '@smartflow/sdk/workspace';
 import type { Endpoint, FlowGraph } from '../flow';
 import { nearSideFlow, type FlowNodeOption } from '../analysis/badminton';
 import { readWorkflowFile } from './sandbox-exchange';
 
 export const displays = { graph: 'Workflow editor', viewer: 'Frame viewer', gantt: 'Execution Gantt', inspector: 'Step inspector', results: 'Results' } as const;
 export type Display = keyof typeof displays;
-export type Position = { readonly x: number; readonly y: number };
-export type Viewport = Position & { readonly scale: number };
-export type GraphLayout = { readonly graph: FlowGraph; readonly positions: Readonly<Record<string, Position>> };
+export type GraphLayout = Pick<WorkspaceDocument, 'graph' | 'positions'>;
+export type WorkspaceDocument = Workspace<FlowGraph, 'results'>;
 
-export interface WorkspaceDocument extends GraphLayout {
-  readonly workspaceVersion: 1;
-  readonly viewport: Viewport;
-  readonly panels: readonly Display[];
-  readonly column: number;
-  readonly row: number;
-  readonly selection: string | null;
-}
-
-export const initialViewport: Viewport = { x: 8, y: 12, scale: .75 };
-/** Lowest and highest position of each dock divider, in percent of the space its two sides share. */
-export const dividerBounds = { column: [27, 73], row: [30, 75] } as const;
-const defaultPanels: readonly Display[] = ['graph', 'viewer', 'gantt', 'inspector'];
 const nearSidePositions: Readonly<Record<string, Position>> = {
   recording: { x: 16, y: 20 }, samples: { x: 243, y: 20 }, court: { x: 469, y: 20 },
   alignment: { x: 243, y: 139 }, people: { x: 469, y: 139 }, tracks: { x: 695, y: 139 },
@@ -29,44 +17,30 @@ const nearSidePositions: Readonly<Record<string, Position>> = {
 
 export const sameEndpoint = (left: Endpoint, right: Endpoint) => left.node === right.node && left.port === right.port;
 
-export function placeNode(index: number): Position {
-  return { x: 16 + (index % 4) * 226, y: 20 + Math.floor(index / 4) * 250 };
+function defaultSelection(graph: FlowGraph) {
+  return graph.nodes.find(({ contract }) => contract.id === 'replay.output')?.id ?? graph.nodes[0]?.id ?? null;
 }
 
 export function defaultDocument(graph: FlowGraph = nearSideFlow): WorkspaceDocument {
-  const positions = Object.fromEntries(graph.nodes.map(({ id }, index) => [id, graph === nearSideFlow ? nearSidePositions[id] : placeNode(index)]));
-  return { workspaceVersion: 1, graph, positions, viewport: initialViewport, panels: defaultPanels, column: 56, row: 63,
-    selection: graph.nodes.find(({ contract }) => contract.id === 'replay.output')?.id ?? graph.nodes[0]?.id ?? null };
+  const workspace = normalizeWorkspace(graph, { readGraph: () => graph, defaultSelection });
+  return graph === nearSideFlow ? { ...workspace, positions: nearSidePositions } : workspace;
 }
 
-const bounded = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
-
 export function readWorkspace(input: unknown, source: 'file' | 'autosave' = 'file'): WorkspaceDocument {
-  if (!input || typeof input !== 'object' || !('workspaceVersion' in input)) return defaultDocument(readWorkflowFile(input));
-  const value = input as Partial<WorkspaceDocument>;
-  if (value.workspaceVersion !== 1) throw new Error('Unsupported SmartFlow workspace version.');
-  const graph = readWorkflowFile(value.graph);
-  const defaults = defaultDocument(graph);
-  const coordinate = (value: number, importLimit: number) =>
-    source === 'file' ? bounded(value, -importLimit, importLimit) : value;
-  const positions = Object.fromEntries(graph.nodes.map(({ id }, index) => {
-    const position = value.positions && Object.hasOwn(value.positions, id) ? value.positions[id] : undefined;
-    return [id, position && Number.isFinite(position.x) && Number.isFinite(position.y)
-      ? { x: coordinate(position.x, 10000), y: coordinate(position.y, 10000) } : placeNode(index)];
-  }));
-  const view = value.viewport;
-  const viewport = view && Number.isFinite(view.x) && Number.isFinite(view.y) && Number.isFinite(view.scale)
-    ? { x: coordinate(view.x, 20000), y: coordinate(view.y, 20000), scale: bounded(view.scale, .25, 2) }
-    : defaults.viewport;
-  const panels = Array.isArray(value.panels) && value.panels.length > 0 && new Set(value.panels).size === value.panels.length
-    && value.panels.every((panel) => typeof panel === 'string' && Object.hasOwn(displays, panel)) ? value.panels : defaults.panels;
-  return {
-    ...defaults, positions, viewport,
-    panels: 'layout' in value && value.layout === 'results' && !panels.includes('results') ? [...panels, 'results'] : panels,
-    column: typeof value.column === 'number' && Number.isFinite(value.column) ? bounded(value.column, ...dividerBounds.column) : defaults.column,
-    row: typeof value.row === 'number' && Number.isFinite(value.row) ? bounded(value.row, ...dividerBounds.row) : defaults.row,
-    selection: value.selection === null || graph.nodes.some(({ id }) => id === value.selection) ? value.selection ?? null : defaults.selection,
-  };
+  // The revision includes the local writer ID. It belongs only to storage, even when opening a saved copy.
+  if (input && typeof input === 'object' && 'workspaceVersion' in input && 'autosaveRevision' in input) {
+    const { autosaveRevision, ...document } = input;
+    input = document;
+  }
+  const workspace = normalizeWorkspace(input, {
+    readGraph: readWorkflowFile, source, defaultSelection, extraPanels: ['results'] as const,
+  });
+  // Consume the old marker once so closing Results survives the next autosave.
+  if ('layout' in workspace && workspace.layout === 'results') {
+    const { layout, ...document } = workspace;
+    return document.panels.includes('results') ? document : { ...document, panels: [...document.panels, 'results'] };
+  }
+  return workspace;
 }
 
 export function definitionOf(catalog: readonly FlowNodeOption[], graph: FlowGraph, nodeId: string) {

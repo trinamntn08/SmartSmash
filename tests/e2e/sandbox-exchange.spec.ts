@@ -89,8 +89,8 @@ test('retains the active graph, library and settled samples after rejected wirin
 });
 
 test('opens a Sandbox workspace, edits a setting and exports the Windows layout from the keyboard', async ({ page }) => {
-  const workspace = { workspaceVersion: 1, graph, positions: { source: { x: 45, y: 112 }, samples: { x: 430, y: 12 } },
-    viewport: { x: 45, y: -7, scale: .8 }, panels: ['graph', 'inspector', 'viewer', 'gantt'], row: 61, column: 47, selection: 'samples' };
+  const workspace = { workspaceVersion: 1, graph, positions: { source: { x: 45, y: 112, color: 'blue' }, samples: { x: 430, y: 12 } },
+    viewport: { x: 45, y: -7, scale: .8, grid: false }, panels: ['graph', 'inspector', 'viewer', 'gantt'], row: 61, column: 47, selection: 'samples' };
   await page.goto('/rd-pipeline.html');
   await open(page, workspace);
   const period = page.getByRole('spinbutton', { name: 'Frame sample period (µs)' });
@@ -110,11 +110,22 @@ test('opens a Sandbox workspace, edits a setting and exports the Windows layout 
   await expect(save).toBeFocused();
   const pending = page.waitForEvent('download');
   await save.press('Enter');
-  const download = await pending;
-  expect(download.suggestedFilename()).toBe('alternate-sampling.sandbox.workspace.json');
-  const native = JSON.parse(await readFile(await download.path(), 'utf8'));
+  const exported = await pending;
+  expect(exported.suggestedFilename()).toBe('alternate-sampling.sandbox.workspace.json');
+  const native = JSON.parse(await readFile(await exported.path(), 'utf8'));
   expect(native).toEqual({ ...workspace, graph: { ...graph, nodes: [graph.nodes[0], { ...graph.nodes[1], params: { periodUs: 450_000 } }] } });
   await expect(file).toBeFocused();
+
+  const source = page.locator('[data-node-id="source"]').getByRole('button', { name: /^Select / });
+  const box = (await source.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2 + 24, { steps: 4 });
+  await page.mouse.up();
+  await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
+  const moved = await download(page, 'Export Sandbox workspace');
+  expect.soft(moved.positions.source).toEqual({ x: 95, y: 142, color: 'blue' });
+  expect(moved.viewport).toMatchObject({ scale: .96, grid: false });
 });
 
 test('rejects unsupported native methods without replacing a workflow, then accepts a valid graph', async ({ page }) => {

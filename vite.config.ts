@@ -15,7 +15,8 @@ export default defineConfig(({ mode }) => ({
     build: { rolldownOptions: { input: 'rd-pipeline.html' } },
     appType: 'mpa',
   }),
-  optimizeDeps: { exclude: ['@mediapipe/tasks-vision'] },
+  // The SDK changes with sandbox.lock.json, independently of Vite's npm lockfile cache.
+  optimizeDeps: { exclude: ['@mediapipe/tasks-vision', '@smartflow/sdk'] },
   plugins: [flowBuildProvenance(), temporalServer(), leaderboardServer(), smartFlowYoloServer(),
     ...(process.env.VITE_SMARTSMASH_YOLO === '1' ? [localYoloPreview()] : [])],
 }));

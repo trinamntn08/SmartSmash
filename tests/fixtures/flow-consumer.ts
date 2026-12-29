@@ -1,6 +1,6 @@
 import { createFlowRunner, createNodeFactory, numberSettings, type FlowGraph } from '../../src/flow/index.js';
 
-// Run as a standalone ESM consumer after copying only src/flow into a fresh project.
+// Run as a standalone ESM consumer with the installed SDK and the app’s public entry point.
 const define = createNodeFactory<{ 'number@1': number }, { source: string; initial: number }>();
 const settings = numberSettings();
 const read = define({

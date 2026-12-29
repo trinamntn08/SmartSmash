@@ -3,8 +3,8 @@ import {
   compileFlow, createFlowRunner, createNodeFactory, createProjectedFlowRunner, noSettings, readFlowGraph,
   type FlowGraph, type NodeContract,
 } from '../../src/flow';
-import { createArtifactCache, estimateJsonBytes } from '../../src/flow/artifact-cache';
-import { canonical, digest } from '../../src/flow/digest';
+import { createArtifactCache, estimateJsonBytes } from '@smartflow/sdk/artifact-cache';
+import { canonical, digest } from '@smartflow/sdk/digest';
 
 interface Ports { 'number@1': number }
 interface Context { readonly source: unknown }

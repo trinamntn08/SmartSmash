@@ -60,7 +60,7 @@ Install `.tmp/deliverables/SmartSmash-preview.apk` on the test phone, open **Sma
 
 ## Native SmartFlow editor
 
-Start with the [development setup](#development). The install checks the WebAssembly SHA-256 digest and ABI. The compiler wheel installs under `.tmp/smartflow/`. Set `SMARTFLOW_ZIG` to an existing Zig 0.14.1 executable to skip that download. A cached build works offline. If you skip install scripts or update the pin, run `npm run sandbox:prepare` before using Vite, TypeScript or tests.
+Start with the [development setup](#development). The install checks the WebAssembly SHA-256 digest and ABI. The compiler wheel installs under `.tmp/smartflow/`. Set `SMARTFLOW_ZIG` to an existing Zig 0.14.1 executable to skip that download. The [preparation script](scripts/prepare-sandbox.mjs) also builds `@smartflow/sdk` into `node_modules` using the pinned checkout and the project TypeScript compiler. A cached checkout and WebAssembly module work offline with installed dependencies. If you skip install scripts or update the pin, run `npm run sandbox:prepare` before using Vite, TypeScript or tests.
 
 The native editor also needs Windows x64, Visual Studio 2022 with C++ desktop tools, CMake 3.23+, Qt 6.5+ for MSVC, desktop Chrome, FFmpeg and FFprobe. Set `QT_ROOT` to the Qt kit if it differs from `C:/Qt/6.11.1/msvc2022_64`.
 

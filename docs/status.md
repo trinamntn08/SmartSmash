@@ -2,7 +2,9 @@
 
 ## Current baseline
 
-The [SmartFlow Sandbox integration](plans/sandbox-engine.md) pins the C++ engine at `0b5bd78`. Windows uses the native SDK. The browser editor, web replay and offline Android preview share the WebAssembly engine through `src/flow/`. SmartSmash owns its badminton stages and presets in `src/analysis/badminton/`. Production Chrome matched the baseline replay and all 12 Full badminton artifacts. The Android 35 emulator played the 105-frame recording offline. Physical hardware remains unverified. The [integrated SmartSmash commit](https://github.com/trinamntn08/SmartSmash/commit/287edaccac61ebe6d0882ef5bf665bbb86f8fdd0) passed 373 unit tests, 75 Chrome cases, both native host tests and both production builds. See [platform differences and timings](plans/sandbox-engine.md#acceptance-and-evidence).
+[Shared SDK migration](plans/shared-sdk.md) pins Sandbox at `9efb7b4`. Both SmartFlow editors use its workspace defaults. The TypeScript SDK owns the portable runner and validator. Native integer constraints and process management come from the same revision.
+
+The original [SmartFlow Sandbox integration](plans/sandbox-engine.md) pinned the C++ engine at `0b5bd78`. Windows uses the native SDK. The browser editor, web replay and offline Android preview share the WebAssembly engine through `src/flow/`. SmartSmash owns its badminton stages and presets in `src/analysis/badminton/`. Production Chrome matched the baseline replay and all 12 Full badminton artifacts. The Android 35 emulator played the 105-frame recording offline. Physical hardware remains unverified. The [integrated SmartSmash commit](https://github.com/trinamntn08/SmartSmash/commit/287edaccac61ebe6d0882ef5bf665bbb86f8fdd0) passed 373 unit tests, 75 Chrome cases, both native host tests and both production builds. See [platform differences and timings](plans/sandbox-engine.md#acceptance-and-evidence).
 
 ### SmartFlow and R&D hosts
 

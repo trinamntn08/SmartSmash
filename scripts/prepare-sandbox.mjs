@@ -32,7 +32,6 @@ function checkout() {
 }
 
 function buildModule() {
-  checkout();
   const tools = join(root, '.tmp', 'smartflow', 'zig-' + pin.zig);
   const zig = process.env.SMARTFLOW_ZIG || join(tools, 'ziglang', process.platform === 'win32' ? 'zig.exe' : 'zig');
   if (!existsSync(zig) && !process.env.SMARTFLOW_ZIG) {
@@ -41,21 +40,20 @@ function buildModule() {
   run(python, join(source, 'tools/build_wasm.py'), wasm, '--zig', zig);
 }
 
-// Generated locally from the pinned source. No network or toolchain use on a cache hit.
+// Generated locally from the pinned source. A cached checkout and module need no download or Zig invocation.
 export function prepareSandbox(desktop = false) {
+  checkout();
   if (!existsSync(wasm)) buildModule();
   const bytes = readFileSync(wasm);
   if (sha(bytes) !== pin.wasmSha256) throw new Error('Sandbox checksum mismatch in ' + wasm);
   const api = new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports;
   if (api.sf_version() !== pin.abi) throw new Error('Unexpected SmartFlow ABI.');
-  const target = join(root, 'src/flow/sandbox-binary.ts');
-  const ts = `export const sandboxBase64 = '${bytes.toString('base64')}';\nexport const sandboxRevision = '${pin.commit}';\n`;
-  if (!existsSync(target) || readFileSync(target, 'utf8') !== ts) writeFileSync(target, ts);
+  // The host and the WASM adapter come from the same immutable revision.
+  run(process.execPath, join(source, 'sdk/typescript/build.mjs'), wasm, join(root, 'node_modules/@smartflow/sdk'), pin.commit);
 
   if (desktop) {
     process.env.QT_ROOT ||= 'C:/Qt/6.11.1/msvc2022_64';
     if (!existsSync(join(sdk, 'installed.json'))) {
-      checkout();
       const build = join(cache, 'build');
       run('cmake', '-S', source, '-B', build, '-G', 'Visual Studio 17 2022', '-A', 'x64',
         '-DBUILD_TESTING=OFF', '-DCMAKE_PREFIX_PATH=' + process.env.QT_ROOT);

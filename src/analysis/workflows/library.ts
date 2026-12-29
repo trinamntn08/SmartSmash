@@ -1,6 +1,5 @@
-import type { FlowGraph } from '../../flow/contracts.js';
-import { canonical } from '../../flow/digest.js';
-import { readFlowGraph } from '../../flow/validate-flow.js';
+import { readFlowGraph, type FlowGraph } from '../../flow/index.js';
+import { canonical } from '@smartflow/sdk/digest';
 import { flightLaboratory, fullBadmintonFlow, nearSideFlow, shuttleComparison } from '../badminton/preset.js';
 
 export interface WorkflowEntry {

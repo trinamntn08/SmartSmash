@@ -5,6 +5,7 @@ import { basename, join, relative } from 'node:path';
 import type { Plugin } from 'vite';
 import { smartFlowYoloPaths } from './rd/smartflow-yolo-server.ts';
 
+const sandboxLock = 'integrations/smartflow-desktop/sandbox.lock.json';
 const moduleId = 'virtual:smartsmash-flow-build';
 const resolvedId = `\0${moduleId}`;
 
@@ -32,9 +33,9 @@ export function flowBuildProvenance(): Plugin {
     resolveId(id) { return id === moduleId ? resolvedId : undefined; },
     load(id) {
       if (id !== resolvedId) return;
-      const files = globSync(['src/**/*.{ts,tsx}', 'package-lock.json', 'scripts/prepare-player-model.mjs',
+      const files = globSync(['src/**/*.{ts,tsx}', sandboxLock, 'package-lock.json', 'scripts/prepare-player-model.mjs',
         'scripts/rd/smartflow-yolo*', 'scripts/rd/prepare-temporal.py', 'scripts/rd/temporal-server.ts'], { cwd: root })
-        .map((path) => path.replaceAll('\\', '/')).sort();
+        .map((path) => path.replaceAll('\\', '/')).filter(path => path !== 'src/flow/sandbox-binary.ts').sort();
       const hash = createHash('sha256');
       for (const file of files) {
         const content = readFileSync(join(root, file));
@@ -56,7 +57,7 @@ export function flowBuildProvenance(): Plugin {
     },
     handleHotUpdate({ server, file, modules }) {
       const local = relative(root, file).replaceAll('\\', '/');
-      if (local !== 'package-lock.json' && !local.startsWith('src/')) return;
+      if (local !== sandboxLock && local !== 'package-lock.json' && !local.startsWith('src/')) return;
       const build = server.moduleGraph.getModuleById(resolvedId);
       if (!build) return;
       server.moduleGraph.invalidateModule(build);
