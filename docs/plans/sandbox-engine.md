@@ -6,9 +6,10 @@ SmartSmash started clean on `feat/sandbox-engine` at `65724e3`. Sandbox started 
 `feat/portable-scheduling` at `612243f`. The [engine change](https://github.com/trinamntn08/SmartFlow-Sandbox/commit/0b5bd7866b9516ae1f2df082388bfe382f4e66b6)
 landed first. The [dependency lock](../../integrations/smartflow-desktop/sandbox.lock.json)
 records that commit, ABI 1, graph schema 2, compiler and WebAssembly digest.
-The SmartSmash revision paired with it is the commit introducing this lock.
+The reviewed [SmartSmash integration](https://github.com/trinamntn08/SmartSmash/commit/287edaccac61ebe6d0882ef5bf665bbb86f8fdd0)
+introduced this lock. Both repositories merged the tested pair into `main`.
 Use `git log -1 --format=%H -- integrations/smartflow-desktop/sandbox.lock.json` for the
-latest pairing. Use the same command with `--skip=1` for the previous pairing.
+latest pairing. After a later update, use the same command with `--skip=1` for the previous pairing.
 
 | Owner | Files and responsibility |
 | --- | --- |
@@ -41,6 +42,23 @@ latest pairing. Use the same command with `--skip=1` for the previous pairing.
 4. Distribute source pins and build locally. No standalone binary release or license grant
    is included. Check the upstream project, Qt, bundled Python and optional model terms
    before redistributing binaries externally.
+
+## Recheck the Windows host
+
+Run the following from the repository root in PowerShell after [development setup](../../DEVELOPMENT.md#development). The launch step builds the host and opens it. Close the editor before running CTest. The SDK ships the Windows platform plugin. Keep the environment settings in this shell.
+
+```powershell
+npm.cmd run smartflow:desktop
+$pin = Get-Content integrations/smartflow-desktop/sandbox.lock.json -Raw | ConvertFrom-Json
+$bin = (Resolve-Path ".tmp/smartflow/$($pin.commit)/sdk/bin").Path
+$env:PATH = "$bin;$env:PATH"
+$env:QT_PLUGIN_PATH = $bin
+$env:QT_QPA_PLATFORM_PLUGIN_PATH = "$bin/platforms"
+$env:QT_QPA_PLATFORM = 'windows'
+ctest --test-dir .tmp/sandbox/desktop -C Release --output-on-failure
+```
+
+Check both `desktop-host` and `desktop-integer`. Then use the [workflow exchange instructions](../../DEVELOPMENT.md#native-smartflow-editor) to export a Windows workspace, change a setting in Chrome and reopen the saved copy in Windows.
 
 ## Acceptance and evidence
 

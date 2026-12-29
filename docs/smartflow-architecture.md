@@ -15,8 +15,8 @@ The repository includes a standalone example that reads the number **21**, doubl
 | **Context** | Data or services the application makes available during a run. Here it supplies the starting number and a source ID. This lets the same workflow run against different inputs. |
 | **Runner** | The object the application creates with the registry and context. Calling `runner.run(graph, onUpdate)` starts execution, sends snapshots to the callback and resolves to the final snapshot. |
 
-1. **Check the wiring.** At the start of a run, `compileFlow` looks up each step and algorithm, checks settings and required inputs, and works out a dependency order. A missing input, incompatible port or circular connection produces a diagnostic before either step runs. [Workflow validation](../src/flow/validate-flow.ts)
-2. **Pass the value.** The runner calls `read` first because it needs no input. When it returns 21, the runner supplies that value to `double`, which returns 42. A result attached to a step’s output is called an *artifact*. If a step cannot produce a required value, its dependent step is marked blocked, with a reason. [Runner](../src/flow/run-flow.ts)
+1. **Check the wiring.** At the start of a run, `prepareFlow` resolves each step and algorithm, checks settings and registers ports with Sandbox. Sandbox checks dependencies and returns their order. `compileFlow` exposes the same checks to editors without retaining a run session. A missing input, incompatible port or circular connection produces a diagnostic before either step runs. [Workflow validation](../src/flow/validate-flow.ts)
+2. **Pass the value.** Sandbox dispatches `read` first because it needs no input. The runner invokes the registered method. When it returns 21, the runner supplies that value to `double`, which returns 42. A result attached to a step’s output is called an *artifact*. If a step cannot produce a required value, its dependent step is marked blocked, with a reason. [Runner](../src/flow/run-flow.ts)
 3. **Observe the result.** A snapshot reports the run state and each step’s status. The example enables `inspection: true`, so it can also read the value 42 from the final snapshot’s artifacts. The caller can await `runner.cancel()` to stop ongoing work and call `runner.dispose()` when it is finished with the runner. [Snapshot and outcome types](../src/flow/contracts.ts)
 
 ## Where to make an engine change
@@ -26,7 +26,8 @@ The repository includes a standalone example that reads the number **21**, doubl
 | What callers can import, or the shape of workflows and run reports | [Public API](../src/flow/index.ts) and [shared types](../src/flow/contracts.ts) |
 | How an application declares a step’s ports, algorithms and settings | [Node factory and contracts](../src/flow/registry.ts). To add a step to your own application, call `createNodeFactory` there and register the resulting definition. |
 | Which workflows or proposed connections are valid | [Validator](../src/flow/validate-flow.ts). An editor can call `connectionIssue` for one proposed wire or `compileFlow` for the whole workflow. |
-| When a step starts, reports progress, finishes or stops | [Runner](../src/flow/run-flow.ts). With streaming enabled, a step can consume partial output while its producer is still running. [Partial outputs](../src/flow/partial-outputs.ts) · [Previews](../src/flow/flow-previews.ts) |
+| Which step is ready and how the engine handles cancellation | [Sandbox coordinator](https://github.com/trinamntn08/SmartFlow-Sandbox/blob/0b5bd7866b9516ae1f2df082388bfe382f4e66b6/src/flow/execution/portableRun.cpp) and [bridge](../src/flow/sandbox.ts). Follow the [update checklist](plans/sandbox-engine.md) for shared changes. |
+| How the host starts a worker and handles progress, completion or abort | [Runner](../src/flow/run-flow.ts). With streaming enabled, a step can consume partial output while its producer is still running. [Partial outputs](../src/flow/partial-outputs.ts) · [Previews](../src/flow/flow-previews.ts) |
 | How repeat runs reuse work | The [runner](../src/flow/run-flow.ts) builds a key from the source identity, execution metadata, step and algorithm versions, settings and connected inputs. The [in-memory cache](../src/flow/artifact-cache.ts) keeps completed results within size and entry limits. |
 
 ## How the editor uses the engine
@@ -36,8 +37,10 @@ flowchart TD
     Editor[SmartFlow editor] -->|workflow edits| Workspace[Workspace document and undo history]
     Editor -->|run the workflow| Session[useFlowRun]
     Session --> Adapter[Application adapter]
-    Adapter -->|step registry and context| Engine[Engine]
-    Engine -->|run snapshots| Session
+    Adapter -->|step registry and context| Runner[SmartSmash runner]
+    Runner -->|typed connections and events| Engine[Sandbox WebAssembly]
+    Engine -->|ready step| Runner
+    Runner -->|run snapshots| Session
     Session -->|status, timing and outputs| Editor
 ```
 
@@ -46,4 +49,4 @@ flowchart TD
 - **Running.** `useFlowRun` asks the application adapter to create one session per open recording. The adapter supplies the registry and services for that recording. The hook passes snapshots back to the editor, ignores late updates from an invalidated run and disposes the session when the recording changes. [Run hook](../src/rd-pipeline/useFlowRun.ts) · [Adapter](../src/analysis/flow/browser/index.ts)
 - **Displaying results.** The canvas and timing chart use node IDs to connect each status or duration to a box. The viewer interprets application-specific output for the selected step. This is the part to replace when building a viewer for a different kind of data. [Timing chart](../src/rd-pipeline/ExecutionGantt.tsx) · [Viewer](../src/rd-pipeline/PipelineViewer.tsx)
 
-For a standalone integration, start with the engine’s API guide and the two-step example. The portability test copies only `src/flow/` and that example into a fresh TypeScript project, compiles them and runs the result. [Engine API guide](../src/flow/README.md) · [Standalone example](../tests/fixtures/flow-consumer.ts) · [Portability test](../tests/unit/flow-portability.test.ts)
+For a standalone integration, start with the engine’s API guide and the two-step example. Run `npm ci` to generate `src/flow/sandbox-binary.ts` first. The portability test copies `src/flow/` including that file and the example into a fresh TypeScript project, compiles them and runs the result. [Engine API guide](../src/flow/README.md) · [Standalone example](../tests/fixtures/flow-consumer.ts) · [Portability test](../tests/unit/flow-portability.test.ts)

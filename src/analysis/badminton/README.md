@@ -1,8 +1,10 @@
 # Badminton analysis
 
-The badminton stages use the public API of the [SmartFlow engine](../../flow/README.md). To reuse it, copy both `src/analysis/badminton/` and `src/flow/` with the same relative layout. Existing consumers of `src/flow/badminton` should update their imports to `src/analysis/badminton`.
+The badminton stages use the public API of the [SmartFlow Sandbox bridge](../../flow/README.md). Run `npm ci` from the [SmartSmash root](../../../DEVELOPMENT.md#development) before copying the modules. Copy both `src/analysis/badminton/` and `src/flow/` with the same relative layout, including the generated `src/flow/sandbox-binary.ts`. A source-only Git export omits this file. Existing consumers of `src/flow/badminton` should update their imports to `src/analysis/badminton`.
 
 The [badminton entry point](index.ts) exports the near-side and full presets, stage catalog, evidence types and replay projection. Implement [BadmintonStageHost](host.ts) for one recording, call `createStageRegistry(() => host)`, then pass the registry, recording context and provenance to `createBadmintonRunner`. The stages call the host for media and inference. Frame alignment, player detection and shuttle detection validate the returned samples against the requested frames. The replay step's ports are listed once in [replay-ports.ts](replay-ports.ts).
+
+The [Windows catalog](../../../scripts/rd/desktop-catalog.ts) builds four shared presets from these stages. Its separate `ffmpeg-court-lines` method samples the recording independently. For a [browser round trip](../../../DEVELOPMENT.md#native-smartflow-editor), choose a shared preset.
 
 For an editor, `analysisFlowCatalog` lists the stage and algorithm titles, ports, parameter defaults, labels and ranges. `analysisConnectionIssue(graph, from, to)` checks the endpoint contracts, port schemas and potential cycle. Apply the engine’s edge limit to the final set of connections after a rewire.
 

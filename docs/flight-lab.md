@@ -10,7 +10,7 @@ For qualified measurements the summary distinguishes a sole result, close conten
 
 ## Prepare the detectors
 
-Use Node 24, desktop Chrome and the [development setup](../DEVELOPMENT.md#local-smartflow). The temporal models are optional, local research dependencies. No model is downloaded when a player opens a video. Use only assets you are authorized to use. Check the original [TrackNetV3](https://github.com/qaz812345/TrackNetV3), [web conversion](https://huggingface.co/jinergenkai/badminton-analysis-web) and [WASB badminton model zoo](https://github.com/nttcom/WASB-SBDT/blob/main/MODEL_ZOO.md) terms before use. Source licenses alone do not grant rights to publish trained weights or training data. No checkpoint is redistributed here.
+Follow the [development setup](../DEVELOPMENT.md#development) and launch [SmartFlow in Chrome](../DEVELOPMENT.md#local-smartflow). The [Windows editor](../DEVELOPMENT.md#native-smartflow-editor) also offers **Shuttle comparison** and **Flight laboratory** and runs their browser-backed steps in headless Chrome. The temporal models are optional, local research dependencies. No model is downloaded when a player opens a video. Use only assets you are authorized to use. Check the original [TrackNetV3](https://github.com/qaz812345/TrackNetV3), [web conversion](https://huggingface.co/jinergenkai/badminton-analysis-web) and [WASB badminton model zoo](https://github.com/nttcom/WASB-SBDT/blob/main/MODEL_ZOO.md) terms before use. Source licenses alone do not grant rights to publish trained weights or training data. No checkpoint is redistributed here.
 
 ```powershell
 # TrackNetV3 requires only Python's standard library for setup.

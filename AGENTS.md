@@ -15,31 +15,33 @@ Codex, Antigravity and Claude Code share these instructions. [Codex setup](docs/
 | `src/review/` | React components, hooks, `src/review/styles.css`, recording import and playback workflows | `ui-builder` |
 | `src/rd-pipeline/` | Local SmartFlow workspace, served from `rd-pipeline.html` | `ui-builder` |
 | `src/analysis/` | Court detection, player tracking and rally analysis, including their workers, badminton stage definitions, presets, host contracts and browser flow adapter | `domain-builder` |
-| `src/flow/` | Portable graph engine for consumer-defined nodes and schemas | `domain-builder` |
+| `src/flow/` | TypeScript bridge to the pinned Sandbox WebAssembly coordinator, host contracts, worker dispatch and result cache | `domain-builder` |
+| `integrations/smartflow-desktop/` | Windows Qt host, recording controls and inspector behavior | `ui-builder` for UI, `domain-builder` for worker integration, primary for the [dependency lock](integrations/smartflow-desktop/sandbox.lock.json) and build |
 | `src/measurement/`, `src/geometry/` | Timing, flight geometry, smash speed, ranking, projective math | `domain-builder` |
 | `src/media/` | Recording sources, frame readers, media worker and contracts | `domain-builder` |
 | `tests/unit/`, `tests/reference/` | Vitest suites | Builder or assigned `tdd-engineer` |
 | `tests/e2e/` | Playwright Chrome specs | Builder or assigned `tdd-engineer` |
 | `tests/fixtures/` | Shared timing, geometry, measurement and browser fixtures, and the portable flow consumer | Builder or assigned `tdd-engineer` |
-| `scripts/` | Fixtures, model preparation, benchmarks and the Android build. `scripts/rd/` holds the native R&D viewer and the SmartFlow launcher | Primary agent |
+| `scripts/` | Fixtures, model preparation, benchmarks and the Android build. `scripts/rd/` holds the native R&D viewer and both SmartFlow launchers | Primary agent |
 | `android/` | Gradle project for the offline Android preview | Primary agent |
 | `integrations/project-starter/`, `tools/` | Agent checks, optional [local workflows and document tooling](docs/local-setup.md) | Primary agent |
 | Agent configuration, `docs/` | [Architecture](docs/architecture.md), [algorithm contracts](docs/algorithms.md), decisions, plans, status | Primary agent |
 
 ## Commands
 
-For app work use Node 24 and install with `npm ci`. Agent setup checks only need Python 3.11+ and Git.
+For app work use Node 24, Git and Python 3.11+ with pip. `npm ci` [prepares the pinned WebAssembly module](DEVELOPMENT.md#development). Agent setup checks only need Python 3.11+ and Git.
 
 | Check | Command | Run when |
 | --- | --- | --- |
 | Types | `npm run typecheck` | Any TypeScript change |
 | Unit tests | `npm run test:unit` | Logic in `src/flow`, `src/analysis`, `src/measurement`, `src/geometry`, `src/media` |
 | Chrome tests | `npx playwright test --workers=1` (or `npm run test:e2e` to regenerate the fixture first) | UI, import, playback or worker changes |
+| Sandbox integration | [Build and verification checklist](docs/plans/sandbox-engine.md) | Engine pin, bridge, native host or workflow exchange changes |
 | Production build | `npm run build` | Before merging any app change |
 | Public reference | `npx vitest run tests/reference` | Measurement or timing changes |
 | [Agent setup](docs/agents/workflow.md#maintain-this-setup) | `python tools/check_agents.py`, `python -B -m unittest discover -s tools -p 'test_*.py'`, `git diff --check` | Agent instructions, roles, skills or checker |
 
-In this repository, “launch SmartFlow” means run `npm.cmd run smartflow` here to open the local SmartSmash workflow editor.
+In this repository, “launch SmartFlow” means run `npm.cmd run smartflow` here to open the local SmartSmash browser editor. For the [native Windows editor](DEVELOPMENT.md#native-smartflow-editor), run `npm.cmd run smartflow:desktop`.
 
 Run, preview, Android, R&D viewer and benchmark commands are in the [development guide](DEVELOPMENT.md#development). `python tools/project.py check` combines the Git whitespace, type and unit checks. [Local workflows](docs/local-setup.md#verify-a-change) Keep the README current when commands change.
 

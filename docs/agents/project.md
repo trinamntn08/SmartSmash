@@ -1,14 +1,14 @@
 # SmartSmash project instructions
 
-Use the [repository map](../../AGENTS.md#repository-map) and [commands](../../AGENTS.md#commands). Read the [goals](../../GOALS.md), [current status](../status.md) and [algorithm contracts](../algorithms.md) before changing behavior. Start with recording import, replay, SmartFlow or the portable workflow engine as appropriate. Record dependent work in one [implementation plan](../../PLANS.md) under `docs/plans/`.
+Use the [repository map](../../AGENTS.md#repository-map) and [commands](../../AGENTS.md#commands). Read the [goals](../../GOALS.md), [current status](../status.md) and [algorithm contracts](../algorithms.md) before changing behavior. Start with recording import, replay, SmartFlow or the [Sandbox bridge](../../src/flow/README.md) as appropriate. Record dependent work in one [implementation plan](../../PLANS.md) under `docs/plans/`.
 
 ## ui-builder
 
-Own the assigned React UI, normally `src/review/` or `src/rd-pipeline/` and matching `tests/e2e/` specs. Reuse existing components and hooks. Coordinate changes to media, graph, analysis, measurement and persistence contracts. Run `npm run typecheck` and the affected Playwright spec in Chrome. Check keyboard and screen-reader access, and undo, redo and restore where applicable.
+Own the assigned React UI, normally `src/review/` or `src/rd-pipeline/` and matching `tests/e2e/` specs. For Windows editor changes use the [native host](../../integrations/smartflow-desktop/main.cpp) and check the affected interaction in Qt. Reuse existing components and hooks. Coordinate changes to media, graph, analysis, measurement and persistence contracts. Run `npm run typecheck` and the affected Playwright spec in Chrome. Check keyboard and screen-reader access, and undo, redo and restore where applicable.
 
 ## domain-builder
 
-Work in `src/flow/`, `src/analysis/`, `src/measurement/`, `src/geometry/` or `src/media/` and their unit tests. Keep the workflow engine portable and badminton stages in `src/analysis/badminton/`. Preserve automatic analysis from a single recording and report insufficient evidence when a metric is unavailable. Coordinate worker messages and shared schemas. Run `npm run typecheck` and `npm run test:unit`. Include `npx vitest run tests/reference` for measurement or timing changes and affected Chrome tests for import, playback or worker changes.
+Work in `src/flow/`, `src/analysis/`, `src/measurement/`, `src/geometry/` or `src/media/` and their unit tests. Keep the WebAssembly bridge portable and badminton stages in `src/analysis/badminton/`. Sandbox owns dependency scheduling. Coordinate shared changes through the [tested pair and update procedure](../plans/sandbox-engine.md). Preserve automatic analysis from a single recording and report insufficient evidence when a metric is unavailable. Coordinate worker messages and shared schemas. Run `npm run typecheck` and `npm run test:unit`. Include `npx vitest run tests/reference` for measurement or timing changes and affected Chrome tests for import, playback or worker changes.
 
 ## tdd-engineer
 

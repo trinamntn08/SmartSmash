@@ -11,7 +11,7 @@ To use the runner outside SmartSmash, first [prepare SmartSmash](../../README.md
 Import `createNodeFactory`, `compileFlow` and `createFlowRunner` from [index.ts](index.ts).
 
 1. Define a map of versioned schema names to payload types and a context type. Call `createNodeFactory<Ports, Context>()` once. The returned function checks each algorithm against the input and output types of its declared ports. Use `noSettings` for an algorithm without parameters and `numberSettings` for numeric ones.
-2. Register definitions in a map keyed by contract ID. A workflow is stored as a version-1 graph. It specifies node IDs, versioned contracts and algorithms, parameters, and edges between named ports. Call `compileFlow(graph, registry)` to check a saved workflow before running it.
+2. Register definitions in a map keyed by contract ID. The TypeScript API takes a SmartSmash version-1 graph. The [editor adapter](../rd-pipeline/sandbox-exchange.ts) converts between this format and Sandbox schema 2 for file exchange. It specifies node IDs, versioned contracts and algorithms, parameters, and edges between named ports. Call `compileFlow(graph, registry)` to check a saved workflow before running it.
 3. Create a runner with the registry, context, provenance and optional settings. Set `context.source` to a stable, JSON-serializable input identity. Include settings that change results in the node parameters or provenance so cache keys change with them. Use compact JSON-compatible outputs when caching.
 4. Call `runner.run(graph, onUpdate)`. Its promise resolves to the final snapshot. Enable `inspection: true` to include node artifacts and timings. Call `runner.dispose()` to release its cache when the session closes.
 

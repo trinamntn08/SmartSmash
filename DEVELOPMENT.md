@@ -2,7 +2,7 @@
 
 ## Development
 
-To try your first replay, use Node.js 24, npm and desktop Google Chrome. Run these commands from the repository root.
+Use Node.js 24, npm, Git, Python 3.11+ with pip and desktop Google Chrome. The first `npm ci` needs network access to fetch the [pinned Sandbox source](integrations/smartflow-desktop/sandbox.lock.json) and a local Zig 0.14.1 compiler. It builds and checks the WebAssembly module used by both browser entry points and the offline Android preview. Run these commands from the repository root.
 
 ```sh
 npm ci
@@ -58,11 +58,9 @@ npm run apk
 
 Install `.tmp/deliverables/SmartSmash-preview.apk` on the test phone, open **SmartSmash Preview**, and tap **Load local file** to choose an MP4 from the phone. The APK is debug-signed and runs offline. Local decoding depends on the device’s WebView support for H.264 via WebCodecs. [Android preview decision](docs/decisions/0003-package-the-android-preview.md)
 
-<a id="local-pipeline-builder"></a>
-
 ## Native SmartFlow editor
 
-The browser editor, web replay and offline Android preview embed the same WebAssembly module. Before the first install, make Git, Node 24 and Python 3.11+ with pip available. `npm ci` fetches the [locked Sandbox commit](integrations/smartflow-desktop/sandbox.lock.json), builds it with Zig 0.14.1 and checks the SHA-256 digest and ABI. The compiler wheel installs under `.tmp/smartflow/`. Set `SMARTFLOW_ZIG` to an existing Zig 0.14.1 executable to skip that download. A cached build works offline. If you skip install scripts or update the pin, run `npm run sandbox:prepare` before using Vite, TypeScript or tests.
+Start with the [development setup](#development). The install checks the WebAssembly SHA-256 digest and ABI. The compiler wheel installs under `.tmp/smartflow/`. Set `SMARTFLOW_ZIG` to an existing Zig 0.14.1 executable to skip that download. A cached build works offline. If you skip install scripts or update the pin, run `npm run sandbox:prepare` before using Vite, TypeScript or tests.
 
 The native editor also needs Windows x64, Visual Studio 2022 with C++ desktop tools, CMake 3.23+, Qt 6.5+ for MSVC, desktop Chrome, FFmpeg and FFprobe. Set `QT_ROOT` to the Qt kit if it differs from `C:/Qt/6.11.1/msvc2022_64`.
 
@@ -75,13 +73,17 @@ The first launch builds and installs the pinned SDK locally and builds the host.
 
 Export a single graph or workspace from Windows. In Chrome use **File → Open workspace** or **Analysis workflow → Import workflow JSON**. After editing, use **File → Export Sandbox workspace** to keep node positions or **Analysis workflow → Export Sandbox graph** for wiring alone. Open the copy in Windows. The browser-only Results panel is omitted. Projects, nested components and the Windows-only FFmpeg method have no browser equivalent. Keep older version 1 files as originals and open them in Chrome to export a version 2 copy. Continue using the browser format for incomplete drafts.
 
+If Qt reports that only the Windows platform plugin is available, use the launcher above. It selects `windows` and the installed SDK’s `bin/platforms/qwindows.dll` for this process. An inherited `offscreen` setting can prevent a direct host launch. The launcher accepts absolute paths and paths relative to the repository root.
+
 See the [integration checklist](docs/plans/sandbox-engine.md) for version changes, verification and rollback.
+
+<a id="local-pipeline-builder"></a>
 
 ## Local SmartFlow
 
 The [shuttle and flight lab guide](docs/flight-lab.md) covers the optional model setup, local comparison presets, reviewed labels, capture and ranking checks, and local leaderboard simulation. Run `node scripts/benchmark-flight.mjs --synthetic` to check the four reconstruction models without footage or model downloads.
 
-On Windows, install Node.js 24 and desktop Google Chrome, then open SmartFlow from the SmartSmash repository.
+On Windows, install the [development prerequisites](#development), then open the browser editor from the SmartSmash repository.
 
 ```powershell
 npm.cmd ci
@@ -123,7 +125,7 @@ SmartFlow looks for the YOLO Python environment and checkpoints in `.tmp/yolo-co
 
 ## Local R&D viewer
 
-From a Windows checkout with Node.js 24, FFmpeg and FFprobe on PATH and Python 3.10 available through the `py` launcher, install the project dependencies and launch the viewer. Desktop Google Chrome is used in the background for replay analysis.
+For the Windows viewer, install the [development prerequisites](#development), put FFmpeg and FFprobe on PATH and make Python 3.10 available separately through the `py` launcher. Then install the project dependencies and launch the viewer. Desktop Google Chrome is used in the background for replay analysis.
 
 ```powershell
 npm ci
@@ -197,7 +199,7 @@ The report includes the first playable frame, first visible shuttle and rally ma
 <details>
 <summary>Run a replay baseline and score court and player estimates</summary>
 
-Run the production browser replay against a local clip manifest with Node 24, FFmpeg and FFprobe on `PATH`, and desktop Chrome installed. The runner starts its own loopback preview, opens each clip through **Load local file**, and saves source-linked timelines, paired playback measurements, and available analysis exports. [Manifest format and benchmark workflow](docs/plans/algorithm-benchmarks.md#record-a-replay-baseline)
+Run the production browser replay against a local clip manifest with the [development prerequisites](#development) and FFmpeg and FFprobe on `PATH`. The runner starts its own loopback preview, opens each clip through **Load local file**, and saves source-linked timelines, paired playback measurements, and available analysis exports. [Manifest format and benchmark workflow](docs/plans/algorithm-benchmarks.md#record-a-replay-baseline)
 
 ```powershell
 npm ci
