@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
-import { flowLimits, type Endpoint, type FlowGraph, type FlowNode } from '../flow';
+import { cardHeight, freeSpot, placeNode } from '@smartflow/sdk/workspace';
+import { addFlowNode, connectFlowInput, disconnectFlowInput, flowLimits, removeFlowNode, replaceFlowNode,
+  type Endpoint, type FlowGraph } from '../flow';
 import { analysisConnectionIssue, analysisFlowCatalog as catalog, validateAnalysisFlow } from '../analysis/badminton';
 import { builtinWorkflows, matchWorkflow, readSavedWorkflows, rememberWorkflow, type WorkflowEntry } from '../analysis/workflows/library';
 import { saveFlowJson } from '../review/save-json';
@@ -15,7 +17,7 @@ import { StepInspector } from './StepInspector';
 import { stepLabel } from './step-labels';
 import { useFlowRun } from './useFlowRun';
 import { useRememberedWorkspace } from './useRememberedWorkspace';
-import { defaultDocument, readWorkspace, sameEndpoint } from './workspace-document';
+import { defaultDocument, definitionOf, readWorkspace } from './workspace-document';
 import { isSandboxWorkspace, readWorkflowFile, toSandboxGraph, toSandboxWorkspace } from './sandbox-exchange';
 import type { Display, GraphLayout, Position, WorkspaceDocument } from './workspace-document';
 
@@ -23,9 +25,9 @@ function restoreWorkflows(): { saved: WorkflowEntry[]; issue: string } {
   try { return { saved: readSavedWorkflows(window.localStorage), issue: '' }; }
   catch { return { saved: [], issue: 'SmartFlow could not read your saved workflows.' }; }
 }
-const stepChoices = catalog.flatMap(({ contract, algorithms }) => algorithms.map(({ ref, defaults }) => ({
+const stepChoices = catalog.flatMap(({ contract, algorithms, inputs }) => algorithms.map(({ ref, defaults }) => ({
   key: `${contract.id}@${contract.version}/${ref.id}@${ref.version}`,
-  label: stepLabel({ contract, algorithm: ref }), contract, algorithm: ref, params: defaults,
+  label: stepLabel({ contract, algorithm: ref }), contract, algorithm: ref, params: defaults, inputs,
 })));
 
 export function SmartFlowEditor() {
@@ -144,37 +146,34 @@ export function SmartFlowEditor() {
 
   function addNode(type: string, position?: Position) {
     const choice = stepChoices.find(({ key }) => key === type);
-    if (!choice || graph.nodes.length >= flowLimits.nodes) return;
-    const baseId = choice.contract.id.replaceAll('.', '-');
-    let id = baseId;
-    let counter = 2;
-    while (graph.nodes.some((node) => node.id === id)) id = `${baseId}-${counter++}`;
-    const node: FlowNode = { id, contract: choice.contract, algorithm: choice.algorithm, params: choice.params };
+    if (!choice) return;
+    const { contract, algorithm, params } = choice;
+    const added = addFlowNode(graph, { contract, algorithm, params });
+    if (!added) return;
     if (!position) {
-      const origin = selection && Object.hasOwn(positions, selection) ? positions[selection] : { x: 16, y: 20 };
-      let y = origin.y + 156;
-      while (Object.values(positions).some((other) => Math.abs(other.x - origin.x) < 198 && Math.abs(other.y - y) < 140)) y += 156;
-      position = { x: origin.x, y };
+      const origin = selection && Object.hasOwn(positions, selection) ? positions[selection] : placeNode(0);
+      const cards = graph.nodes.map(({ id }, index) => ({
+        ...(Object.hasOwn(positions, id) ? positions[id] : placeNode(index)),
+        height: cardHeight(Object.keys(definitionOf(catalog, graph, id)?.inputs ?? {}).length),
+      }));
+      position = freeSpot(cards, origin, cardHeight(Object.keys(choice.inputs).length));
     }
-    edit({ graph: { ...graph, nodes: [...graph.nodes, node] }, positions: { ...positions, [id]: position } }, id);
+    const { id } = added.node;
+    edit({ graph: added.graph, positions: { ...positions, [id]: position } }, id);
   }
 
   function removeNode(id: string) {
-    const nodes = graph.nodes.filter((node) => node.id !== id);
-    if (!nodes.length) return;
+    const next = removeFlowNode(graph, id);
+    if (next === graph) return;
     const nextPositions = { ...positions };
     delete nextPositions[id];
-    edit({ graph: { ...graph, nodes, edges: graph.edges.filter(({ from, to }) => from.node !== id && to.node !== id) }, positions: nextPositions });
+    edit({ graph: next, positions: nextPositions });
   }
 
   function connect(from: Endpoint, to: Endpoint, previous?: Endpoint) {
-    const existing = graph.edges.find((edge) => sameEndpoint(edge.to, to));
-    if (existing && sameEndpoint(existing.from, from) && (!previous || sameEndpoint(previous, to))) { setMessage(''); return; }
-    const issue = analysisConnectionIssue(graph, from, to);
-    if (issue) { setMessage(issue); return; }
-    const edges = graph.edges.filter((edge) => !sameEndpoint(edge.to, to) && !(previous && sameEndpoint(edge.to, previous)));
-    if (edges.length >= flowLimits.edges) { setMessage(`A workflow supports up to ${flowLimits.edges} connections.`); return; }
-    edit({ graph: { ...graph, edges: [...edges, { from, to }] }, positions }, to.node);
+    const next = connectFlowInput(graph, from, to, analysisConnectionIssue, previous);
+    if (next.graph === graph) setMessage(next.issue ?? '');
+    else edit({ graph: next.graph, positions }, to.node);
   }
 
   function runAnalysis() {
@@ -214,8 +213,8 @@ export function SmartFlowEditor() {
     gantt: <ExecutionGantt key={run?.id} run={run} selected={selection} onSelect={select} />,
     results: <div ref={setResultsHost} className="pipeline-player-results">{!media && <p>Open a recording to see player results.</p>}</div>,
     inspector: <StepInspector fieldRevision={fieldRevision} graph={graph} catalog={catalog} selected={selection} run={run} onRemove={removeNode}
-      onEdit={(node) => changeGraph({ ...graph, nodes: graph.nodes.map((current) => current.id === node.id ? node : current) })}
-      onConnect={connect} onDisconnect={(to) => changeGraph({ ...graph, edges: graph.edges.filter((edge) => !sameEndpoint(edge.to, to)) })} />,
+      onEdit={(node) => changeGraph(replaceFlowNode(graph, node.id, node))}
+      onConnect={connect} onDisconnect={(to) => changeGraph(disconnectFlowInput(graph, to))} />,
   };
   const status = cancelling ? 'Cancelling workflow…' : running ? 'Workflow running…'
     : run?.phase === 'complete' ? 'Workflow complete.' : run?.phase === 'cancelled' ? 'Workflow cancelled.'

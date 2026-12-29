@@ -2,7 +2,9 @@
 
 ## Current baseline
 
-[Shared SDK migration](plans/shared-sdk.md) pins Sandbox at `9efb7b4`. Both SmartFlow editors use its workspace defaults. The TypeScript SDK owns the portable runner and validator. Native integer constraints and process management come from the same revision.
+[Workflow editing and operations](plans/workflow-editing.md) pins Sandbox at `fdf17d0`. Both browser editors now share the graph mutation API. SmartFlow uses Sandbox card placement, viewport math and undo history. The desktop host uses the SDK's draft checks, single-operation dispatcher and worker response handling.
+
+The [first shared SDK migration](plans/shared-sdk.md) introduced the portable runner and validator, common workspace defaults, native integer constraints and process management at `9efb7b4`.
 
 The original [SmartFlow Sandbox integration](plans/sandbox-engine.md) pinned the C++ engine at `0b5bd78`. Windows uses the native SDK. The browser editor, web replay and offline Android preview share the WebAssembly engine through `src/flow/`. SmartSmash owns its badminton stages and presets in `src/analysis/badminton/`. Production Chrome matched the baseline replay and all 12 Full badminton artifacts. The Android 35 emulator played the 105-frame recording offline. Physical hardware remains unverified. The [integrated SmartSmash commit](https://github.com/trinamntn08/SmartSmash/commit/287edaccac61ebe6d0882ef5bf665bbb86f8fdd0) passed 373 unit tests, 75 Chrome cases, both native host tests and both production builds. See [platform differences and timings](plans/sandbox-engine.md#acceptance-and-evidence).
 

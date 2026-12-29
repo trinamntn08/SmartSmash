@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createAnalysisFlow } from '../analysis/flow/browser';
-import type { FlowGraph, FlowNodeReport } from '../flow';
+import { replaceFlowNode, type FlowGraph, type FlowNodeReport } from '../flow';
 import { nearSideFlow, type FlowNodeOption, type FlowRun, type PlayerDetectorId } from '../analysis/badminton';
 import { createCourtFrameAligner } from '../analysis/court/court-alignment';
 import { playerMovementAt } from '../analysis/players/player-movement';
@@ -232,8 +232,7 @@ export function AnalysisFlowWorkspace({ media }: { readonly media: PresentationR
               {detector && <label className="flow-selector">Player detector
                 <select value={detector.algorithm.id} onChange={(event) => {
                   const id = event.target.value as PlayerDetectorId;
-                  changeGraph({ ...graph, nodes: graph.nodes.map((node) => node === detector
-                    ? { ...node, algorithm: { id, version: 1 } } : node) });
+                  changeGraph(replaceFlowNode(graph, graph.nodes.indexOf(detector), { ...detector, algorithm: { id, version: 1 } }));
                 }}>
                   {!detectors.some((id) => id === detector.algorithm.id) &&
                     <option value={detector.algorithm.id}>{flowAlgorithmLabel(detector.algorithm.id)}</option>}

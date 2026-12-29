@@ -45,8 +45,10 @@ describe('Windows operation adapter', () => {
     [{ contract: { ...sample.contract, version: 2 } }, 'contract'],
     [{ algorithm: { ...sample.algorithm, version: 9 } }, 'algorithm'],
     [{ inputs: {} }, 'source'],
+    [{ inputs: Object.create({ source }) }, 'Missing required input source.'],
     [{ inputs: { source: { ...source, sourceSha256: 'z' } } }, 'recording'],
     [{ params: { periodUs: -1 } }, 'periodUs'],
+    [{ params: { periodUs: 1.5 } }, 'integer'],
   ] as const)('rejects invalid dispatch %j', async (change, reason) => {
     const { runOperation } = await operation();
     dispose.mockClear();

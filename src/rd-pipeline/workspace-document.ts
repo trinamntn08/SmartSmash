@@ -1,6 +1,6 @@
 import { normalizeWorkspace, type Position, type Workspace } from '@smartflow/sdk/workspace';
 export { dividerBounds, initialViewport, placeNode, type Position, type Viewport } from '@smartflow/sdk/workspace';
-import type { Endpoint, FlowGraph } from '../flow';
+import type { FlowGraph } from '../flow';
 import { nearSideFlow, type FlowNodeOption } from '../analysis/badminton';
 import { readWorkflowFile } from './sandbox-exchange';
 
@@ -14,8 +14,6 @@ const nearSidePositions: Readonly<Record<string, Position>> = {
   alignment: { x: 243, y: 139 }, people: { x: 469, y: 139 }, tracks: { x: 695, y: 139 },
   replay: { x: 695, y: 304 },
 };
-
-export const sameEndpoint = (left: Endpoint, right: Endpoint) => left.node === right.node && left.port === right.port;
 
 function defaultSelection(graph: FlowGraph) {
   return graph.nodes.find(({ contract }) => contract.id === 'replay.output')?.id ?? graph.nodes[0]?.id ?? null;

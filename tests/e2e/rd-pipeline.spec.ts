@@ -379,6 +379,26 @@ test('reviews a YOLO contact candidate on its source frame and swaps the algorit
   expect(requests).toContain('pose');
 });
 
+test('places a toolbar step below all ten replay inputs and keeps that position through redo', async ({ page }) => {
+  await page.goto('/rd-pipeline.html');
+  const replay = page.locator('[data-node-id="replay"]');
+  await expect(replay).toHaveAttribute('data-active', 'true');
+  await expect(replay.locator('[data-input-port]')).toHaveCount(10);
+  await page.getByLabel('Step type', { exact: true }).selectOption({ label: 'Detect players – YOLO11n Pose' });
+  await page.getByRole('button', { name: 'Add step', exact: true }).click();
+  const added = page.locator('[data-node-id="player-detect"]');
+  await expect(added).toHaveAttribute('data-active', 'true');
+  await page.getByRole('button', { name: 'Fit workflow' }).click();
+  const original = (await replay.boundingBox())!;
+  const next = (await added.boundingBox())!;
+  expect(next.x).toBeCloseTo(original.x);
+  expect(next.y).toBeGreaterThan(original.y + original.height);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(added).toHaveCount(0);
+  await page.getByRole('button', { name: 'Redo', exact: true }).click();
+  expect(await added.boundingBox()).toEqual(next);
+});
+
 test('adds the chosen step at the graph context-menu location after pan and zoom', async ({ page }) => {
   await page.goto('/rd-pipeline.html');
   await openWorkspace(page, { workspaceVersion: 1, graph: preset, viewport: { x: -40, y: 30, scale: .5 } });

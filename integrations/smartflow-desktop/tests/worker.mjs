@@ -13,6 +13,17 @@ if (contract.id === 'input' && algorithm.id === 'read') {
     reply({ progress: 0.1 });
   } else if (params.mode === 'error') {
     reply({ status: 'execution-error', reason: 'Failed to read frame.' });
+  } else if (params.mode === 'late') {
+    reply({ status: 'ok', value: { recording, value: 7 } });
+    reply({ preview: 8 });
+  } else if (params.mode === 'bad-event') {
+    reply({ unexpected: true });
+  } else if (params.mode === 'bad-exit') {
+    reply({ status: 'execution-error', reason: 'Decoder exited.' });
+    process.exitCode = 3;
+  } else if (params.mode === 'ok-bad-exit') {
+    reply({ status: 'ok', value: { recording, value: 7 } });
+    process.exitCode = 3;
   } else if (params.mode === 'empty') {
     reply({ status: 'insufficient-evidence', reason: 'No visible line.' });
   } else {

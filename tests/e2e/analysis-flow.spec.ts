@@ -179,6 +179,33 @@ test('plays a no-court recording and explains blocked stages', async ({ page }) 
   await expect(page.getByRole('img', { name: 'Detected badminton court', exact: true })).toHaveCount(0);
 });
 
+test('refuses another connection at the graph limit and allows a broken draft to be repaired', async ({ page }) => {
+  await page.goto('/?analysis=flow');
+  await page.getByLabel('Local MP4', { exact: true }).setInputFiles(noCourtRecording);
+  const draft: FlowGraph = {
+    ...fullBadmintonFlow,
+    edges: Array.from({ length: 256 }, () => edge('recording', 'source', 'samples', 'source')),
+  };
+  const editor = page.getByRole('region', { name: 'Workflow editor' });
+  await editor.getByLabel('Workflow JSON file').setInputFiles({
+    name: 'full-draft.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(draft)),
+  });
+  await expect(editor.getByText(/256 connections/)).toBeVisible();
+  await editor.getByText('Edit steps and connections', { exact: true }).press('Enter');
+  const court = editor.locator('[data-node-id="court"]');
+  await court.locator('summary').press('Enter');
+  const frames = court.getByRole('combobox', { name: 'Frames input' });
+  await frames.selectOption('samples');
+  expect(await frames.inputValue()).toBe('');
+  await expect(editor.getByRole('alert')).toContainText('256 connections');
+  const samples = editor.locator('[data-node-id="samples"]');
+  await samples.locator('summary').press('Enter');
+  await samples.getByRole('combobox', { name: 'Source input' }).selectOption('');
+  await frames.selectOption('samples');
+  await expect(frames).toHaveValue('samples');
+  await expect(editor.getByRole('alert')).toHaveCount(0);
+});
+
 test('edits typed connections, validates the graph and reopens the exact saved graph on the same recording', async ({ page }) => {
   await page.goto('/?analysis=flow');
   await page.getByLabel('Local MP4', { exact: true }).setInputFiles(noCourtRecording);

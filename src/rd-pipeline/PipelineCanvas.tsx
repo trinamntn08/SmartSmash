@@ -1,15 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
-import { flowLimits, type Endpoint, type FlowGraph, type FlowNodeReport } from '../flow';
+import { canvasMetrics, cardHeight, fitViewport, portOffset, zoomViewport } from '@smartflow/sdk/workspace';
+import { flowLimits, sameEndpoint, type Endpoint, type FlowGraph, type FlowNodeReport } from '../flow';
 import { analysisConnectionIssue, type FlowNodeOption } from '../analysis/badminton';
 import { algorithmLabel, stepLabel, taskLabel } from './step-labels';
 import { navigateMenu } from './menu-keyboard';
-import { definitionOf, placeNode, sameEndpoint } from './workspace-document';
+import { definitionOf, placeNode } from './workspace-document';
 import type { Position, Viewport } from './workspace-document';
 
-const nodeWidth = 188;
-const headerHeight = 48;
-const rowHeight = 21;
+const { cardWidth, headerHeight, portRowHeight, footerHeight, wheelZoom, buttonZoom } = canvasMetrics;
 
 function wire(from: Position, to: Position) {
   const bend = Math.max(34, Math.abs(to.x - from.x) * .44);
@@ -61,17 +60,14 @@ export function PipelineCanvas({ graph, catalog, positions, viewport, selected, 
     if (!node?.definition) return undefined;
     const portIndex = output ? 0 : Object.keys(node.definition.inputs).indexOf(endpoint.port);
     if (portIndex < 0 || (output && node.definition.output.port !== endpoint.port)) return undefined;
-    return { x: node.position.x + (output ? nodeWidth : 0), y: node.position.y + headerHeight + rowHeight * (portIndex + .5) };
+    const offset = portOffset(portIndex, output);
+    return { x: node.position.x + offset.x, y: node.position.y + offset.y };
   }
 
   function zoom(factor: number, x?: number, y?: number, apply = onViewport) {
     const bounds = surface.current?.getBoundingClientRect();
     if (!bounds) return;
-    const centerX = x ?? bounds.width / 2;
-    const centerY = y ?? bounds.height / 2;
-    const scale = Math.min(2, Math.max(.25, view.scale * factor));
-    const ratio = scale / view.scale;
-    apply({ x: centerX - (centerX - view.x) * ratio, y: centerY - (centerY - view.y) * ratio, scale });
+    apply(zoomViewport(view, { x: x ?? bounds.width / 2, y: y ?? bounds.height / 2 }, factor));
   }
 
   useEffect(() => {
@@ -81,7 +77,7 @@ export function PipelineCanvas({ graph, catalog, positions, viewport, selected, 
       event.preventDefault();
       const bounds = element!.getBoundingClientRect();
       // Zooming in the middle of a pan restarts the drag from the zoomed view, and both are committed on release.
-      zoom(event.deltaY < 0 ? 1.12 : 1 / 1.12, event.clientX - bounds.left, event.clientY - bounds.top,
+      zoom(event.deltaY < 0 ? wheelZoom : 1 / wheelZoom, event.clientX - bounds.left, event.clientY - bounds.top,
         active.current?.kind === 'pan' ? (origin) => {
           active.current = { kind: 'pan', origin, start: { x: event.clientX, y: event.clientY } };
           setPanPreview(origin);
@@ -96,11 +92,10 @@ export function PipelineCanvas({ graph, catalog, positions, viewport, selected, 
     if (!bounds || !nodes.length) return;
     const left = Math.min(...nodes.map(({ position }) => position.x));
     const top = Math.min(...nodes.map(({ position }) => position.y));
-    const width = Math.max(...nodes.map(({ position }) => position.x + nodeWidth)) - left;
-    const height = Math.max(...nodes.map(({ position, definition }) => position.y + headerHeight
-      + rowHeight * Math.max(1, Object.keys(definition?.inputs ?? {}).length) + 10)) - top;
-    const scale = Math.max(.25, Math.min(1.25, (bounds.width - 42) / width, (bounds.height - 42) / height));
-    onViewport({ x: (bounds.width - width * scale) / 2 - left * scale, y: (bounds.height - height * scale) / 2 - top * scale, scale });
+    const width = Math.max(...nodes.map(({ position }) => position.x + cardWidth)) - left;
+    const height = Math.max(...nodes.map(({ position, definition }) =>
+      position.y + cardHeight(Object.keys(definition?.inputs ?? {}).length))) - top;
+    onViewport(fitViewport({ x: left, y: top, width, height }, bounds));
   }
 
   function begin(event: PointerEvent, gesture: Gesture) {
@@ -253,7 +248,7 @@ export function PipelineCanvas({ graph, catalog, positions, viewport, selected, 
           const from = definition && { node: node.id, port: definition.output.port };
           return <div key={`${node.id}-${index}`} data-node-id={node.id}
             className="pipeline-node" data-active={selected === node.id} data-status={report?.status}
-            style={{ left: position.x, top: position.y, width: nodeWidth }}
+            style={{ left: position.x, top: position.y, width: cardWidth, paddingBottom: footerHeight }}
             onPointerDown={(event) => {
               if (event.button !== 0) return;
               event.preventDefault();
@@ -261,7 +256,8 @@ export function PipelineCanvas({ graph, catalog, positions, viewport, selected, 
               onSelect(node.id);
               begin(event, { kind: 'move', id: node.id, origin: position, start: { x: event.clientX, y: event.clientY } });
             }}>
-            <button type="button" className="pipeline-node-heading" aria-label={`Select ${stepLabel(node)} (${node.id})`}
+            <button type="button" className="pipeline-node-heading" style={{ height: headerHeight }}
+              aria-label={`Select ${stepLabel(node)} (${node.id})`}
               title={`${stepLabel(node)} (${node.id})`}
               aria-keyshortcuts="Delete" aria-pressed={selected === node.id} onClick={() => onSelect(node.id)}>
               <span>{taskLabel(node.contract.id)}</span><small>{algorithmLabel(node.algorithm.id)}</small>
@@ -271,7 +267,7 @@ export function PipelineCanvas({ graph, catalog, positions, viewport, selected, 
               const target = input && { node: node.id, port: input[0] };
               const existing = target && graph.edges.find((edge) => sameEndpoint(edge.to, target));
               const compatible = target && activePort && !analysisConnectionIssue(graph, activePort, target);
-              return <div key={row} className="pipeline-port-row">
+              return <div key={row} className="pipeline-port-row" style={{ height: portRowHeight }}>
                 {input && target && <button type="button" className="pipeline-port pipeline-input-port" data-input-port={target.port}
                   data-port-node={node.id} data-connected={Boolean(existing)} data-compatible={Boolean(compatible)}
                   title={`${target.port} · ${input[1].schema}${input[1].optional ? ' · optional' : ''}`}
@@ -305,9 +301,9 @@ export function PipelineCanvas({ graph, catalog, positions, viewport, selected, 
       }}>{label}</button>)}
     </div>
     <div className="pipeline-canvas-tools" aria-label="Workflow view controls">
-      <button type="button" aria-label="Zoom out" onClick={() => zoom(1 / 1.2)}>−</button>
+      <button type="button" aria-label="Zoom out" onClick={() => zoom(1 / buttonZoom)}>−</button>
       <output>{Math.round(view.scale * 100)}%</output>
-      <button type="button" aria-label="Zoom in" onClick={() => zoom(1.2)}>+</button>
+      <button type="button" aria-label="Zoom in" onClick={() => zoom(buttonZoom)}>+</button>
       <button type="button" onClick={fit}>Fit workflow</button>
     </div>
   </div>;

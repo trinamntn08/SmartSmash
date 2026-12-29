@@ -71,6 +71,22 @@ try {
   graph.nodes[0].params.mode = 'error';
   const failed = run('failed', { input: graph, exit: 1 });
   assert.equal(failed.report.nodes.source.reason, 'Failed to read frame.');
+  for (const [mode, reason] of [
+    ['late', 'Unexpected data after the final analysis result.'],
+    ['bad-event', 'The analysis worker returned an invalid update.'],
+    ['bad-exit', 'Decoder exited.'],
+    ['ok-bad-exit', 'The analysis worker stopped without a valid result.'],
+  ]) {
+    graph.nodes[0].params.mode = mode;
+    const rejected = run(mode, { input: graph, exit: 1 });
+    assert.equal(rejected.report.nodes.source.reason, reason);
+    assert.equal(rejected.report.outputs.source, undefined);
+    if (mode === 'bad-exit' || mode === 'ok-bad-exit') assert.equal(rejected.report.outputs.result, undefined);
+  }
+  graph.nodes[0].params.mode = 'normal';
+  const retry = run('retry', { input: graph });
+  assert.equal(retry.report.outputs.source.value, 7);
+  assert.equal(retry.report.outputs.result, 21);
   graph.nodes[0].params.mode = 'wait';
   const stop = run('stop', { input: graph, args: ['--cancel-on-progress'] });
   assert.equal(stop.report.phase, 'cancelled');

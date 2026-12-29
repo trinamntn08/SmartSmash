@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { readFlowGraph, type FlowGraph, type FlowNode, type Json, type VersionRef } from '../flow';
-import { fullBadmintonFlow, nearSideFlow, type FlowNodeOption } from '../analysis/badminton';
+import { addFlowNode, connectFlowInput, disconnectFlowInput, flowLimits, readFlowGraph, removeFlowNode,
+  replaceFlowNode, sameEndpoint, type FlowGraph, type FlowNode, type Json, type VersionRef } from '../flow';
+import { analysisConnectionIssue, fullBadmintonFlow, nearSideFlow, type FlowNodeOption } from '../analysis/badminton';
 import { saveFlowJson } from './save-json';
 
 const contractLabels: Readonly<Record<string, string>> = {
@@ -86,27 +87,27 @@ export const AnalysisFlowGraphEditor = memo(function AnalysisFlowGraphEditor({ g
   const fileInput = useRef<HTMLInputElement>(null);
   const loadRequest = useRef(0);
   const [addType, setAddType] = useState('');
-  const [loadError, setLoadError] = useState('');
+  const [editorError, setEditorError] = useState('');
   useEffect(() => () => { loadRequest.current++; }, []);
   const options = new Map(catalog.map((option) => [versionKey(option.contract), option]));
   const preset = graph === nearSideFlow ? 'near' : graph === fullBadmintonFlow ? 'full' : 'custom';
 
   function changeGraph(next: FlowGraph) {
     loadRequest.current++;
-    setLoadError('');
+    setEditorError('');
     onChange(next);
   }
 
   async function loadGraph(file: File) {
     const request = ++loadRequest.current;
-    setLoadError('');
+    setEditorError('');
     try {
       if (file.size > 2_000_000) throw new Error('Choose a workflow JSON file under 2 MB.');
       const loaded = readFlowGraph(JSON.parse(await file.text()));
       if (loadRequest.current === request) changeGraph(loaded);
     } catch (error) {
       if (loadRequest.current !== request) return;
-      setLoadError(error instanceof SyntaxError ? 'The file does not contain valid JSON.'
+      setEditorError(error instanceof SyntaxError ? 'The file does not contain valid JSON.'
         : error instanceof Error ? error.message : 'The workflow could not be opened.');
     }
   }
@@ -114,25 +115,15 @@ export const AnalysisFlowGraphEditor = memo(function AnalysisFlowGraphEditor({ g
   function addNode() {
     const definition = options.get(addType);
     const algorithm = definition?.algorithms[0];
-    if (!definition || !algorithm || graph.nodes.length >= 64) return;
-    const baseId = definition.contract.id.replaceAll('.', '-');
-    let id = baseId;
-    let counter = 2;
-    while (graph.nodes.some((node) => node.id === id)) id = `${baseId}-${counter++}`;
-    const node: FlowNode = { id, contract: definition.contract, algorithm: algorithm.ref, params: algorithm.defaults };
-    changeGraph({ ...graph, nodes: [...graph.nodes, node] });
+    if (!definition || !algorithm) return;
+    const added = addFlowNode(graph, { contract: definition.contract, algorithm: algorithm.ref, params: algorithm.defaults });
+    if (!added) return;
+    changeGraph(added.graph);
     setAddType('');
   }
 
   function replaceNode(index: number, node: FlowNode) {
-    changeGraph({ ...graph, nodes: graph.nodes.map((current, position) => position === index ? node : current) });
-  }
-
-  function removeNode(index: number, id: string) {
-    const nodes = graph.nodes.filter((_node, position) => position !== index);
-    const edges = nodes.some((node) => node.id === id) ? graph.edges
-      : graph.edges.filter(({ from, to }) => from.node !== id && to.node !== id);
-    changeGraph({ ...graph, nodes, edges });
+    changeGraph(replaceFlowNode(graph, index, node));
   }
 
   return <section className="panel flow-controls flow-graph-editor" aria-labelledby="flow-graph-editor-title">
@@ -162,7 +153,7 @@ export const AnalysisFlowGraphEditor = memo(function AnalysisFlowGraphEditor({ g
           }} />
       </div>
     </div>
-    {loadError && <p className="alert" role="alert">{loadError}</p>}
+    {editorError && <p className="alert" role="alert">{editorError}</p>}
     {diagnostics.length > 0 && <div role="status" className="alert flow-graph-issues">
       <h4>Workflow needs attention</h4>
       <ul>{diagnostics.map((message, index) => <li key={index}>{message}</li>)}</ul>
@@ -178,7 +169,7 @@ export const AnalysisFlowGraphEditor = memo(function AnalysisFlowGraphEditor({ g
             </option>)}
           </select>
         </label>
-        <button type="button" onClick={addNode} disabled={!addType || graph.nodes.length >= 64}>Add step</button>
+        <button type="button" onClick={addNode} disabled={!addType || graph.nodes.length >= flowLimits.nodes}>Add step</button>
       </div>
       <div className="flow-graph-steps">
         {graph.nodes.map((node, index) => {
@@ -215,7 +206,8 @@ export const AnalysisFlowGraphEditor = memo(function AnalysisFlowGraphEditor({ g
                     const output = options.get(versionKey(source.contract))?.output;
                     return source.id !== node.id && output?.schema === specification.schema ? [{ source, output }] : [];
                   });
-                  const connected = graph.edges.find(({ to }) => to.node === node.id && to.port === port);
+                  const target = { node: node.id, port };
+                  const connected = graph.edges.find(({ to }) => sameEndpoint(to, target));
                   const valid = connected && sources.some(({ source, output }) =>
                     source.id === connected.from.node && output.port === connected.from.port);
                   return <label key={port} className="flow-selector">
@@ -223,10 +215,11 @@ export const AnalysisFlowGraphEditor = memo(function AnalysisFlowGraphEditor({ g
                     <select aria-label={`${identifierLabel(port)} input`} value={valid ? connected.from.node : connected ? '__invalid__' : ''}
                       onChange={(event) => {
                         const selected = sources.find(({ source }) => source.id === event.target.value);
-                        const edges = graph.edges.filter(({ to }) => to.node !== node.id || to.port !== port);
-                        if (selected) edges.push({ from: { node: selected.source.id, port: selected.output.port },
-                          to: { node: node.id, port } });
-                        changeGraph({ ...graph, edges });
+                        if (!selected) return changeGraph(disconnectFlowInput(graph, target));
+                        const from = { node: selected.source.id, port: selected.output.port };
+                        const next = connectFlowInput(graph, from, target, analysisConnectionIssue);
+                        if (next.issue) setEditorError(next.issue);
+                        else if (next.graph !== graph) changeGraph(next.graph);
                       }}>
                       <option value="">Disconnected</option>
                       {connected && !valid && <option value="__invalid__">Unavailable connection</option>}
@@ -239,7 +232,7 @@ export const AnalysisFlowGraphEditor = memo(function AnalysisFlowGraphEditor({ g
                 <small>Output {definition.output.port} · {definition.output.schema}</small>
               </> : <p>{versionKey(node.contract)} is unavailable.</p>}
               <button type="button" disabled={graph.nodes.length === 1}
-                onClick={() => removeNode(index, node.id)}>Remove {node.id}</button>
+                onClick={() => changeGraph(removeFlowNode(graph, index))}>Remove {node.id}</button>
             </div>
           </details>;
         })}

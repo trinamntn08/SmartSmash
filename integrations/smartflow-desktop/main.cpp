@@ -113,7 +113,7 @@ int main(int argc, char** argv)
                                         ? readFile(options.value("graph"))
                                         : settings.presets.value(config.value("initial").toString())};
         const bool checking{options.isSet("verify")};
-        const QString issue{integerIssue(initial.graph(), settings.registry)};
+        const QString issue{settings.registry.draftParameterIssue(initial.graph(), DraftFields::Integers)};
         if (!issue.isEmpty())
             throw std::runtime_error(issue.toStdString());
         if (checking)

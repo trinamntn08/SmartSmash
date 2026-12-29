@@ -1,8 +1,10 @@
 # SmartFlow SDK in SmartSmash
 
-[This entry point](index.ts) re-exports the [Sandbox TypeScript SDK](https://github.com/trinamntn08/SmartFlow-Sandbox/blob/9efb7b46bf2b011752b93244c30136d2910af479/sdk/typescript/README.md). Run `npm ci` or `npm run sandbox:prepare` to compile the SDK and its embedded WebAssembly module from the [same revision](../../integrations/smartflow-desktop/sandbox.lock.json). The generated package lives under `node_modules/@smartflow/sdk`. Use the Sandbox build instructions for a standalone application.
+[This entry point](index.ts) re-exports the [Sandbox TypeScript SDK](https://github.com/trinamntn08/SmartFlow-Sandbox/blob/fdf17d0409a611490c3caad3af36d26b027d9c40/sdk/typescript/README.md). Run `npm ci` or `npm run sandbox:prepare` to compile the SDK and its embedded WebAssembly module from the [same revision](../../integrations/smartflow-desktop/sandbox.lock.json). The generated package lives under `node_modules/@smartflow/sdk`. Use the Sandbox build instructions for a standalone application.
 
 Sandbox owns validation, scheduling, streaming coordination, previews and the per-runner cache. Use `portableLimits` to query the compiled limits. SmartSmash supplies recording services, badminton registrations, worker lifetimes and product-specific diagnostics. The [workspace adapter](../rd-pipeline/sandbox-exchange.ts) keeps legacy drafts editable and checks imported steps against the local catalog.
+
+The [editing and single-step hosts](../../docs/smartflow-architecture.md#editing-and-single-step-hosts) consume the SDK graph editing functions, placement rules, history and operation dispatcher. Use `@smartflow/sdk/workspace` for layouts and history and the main package for step and connection edits.
 
 <a id="run-a-graph"></a>
 

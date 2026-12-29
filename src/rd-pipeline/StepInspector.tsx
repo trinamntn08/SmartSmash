@@ -1,9 +1,9 @@
 import { useId, useState } from 'react';
-import type { Endpoint, FlowGraph, FlowNode, Json } from '../flow';
+import { sameEndpoint, type Endpoint, type FlowGraph, type FlowNode, type Json } from '../flow';
 import type { FlowNodeArtifact, FlowNodeOption, FlowParameterOption, FlowRun } from '../analysis/badminton';
 import { reportLabels } from './run-labels';
 import { algorithmLabel, stepLabel } from './step-labels';
-import { definitionOf, sameEndpoint } from './workspace-document';
+import { definitionOf } from './workspace-document';
 
 function ParameterField({ name, option, value, fallback, onChange }: {
   readonly name: string;

@@ -14,53 +14,26 @@ bool unavailable(const QJsonValue& value)
 
 namespace
 {
-// Drafts may have incomplete wiring and unavailable steps. Check only integer fields from known methods here.
-QString integerIssue(const Object& params, const QList<Parameter>& parameters)
+QString failureReason(const Object& result)
 {
-    for (const Parameter& field : parameters)
-    {
-        const Number* number{std::get_if<Number>(&field.kind)};
-        if (number && number->integer && params.contains(field.name))
-        {
-            const QString issue{field.typeIssue(params.value(field.name))};
-            if (!issue.isEmpty())
-                return issue;
-        }
-    }
-    return {};
+    return result.value("reason").toString("The analysis worker stopped without a valid result.");
 }
 
 QJsonValue invoke(const QString& node, const QString& worker, const Object& request, const Invocation& call)
 {
-    Object result;
-    const auto receive = [&](const Object& update)
-    {
-        if (!result.isEmpty())
-            throw std::runtime_error("Unexpected data after the final analysis result.");
-        if (update.contains("status"))
-            result = update;
-        else if (update.value("progress").isDouble())
-            call.progress(update.value("progress").toDouble());
-        else if (update.contains("preview"))
-            call.publish(update.value("preview"));
-        else
-            throw std::runtime_error("The analysis worker returned an invalid update.");
-    };
+    const auto failure = [](const ProcessExit& exit, const Object& result)
+    { return exit.state == ProcessExit::FailedToStart ? exit.error : failureReason(result); };
+    const ProcessProtocol protocol{"status", "The analysis worker returned an invalid update.",
+                                   "Unexpected data after the final analysis result.", failure};
     // The trusted script waits for stdin so the Windows job owns every decoder it starts.
-    const ProcessExit exit{runProcess({node, {worker}, true}, request, call, receive)};
-    if (exit.state == ProcessExit::Cancelled)
+    const Object result{runProcessResult({node, {worker}, true}, request, call, protocol)};
+    if (result.isEmpty())
         return {};
-    if (exit.state == ProcessExit::FailedToStart)
-        throw std::runtime_error(exit.error.toStdString());
-    if (exit.succeeded())
-    {
-        if (result.value("status") == "ok" && result.contains("value"))
-            return result.value("value");
-        if (unavailable(result) && result.value("reason").isString())
-            return result;
-    }
-    const QString error{result.value("reason").toString("The analysis worker stopped without a valid result.")};
-    throw std::runtime_error(error.toStdString());
+    if (result.value("status") == "ok" && result.contains("value"))
+        return result.value("value");
+    if (unavailable(result) && result.value("reason").isString())
+        return result;
+    throw std::runtime_error(failureReason(result).toStdString());
 }
 
 Parameter parameter(const QString& name, const QJsonValue& value, const Object& rule)
@@ -83,22 +56,6 @@ Parameter parameter(const QString& name, const QJsonValue& value, const Object& 
     return {name, label, Json{value}};
 }
 } // namespace
-
-QString integerIssue(const Object& graph, const Registry& registry)
-{
-    for (const QJsonValue entry : graph.value("nodes").toArray())
-    {
-        const auto node{entry.toObject()};
-        const Step* step{registry.step(node.value("stepType").toObject())};
-        const Method* method{registry.method(step, node.value("algorithm").toObject())};
-        if (!method)
-            continue;
-        const QString issue{integerIssue(node.value("params").toObject(), method->parameters)};
-        if (!issue.isEmpty())
-            return node.value("id").toString() + " " + issue;
-    }
-    return {};
-}
 
 Registry createRegistry(const Array& catalog, const QString& node, const QString& worker)
 {
@@ -134,7 +91,7 @@ Registry createRegistry(const Array& catalog, const QString& node, const QString
             method.run = [node, worker, contract, algorithm, parameters = method.parameters,
                           ports = step.inputs](const Invocation& call) -> QJsonValue
             {
-                const QString issue{integerIssue(call.params, parameters)};
+                const QString issue{draftParameterIssue(parameters, call.params, DraftFields::Integers)};
                 if (!issue.isEmpty())
                     throw std::runtime_error(issue.toStdString());
                 const QString recording{call.context.value("recording").toString()};
