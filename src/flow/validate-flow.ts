@@ -1,4 +1,5 @@
 import type { Endpoint, FlowGraph, FlowNode, FlowParameters, Json, VersionRef } from './contracts.js';
+import { createSandboxSession, type StreamingPolicy } from './sandbox.js';
 import type { AlgorithmContract, NodeContract } from './registry.js';
 
 export interface CompiledNode<Ports, A extends AlgorithmContract = AlgorithmContract> {
@@ -125,9 +126,26 @@ export function connectionIssue<Ports, A extends AlgorithmContract>(
 export function compileFlow<Ports, A extends AlgorithmContract>(
   input: unknown, registry: ReadonlyMap<string, NodeContract<Ports, A>>,
 ): CompiledFlow<Ports, A> {
+  const prepared = prepareFlow(input, registry);
+  if (!prepared.ok) return prepared;
+  const { session, ...plan } = prepared;
+  return plan;
+}
+
+type PreparedFlow<Ports, A extends AlgorithmContract> =
+  | Extract<CompiledFlow<Ports, A>, { ok: false }>
+  | (Extract<CompiledFlow<Ports, A>, { ok: true }> & { session: ReturnType<typeof createSandboxSession> });
+
+/** Bind host registrations, then retain the same compiled Sandbox instance for dispatch. */
+export function prepareFlow<Ports, A extends AlgorithmContract>(
+  input: unknown, registry: ReadonlyMap<string, NodeContract<Ports, A>>, concurrency = 1,
+  streaming?: (algorithm: A) => StreamingPolicy,
+): PreparedFlow<Ports, A> {
   let graph: FlowGraph;
+  let session: ReturnType<typeof createSandboxSession>;
   try {
     graph = readFlowGraph(input);
+    session = createSandboxSession(graph.nodes.map(({ id }) => id), concurrency);
   } catch (error) {
     return { ok: false, diagnostics: [error instanceof Error ? error.message : 'Invalid workflow.'] };
   }
@@ -152,7 +170,9 @@ export function compileFlow<Ports, A extends AlgorithmContract>(
       continue;
     }
     try {
-      nodes.set(node.id, { node: { ...node, params: algorithm.settings(node.params) }, definition, algorithm,
+      const params = algorithm.settings(node.params);
+      session.register(node.id, definition.output.schema, definition.inputs, streaming?.(algorithm));
+      nodes.set(node.id, { node: { ...node, params }, definition, algorithm,
         producers: new Map(), rejectedInputs: new Set() });
     } catch (error) {
       diagnostics.push(`${node.id}: ${error instanceof Error ? error.message : 'invalid parameters'}`);
@@ -169,46 +189,37 @@ export function compileFlow<Ports, A extends AlgorithmContract>(
       target?.rejectedInputs.add(to.port);
       continue;
     }
-    const inputSpec = Object.hasOwn(target.definition.inputs, to.port) ? target.definition.inputs[to.port] : undefined;
-    if (source.definition.output.port !== from.port || inputSpec?.schema !== source.definition.output.schema) {
-      diagnostics.push(`Incompatible ports ${from.node}.${from.port} → ${to.node}.${to.port}.`);
-      continue;
-    }
-    if (target.producers.has(to.port)) {
-      diagnostics.push(`Multiple producers for ${to.node}.${to.port}.`);
+    if (source.definition.output.port !== from.port || !session.connect(from.node, to.node, to.port)) {
+      if (target.producers.has(to.port) && source.definition.output.port === from.port &&
+        target.definition.inputs[to.port].schema === source.definition.output.schema) {
+        diagnostics.push(`Multiple producers for ${to.node}.${to.port}.`);
+      } else {
+        diagnostics.push(`Incompatible ports ${from.node}.${from.port} → ${to.node}.${to.port}.`);
+      }
       continue;
     }
     target.producers.set(to.port, from.node);
     outgoing.get(from.node)!.push(to.node);
   }
 
-  for (const { node, definition, producers, rejectedInputs } of nodes.values()) {
-    for (const [port, spec] of Object.entries(definition.inputs)) {
-      if (!spec.optional && !producers.has(port) && !rejectedInputs.has(port)) {
-        diagnostics.push(`Missing required input ${node.id}.${port}.`);
+  const order = diagnostics.length ? undefined : session.compile();
+  if (!order) {
+    // Translate a rejected graph into diagnostics with the original step and port names.
+    for (const { node, definition, producers, rejectedInputs } of nodes.values()) {
+      for (const [port, spec] of Object.entries(definition.inputs)) {
+        if (!spec.optional && !producers.has(port) && !rejectedInputs.has(port)) {
+          diagnostics.push(`Missing required input ${node.id}.${port}.`);
+        }
       }
     }
-  }
-  if (diagnostics.length) return { ok: false, parsed: graph, diagnostics };
-
-  const pending = new Map([...nodes].map(([id, entry]) => [id, entry.producers.size]));
-  const queue = [...nodes.keys()].filter((id) => pending.get(id) === 0);
-  for (let cursor = 0; cursor < queue.length; cursor++) {
-    for (const downstream of outgoing.get(queue[cursor])!) {
-      const remaining = pending.get(downstream)! - 1;
-      pending.set(downstream, remaining);
-      if (remaining === 0) queue.push(downstream);
-    }
-  }
-  if (queue.length !== nodes.size) {
-    const ordered = new Set(queue);
-    const unordered = [...nodes.keys()].filter((id) => !ordered.has(id));
-    return { ok: false, parsed: graph, diagnostics: cycleDiagnostics(unordered, outgoing) };
+    if (!diagnostics.length) diagnostics.push(...cycleDiagnostics([...nodes.keys()], outgoing));
+    return { ok: false, parsed: graph, diagnostics };
   }
   return {
     ok: true,
     parsed: graph,
     graph: { ...graph, nodes: graph.nodes.map(({ id }) => nodes.get(id)!.node) },
-    order: queue.map((id) => nodes.get(id)!),
+    order: order.map((id) => nodes.get(id)!),
+    session,
   };
 }

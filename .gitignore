@@ -13,6 +13,7 @@
 *.keystore
 
 # Dependencies, build output, and test artifacts
+/src/flow/sandbox-binary.ts
 node_modules/
 .venv/
 __pycache__/

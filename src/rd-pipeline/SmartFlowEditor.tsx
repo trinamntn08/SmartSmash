@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
-import { flowLimits, readFlowGraph, type Endpoint, type FlowGraph, type FlowNode } from '../flow';
+import { flowLimits, type Endpoint, type FlowGraph, type FlowNode } from '../flow';
 import { analysisConnectionIssue, analysisFlowCatalog as catalog, validateAnalysisFlow } from '../analysis/badminton';
 import { builtinWorkflows, matchWorkflow, readSavedWorkflows, rememberWorkflow, type WorkflowEntry } from '../analysis/workflows/library';
 import { saveFlowJson } from '../review/save-json';
@@ -16,6 +16,7 @@ import { stepLabel } from './step-labels';
 import { useFlowRun } from './useFlowRun';
 import { useRememberedWorkspace } from './useRememberedWorkspace';
 import { defaultDocument, readWorkspace, sameEndpoint } from './workspace-document';
+import { isSandboxWorkspace, readWorkflowFile, toSandboxGraph, toSandboxWorkspace } from './sandbox-exchange';
 import type { Display, GraphLayout, Position, WorkspaceDocument } from './workspace-document';
 
 function restoreWorkflows(): { saved: WorkflowEntry[]; issue: string } {
@@ -123,10 +124,12 @@ export function SmartFlowEditor() {
       if (file.size > 2_000_000) throw new Error('Choose a JSON file under 2 MB.');
       const input: unknown = JSON.parse(await file.text());
       if (token !== workspaceRequest.current) return;
-      if (kind === 'workspace') {
-        loadWorkspace(readWorkspace(input));
+      if (kind === 'workspace' || isSandboxWorkspace(input)) {
+        const next = readWorkspace(input);
+        if (kind === 'graph') saveWorkflow(next.graph, file.name.replace(/\.json$/i, '') || next.graph.id);
+        loadWorkspace(next);
       } else {
-        const imported = readFlowGraph(input);
+        const imported = readWorkflowFile(input);
         const known = matchWorkflow(imported, library.saved);
         saveWorkflow(imported, file.name.replace(/\.json$/i, '') || imported.id);
         loadWorkspace(defaultDocument(known?.graph ?? imported), true);
@@ -226,6 +229,9 @@ export function SmartFlowEditor() {
         { commands: [
           { label: 'Open workspace…', action: () => workspaceInput.current?.click() },
           { label: 'Save workspace', action: () => saveFlowJson(`${graph.id}.workspace.json`, workspace) },
+          { label: workspace.panels.includes('results') ? 'Export Sandbox workspace without Results' : 'Export Sandbox workspace',
+            disabled: diagnostics.length > 0,
+            action: () => saveFlowJson(`${graph.id}.sandbox.workspace.json`, toSandboxWorkspace(workspace)) },
         ] },
         { commands: [{ label: 'Export diagnostics', disabled: !run || running, action: () => run && saveFlowJson(`${graph.id}.run.json`, run) }] },
       ]} />
@@ -242,7 +248,9 @@ export function SmartFlowEditor() {
         if (file) void openDocument(file, 'workspace');
       }} />
       <WorkflowMenu graph={graph} active={activeWorkflow} saved={library.saved} onSelect={selectWorkflow}
-        onImport={(file) => void openDocument(file, 'graph')} onExport={exportWorkflow} />
+        onImport={(file) => void openDocument(file, 'graph')} onExport={exportWorkflow}
+        sandboxExportDisabled={diagnostics.length > 0}
+        onSandboxExport={() => saveFlowJson(`${graph.id}.sandbox.json`, toSandboxGraph(graph))} />
       <button type="button" className={running ? 'pipeline-run-action' : 'pipeline-run-action primary'}
         disabled={running ? cancelling : !analysis.ready || diagnostics.length > 0 || Boolean(recording.loading)} onClick={() => {
           if (running) analysis.cancel();
@@ -257,6 +265,7 @@ export function SmartFlowEditor() {
     {library.issue && <p className="pipeline-banner" role="alert">{library.issue}</p>}
     {(diagnostics.length > 0 || Boolean(run?.diagnostics?.length)) && <details className="pipeline-banner" open>
       <summary>Workflow needs attention</summary>
+      {diagnostics.length > 0 && <span>Fix these issues before exporting to Sandbox. Use Save workspace to keep a draft.</span>}
       <ul>{[...new Set([...diagnostics, ...(run?.diagnostics ?? [])])].map((issue) => <li key={issue}>{issue}</li>)}</ul>
     </details>}
     <DockLayout panels={workspace.panels} column={workspace.column} row={workspace.row} contents={contents} onChange={updateWorkspace} />

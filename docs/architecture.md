@@ -95,7 +95,7 @@ The native viewer is a Python desktop window that decodes and plays the recordin
 
 ### Add a workflow step
 
-The [SmartFlow engine](../src/flow/README.md) can be copied on its own into another TypeScript project. The [badminton stages](../src/analysis/badminton/README.md) consume its public API and own the recording schemas, stage definitions and presets. SmartSmash supplies recording and inference services through its [browser adapter](../src/analysis/flow/browser/services.ts). Presets define which steps connect. The stage modules adapt the court, player and rally algorithms to typed input and output ports. The runner schedules the connected steps, and the browser host owns the recording session and workers.
+The [SmartFlow bridge](../src/flow/README.md) packages the pinned Sandbox WebAssembly engine with a TypeScript host. The [badminton stages](../src/analysis/badminton/README.md) own recording schemas, operations and presets. Sandbox validates typed dependencies and dispatches steps. SmartSmash supplies recording and inference services through its [browser adapter](../src/analysis/flow/browser/services.ts). The [Windows editor](smartflow-architecture.md) uses the native SDK from the same commit.
 
 | Where to make a change | Module |
 | --- | --- |

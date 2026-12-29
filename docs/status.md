@@ -2,9 +2,11 @@
 
 ## Current baseline
 
-The [SmartFlow engine](plans/portable-flow-module.md#engine-isolation) lives in `src/flow/`. SmartSmash owns its badminton stages and presets in `src/analysis/badminton/`. Type checking, 354 unit tests, 71 Chrome tests, the public reference check and both builds passed. The signed Android preview passed an offline emulator run on retry. Physical hardware and GPU inference remain unverified. [Verification and review](plans/flight-experiments.md#engineering-checks)
+The [SmartFlow Sandbox integration](plans/sandbox-engine.md) pins the C++ engine at `0b5bd78`. Windows uses the native SDK. The browser editor, web replay and offline Android preview share the WebAssembly engine through `src/flow/`. SmartSmash owns its badminton stages and presets in `src/analysis/badminton/`. Production Chrome matched the baseline replay and all 12 Full badminton artifacts. The Android 35 emulator played the 105-frame recording offline. Physical hardware remains unverified.
 
 ### SmartFlow and R&D hosts
+
+- [Sandbox integration checklist](plans/sandbox-engine.md) covers the pinned C++ engine, Windows editor, workflow exchange and offline replay. Run `npm.cmd run smartflow:desktop` for Qt or `npm.cmd run smartflow` for the browser editor.
 
 - [Shuttle and flight experiments](plans/flight-experiments.md) adds **Shuttle comparison** and **Flight laboratory**. Both ran on a 105-frame doubles excerpt. Bright motion linked the most frames. TrackNet V3 and WASB agreed with native ONNX peak locations in the tested window. No model is qualified for automated speed, shot classification or player ranking. [Setup and controls](flight-lab.md)
 - Ordinary replay now shows observed trails, recording quality, a match summary, rally highlights and optional local history. Browser export supports timestamp playlists and silent clips where media APIs permit. Measured highlights, personal speed statistics and the disabled-by-default local leaderboard were tested with controls. No recordings or scores were published.

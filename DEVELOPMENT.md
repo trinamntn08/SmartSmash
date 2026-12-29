@@ -60,6 +60,23 @@ Install `.tmp/deliverables/SmartSmash-preview.apk` on the test phone, open **Sma
 
 <a id="local-pipeline-builder"></a>
 
+## Native SmartFlow editor
+
+The browser editor, web replay and offline Android preview embed the same WebAssembly module. Before the first install, make Git, Node 24 and Python 3.11+ with pip available. `npm ci` fetches the [locked Sandbox commit](integrations/smartflow-desktop/sandbox.lock.json), builds it with Zig 0.14.1 and checks the SHA-256 digest and ABI. The compiler wheel installs under `.tmp/smartflow/`. Set `SMARTFLOW_ZIG` to an existing Zig 0.14.1 executable to skip that download. A cached build works offline. If you skip install scripts or update the pin, run `npm run sandbox:prepare` before using Vite, TypeScript or tests.
+
+The native editor also needs Windows x64, Visual Studio 2022 with C++ desktop tools, CMake 3.23+, Qt 6.5+ for MSVC, desktop Chrome, FFmpeg and FFprobe. Set `QT_ROOT` to the Qt kit if it differs from `C:/Qt/6.11.1/msvc2022_64`.
+
+```powershell
+npm.cmd run smartflow:desktop
+npm.cmd run smartflow:desktop -- --recording "D:\matches\game.mp4" --graph "D:\matches\review.sandbox.workspace.json"
+```
+
+The first launch builds and installs the pinned SDK locally and builds the host. The launcher selects the SDK's Windows Qt plugin. Use **Open recording** and **Run pipeline**. The initial **Court (FFmpeg)** preset uses a separate sampler. For exchange choose **Near side**, **Full badminton**, **Shuttle comparison** or **Flight laboratory**. The optional [experiment models](docs/flight-lab.md) need local setup. Browser-backed steps each open a fresh headless Chrome process. Expect longer runs than in the browser editor.
+
+Export a single graph or workspace from Windows. In Chrome use **File → Open workspace** or **Analysis workflow → Import workflow JSON**. After editing, use **File → Export Sandbox workspace** to keep node positions or **Analysis workflow → Export Sandbox graph** for wiring alone. Open the copy in Windows. The browser-only Results panel is omitted. Projects, nested components and the Windows-only FFmpeg method have no browser equivalent. Keep older version 1 files as originals and open them in Chrome to export a version 2 copy. Continue using the browser format for incomplete drafts.
+
+See the [integration checklist](docs/plans/sandbox-engine.md) for version changes, verification and rollback.
+
 ## Local SmartFlow
 
 The [shuttle and flight lab guide](docs/flight-lab.md) covers the optional model setup, local comparison presets, reviewed labels, capture and ranking checks, and local leaderboard simulation. Run `node scripts/benchmark-flight.mjs --synthetic` to check the four reconstruction models without footage or model downloads.

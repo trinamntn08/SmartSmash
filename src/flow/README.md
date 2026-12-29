@@ -1,6 +1,8 @@
-# SmartFlow engine
+# SmartFlow Sandbox bridge
 
-Copy this directory into a TypeScript ESM project to run workflows with the SmartFlow engine. It has no runtime package dependencies. Compile with a modern TypeScript target, such as ES2024 with NodeNext module resolution. The runner uses Web Crypto, a monotonic clock, structured cloning and abort signals, available in Node 24 and modern browsers on a secure origin.
+SmartFlow Sandbox checks typed connections and schedules work in a C++ engine compiled to WebAssembly. [The bridge](sandbox.ts) compiles the bundled module once and creates a separate instance for each workflow compilation or run. ABI v1 accepts up to 64 steps, 256 connections and 1,024 declared inputs across all steps. The engine receives numeric step and schema IDs, dependency updates and outcome codes. The host retains the payloads, operation callbacks, previews, cache and diagnostic text.
+
+To use the runner outside SmartSmash, first [prepare SmartSmash](../../README.md), then copy this directory **including the generated `sandbox-binary.ts`** into a TypeScript ESM project. The generated module contains the pinned engine bytes and Sandbox revision. No separate runtime package or download is required. Compile with a modern TypeScript target, such as ES2024 with NodeNext module resolution. The runner needs WebAssembly, Web Crypto, a monotonic clock, structured cloning and abort signals, available in Node 24 and modern browsers on a secure origin.
 
 <a id="run-a-graph"></a>
 

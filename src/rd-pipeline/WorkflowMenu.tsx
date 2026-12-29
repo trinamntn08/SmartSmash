@@ -10,9 +10,11 @@ type Props = {
   onSelect: (workflow: WorkflowEntry) => void;
   onImport: (file: File) => void;
   onExport: (name: string) => void;
+  sandboxExportDisabled: boolean;
+  onSandboxExport: () => void;
 };
 
-export function WorkflowMenu({ graph, active, saved, onSelect, onImport, onExport }: Props) {
+export function WorkflowMenu({ graph, active, saved, onSelect, onImport, onExport, sandboxExportDisabled, onSandboxExport }: Props) {
   const fileInput = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const [name, setName] = useState<string | null>(null);
@@ -41,6 +43,7 @@ export function WorkflowMenu({ graph, active, saved, onSelect, onImport, onExpor
       ...(saved.length ? [{ label: 'Saved workflows', commands: choices(saved) }] : []),
       { commands: [
         { label: 'Import workflow JSON…', action: () => fileInput.current?.click() },
+        { label: 'Export Sandbox graph', disabled: sandboxExportDisabled, action: onSandboxExport },
         { label: 'Export workflow JSON', action: startExport },
       ] },
     ]} />

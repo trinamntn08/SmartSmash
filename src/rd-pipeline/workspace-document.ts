@@ -1,5 +1,6 @@
-import { readFlowGraph, type Endpoint, type FlowGraph } from '../flow';
+import type { Endpoint, FlowGraph } from '../flow';
 import { nearSideFlow, type FlowNodeOption } from '../analysis/badminton';
+import { readWorkflowFile } from './sandbox-exchange';
 
 export const displays = { graph: 'Workflow editor', viewer: 'Frame viewer', gantt: 'Execution Gantt', inspector: 'Step inspector', results: 'Results' } as const;
 export type Display = keyof typeof displays;
@@ -41,10 +42,10 @@ export function defaultDocument(graph: FlowGraph = nearSideFlow): WorkspaceDocum
 const bounded = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 export function readWorkspace(input: unknown, source: 'file' | 'autosave' = 'file'): WorkspaceDocument {
-  if (!input || typeof input !== 'object' || !('workspaceVersion' in input)) return defaultDocument(readFlowGraph(input));
+  if (!input || typeof input !== 'object' || !('workspaceVersion' in input)) return defaultDocument(readWorkflowFile(input));
   const value = input as Partial<WorkspaceDocument>;
   if (value.workspaceVersion !== 1) throw new Error('Unsupported SmartFlow workspace version.');
-  const graph = readFlowGraph(value.graph);
+  const graph = readWorkflowFile(value.graph);
   const defaults = defaultDocument(graph);
   const coordinate = (value: number, importLimit: number) =>
     source === 'file' ? bounded(value, -importLimit, importLimit) : value;

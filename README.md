@@ -29,6 +29,10 @@ Today, tracking focuses on the half nearest the camera. Contact counts are exper
 
 ## Try SmartSmash
 
+Use Node 24, Git and Python 3.11+ with pip. `npm ci` prepares the [pinned Sandbox engine](integrations/smartflow-desktop/sandbox.lock.json) from source. The first install downloads the pinned Git revision and a project-local Zig toolchain. Subsequent installs check the cached WebAssembly checksum. After pulling a dependency update, run `npm run sandbox:prepare`.
+
+On Windows, `npm.cmd run smartflow:desktop` opens the native Qt editor. `npm.cmd run smartflow` opens the browser editor. Both use the same badminton catalog. See [Windows prerequisites and workflow exchange](DEVELOPMENT.md#native-smartflow-editor).
+
 [Run the browser replay](DEVELOPMENT.md#development) · [Build the Android preview](DEVELOPMENT.md#browser-and-android-previews) · [Open SmartFlow](DEVELOPMENT.md#local-smartflow) · [SmartFlow codebase](docs/smartflow-architecture.md)
 
 Contributors can use the [shared agent workflow](docs/agents/workflow.md) in Codex, Antigravity and Claude Code. Edit the [project notes](docs/agents/project.md) for SmartSmash-specific guidance. The [pinned agent configuration](docs/agents/template.lock.toml) comes from the private `agents-config-template` repository. Run `python -B tools/agent_config/verify.py` and the [setup checks](docs/agents/workflow.md#maintain-this-setup) with Python 3.11+. Verification works offline. See [updating the shared configuration](tools/agent_config/README.md#compare-and-update-projects) for release changes.

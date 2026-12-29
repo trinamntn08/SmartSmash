@@ -1,6 +1,8 @@
 # SmartFlow codebase
 
-**SmartFlow** is the software. A **workflow** is the set of connected steps you build and run with it. The **editor** in `src/rd-pipeline/` lets you connect those steps and inspect their results. The **engine** in `src/flow/` checks and runs the workflow. You can copy the engine into another TypeScript project. In this repository, an adapter connects the editor to SmartSmash’s own steps and services. To use the engine on its own, your application supplies its own steps and calls the engine directly. [Engine entry point](../src/flow/index.ts) · [Editor entry point](../src/rd-pipeline/main.tsx)
+**SmartFlow** is the software. A **workflow** is the set of connected steps you build and run with it. The [browser editor](../src/rd-pipeline/main.tsx) and [Windows host](../integrations/smartflow-desktop/main.cpp) use the same [pinned Sandbox source](../integrations/smartflow-desktop/sandbox.lock.json). The [TypeScript bridge](../src/flow/sandbox.ts) registers typed ports with the WebAssembly engine, which checks wiring and schedules work. SmartSmash binds stage implementations and owns media, worker callbacks, diagnostics and cached artifacts.
+
+The Windows host embeds the Sandbox widget and runs the native Qt scheduler. Each operation receives JSON on stdin. The [trusted worker](../scripts/rd/desktop-operation.mjs) uses the existing FFmpeg court command or a local Chrome instance for a browser-backed step. Closing the job terminates its decoder processes. A [schema 2 adapter](../src/rd-pipeline/sandbox-exchange.ts) maps versioned references and retains supported workspace layout. [Build and exchange instructions](../DEVELOPMENT.md#native-smartflow-editor)
 
 ## How the engine runs two steps
 
