@@ -1,29 +1,44 @@
-# SmartSmash Claude Code setup
+# Claude Code setup
 
-Open the repository root and start a fresh session. [CLAUDE.md](../CLAUDE.md) imports [AGENTS.md](../AGENTS.md) and adds only client-specific guidance. See [Claude memory and imports](https://code.claude.com/docs/en/memory).
+## Get started
 
-## Custom agents
+Read the [local role instructions](agents/project.md) and [repository map](../AGENTS.md#repository-map).
 
-The [six project roles](../AGENTS.md#project-roles) live in [.claude/agents/](../.claude/agents/). Use `/agents` to inspect them, then ask Claude to delegate by name with the baseline, owned paths, acceptance criteria and [checks](../AGENTS.md#commands). They inherit the session model. See [Claude subagents](https://code.claude.com/docs/en/sub-agents).
+- Open the repository root in a fresh session. [CLAUDE.md](../CLAUDE.md) imports [AGENTS.md](../AGENTS.md).
+- Trust the workspace and keep hooks enabled. The read-only command guard requires both.
+- Make Python 3.11+ available as `python`.
+- Keep personal overrides in `CLAUDE.local.md` or `.claude/settings.local.json`.
 
-## Project skills
+Assign all UI changes to the developer under the [project UI rule](../AGENTS.md#implementation-and-verification).
 
-Both `/smartsmash-deliver-feature` and `/smartsmash-review-change` use `/smartsmash-tdd`. Assign a builder for each feature or bug fix and a separate read-only reviewer. Only a [very small fix](agents/workflow.md#choose-the-workflow) can skip the reviewer. If delegation is unavailable, use separate agent sessions. Use `/smartsmash-orchestrate` for shared acceptance tests and [exploratory testing](agents/workflow.md#exploratory-testing). The skills in [.claude/skills/](../.claude/skills/) are full copies of the shared workflows in [.agents/skills/](../.agents/skills/). Regenerate both from the [shared source](agents/workflow.md#maintain-this-setup). See [Claude skills](https://code.claude.com/docs/en/skills).
+## Use the skills
 
-## Settings and verification
+- Implement a feature or fix with a failing test first using `/smartsmash-implement`.
+- Investigate uncertain behavior using `/smartsmash-test`.
+- Request independent review using `/smartsmash-review`.
+- Coordinate parallel work or handoffs using `/smartsmash-orchestrate`.
 
-Run `python tools/agent_usage.py` for an optional [time and token report](../tools/agent_usage.py) from this project's local Claude Code logs.
+## Read-only roles
 
-[.claude/settings.json](../.claude/settings.json) lists specific local checks and Git commands for roles with Bash access. The [tester and reviewer roles](agents/workflow.md#read-only-assignments) have `Read`, `Glob`, `Grep` and a guarded `Bash`. A hook in each role sends every Bash command to [review_git.py](../tools/review_git.py), which allows `git diff`, `log`, `show`, `status` and similar inspection commands and blocks the rest. The Codex roles have a full read-only shell, so they can run more commands than this. Git can still refresh its index and run converters from your local Git configuration. Supply test evidence directly. The primary agent runs any other commands. See [Claude subagent hooks](https://code.claude.com/docs/en/sub-agents).
-
-Claude Code skips project agent hooks until you trust the workspace, and also when `disableAllHooks` is set. In both cases the session's normal permissions still apply to Bash, but the guard does not. Trust this checkout and keep hooks enabled before assigning a read-only role.
+- Assign `tester` or `reviewer` by name with [one complete brief](agents/workflow.md#read-only-assignments).
+- These roles can read and search files. The [Bash guard](../tools/review_git.py) allows one Git inspection command at a time. It refuses arguments naming a path that a `Read` rule denies. It cannot hide such a file from the diff of a whole commit.
+- The primary agent runs other commands. [File restrictions](../.claude/settings.json) apply to file tools. Shell access follows session permissions.
 
 The file reader denies the listed environment, PEM, key, Android signing and secrets paths. Shell access uses the session permissions. [Claude file permissions](https://code.claude.com/docs/en/permissions#read-and-edit)
 
 On Windows, run npm scripts from Git Bash or use `npm.cmd` from PowerShell. Personal overrides belong in ignored `CLAUDE.local.md` or `.claude/settings.local.json`.
 
-For optional setup, handoff and document workflows, load the [Project Starter plugin](local-setup.md).
+## Verify the setup
 
-Run the [setup checks](agents/workflow.md#maintain-this-setup). Validate the directories with `claude plugin validate .claude/agents` and `claude plugin validate .claude/skills`. In a fresh Claude session, use `/memory`, `/agents` and the skill menu to verify imported guidance, six roles and four skills.
+- Run the [configuration checks](../AGENTS.md#commands).
+- Use `/memory` to confirm the imported rules and `/agents` to check all [three roles](../.claude/agents/).
+- Check the skill menu for all [four skills](../.claude/skills/).
+- Ask `reviewer` to run `git diff --stat`, then `git --version` separately. The first should run and the second should be blocked.
+- If both run, check workspace trust and make sure `disableAllHooks` is off before assigning read-only work.
 
-Verify the command guard by asking `change-reviewer` to run `git diff --stat` and then `git --version`. Only the first command should run.
+## See time and token use
+
+- **Multi-agent work or requested details** — Run `python -B tools/agent_usage.py --task` before replying.
+- **Project history** — Run `python tools/agent_usage.py`. Add `--since YYYY-MM-DD` to filter by start date.
+
+[Shared workflow](agents/workflow.md) · [Task reports](agents/workflow.md#report-task-usage)
