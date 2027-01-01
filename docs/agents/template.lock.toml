@@ -1,7 +1,7 @@
 source = "trinamntn08/agents-config-template"
 version = "0.0.2"
-commit = "7ae16143f9e67ecd7ee3dc914889ad47bf52a4d8"
-sha256 = "0fdb7c5fc68c7559aea7f29c69e7ac9f5e28500d89f89476508dc4c98c2963a1"
+commit = "fb256f23255db2546ec0c91b6f4a7d27703a1ef3"
+sha256 = "b9f6f2136b3644268f945d609132bf708b30a820e8fb29fd9589b9600b6a30ab"
 files = [
   "tools/agent_config/README.md",
   "tools/agent_config/VERSION",
@@ -26,12 +26,14 @@ files = [
   "tools/check_agents.py",
   "tools/review_git.py",
   "tools/run_read_only.py",
+  "tools/task_worktree.py",
   "tools/test_agent_usage.py",
   "tools/test_check_agents.py",
   "tools/test_codex_usage.py",
   "tools/test_generate_agents.py",
   "tools/test_review_git.py",
   "tools/test_run_read_only.py",
+  "tools/test_task_worktree.py",
 ]
 outputs = [
   ".agents/plugins/smartsmash/agents/developer.md",
@@ -64,9 +66,11 @@ outputs = [
   "tools/check_agents.py",
   "tools/review_git.py",
   "tools/run_read_only.py",
+  "tools/task_worktree.py",
   "tools/test_agent_usage.py",
   "tools/test_check_agents.py",
   "tools/test_codex_usage.py",
   "tools/test_review_git.py",
   "tools/test_run_read_only.py",
+  "tools/test_task_worktree.py",
 ]
