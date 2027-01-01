@@ -16,6 +16,7 @@ Assign all UI changes to the developer under the [project UI rule](../AGENTS.md#
 - Investigate uncertain behavior using `$smartsmash-test`.
 - Request independent review using `$smartsmash-review`.
 - Coordinate parallel work or handoffs using `$smartsmash-orchestrate`.
+- Ask for a visual explanation of a module, architecture or code flow. Select `$smartsmash-explain` explicitly when needed.
 
 ## Read-only roles
 
@@ -31,7 +32,7 @@ python -B tools/run_read_only.py --usage reviewer "Review the staged diff agains
 ## Verify the setup
 
 - Run the [configuration checks](../AGENTS.md#commands).
-- Check for [four skills](../.agents/skills/) and one writable project agent, `developer`.
+- Check for [five skills](../.agents/skills/) and one writable project agent, `developer`.
 - To inspect the launcher's startup report, omit `--usage` for a test run. Expect `sandbox: read-only` and `approval: never`.
 - Confirm `codex exec --help` lists `--web-search` with `disabled`. A CLI that rejects the isolation options must be updated before use. An empty answer or incomplete event stream leaves the review pending. A complete answer with unavailable usage is still usable.
 

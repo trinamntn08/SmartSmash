@@ -15,6 +15,7 @@ Assign all UI changes to the developer under the [project UI rule](../AGENTS.md#
 - Investigate uncertain behavior using `smartsmash-test`.
 - Request independent review using `smartsmash-review`.
 - Coordinate parallel work or handoffs using `smartsmash-orchestrate`.
+- Ask for a visual explanation of a module, architecture or code flow. Select `smartsmash-explain` explicitly when needed.
 
 ## Read-only roles
 
@@ -24,7 +25,7 @@ Assign all UI changes to the developer under the [project UI rule](../AGENTS.md#
 
 ## Verify the setup
 
-- Run the [configuration checks](../AGENTS.md#commands). Confirm [three roles](../.agents/plugins/smartsmash/agents/) and [four skills](../.agents/skills/).
+- Run the [configuration checks](../AGENTS.md#commands). Confirm [three roles](../.agents/plugins/smartsmash/agents/) and [five skills](../.agents/skills/).
 - **Optional CLI check** — Run `agy plugin validate .agents/plugins/smartsmash`, then `agy agents`.
 - **Search check** — Ask `reviewer` to locate a known function. If it fails, check [tool names](../.agents/plugins/smartsmash/agents/reviewer.md) even if validation passed.
 

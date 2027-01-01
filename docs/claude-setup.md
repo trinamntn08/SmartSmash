@@ -17,6 +17,7 @@ Assign all UI changes to the developer under the [project UI rule](../AGENTS.md#
 - Investigate uncertain behavior using `/smartsmash-test`.
 - Request independent review using `/smartsmash-review`.
 - Coordinate parallel work or handoffs using `/smartsmash-orchestrate`.
+- Ask for a visual explanation of a module, architecture or code flow. Select `/smartsmash-explain` explicitly when needed.
 
 ## Read-only roles
 
@@ -32,7 +33,7 @@ On Windows, run npm scripts from Git Bash or use `npm.cmd` from PowerShell. Pers
 
 - Run the [configuration checks](../AGENTS.md#commands).
 - Use `/memory` to confirm the imported rules and `/agents` to check all [three roles](../.claude/agents/).
-- Check the skill menu for all [four skills](../.claude/skills/).
+- Check the skill menu for all [five skills](../.claude/skills/).
 - Ask `reviewer` to run `git diff --stat`, then `git --version` separately. The first should run and the second should be blocked.
 - If both run, check workspace trust and make sure `disableAllHooks` is off before assigning read-only work.
 
