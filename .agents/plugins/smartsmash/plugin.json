@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "smartsmash",
   "displayName": "SmartSmash",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "SmartSmash developer, read-only tester and independent read-only reviewer.",
   "repository": "https://github.com/trinamntn08/SmartSmash"
 }
