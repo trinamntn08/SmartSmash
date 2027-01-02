@@ -1,7 +1,7 @@
 source = "trinamntn08/agents-config-template"
 version = "0.1.0"
-commit = "069322809885b693b22f2bb4fa76ad019c039426"
-sha256 = "396530ed3bd880be66b4519424ebdc678e0cfc1f51bcfd40c0af1c767787df7b"
+commit = "f8b1644fe21e1f581557a8f0cc7a0fb4d9a51444"
+sha256 = "7faf892f42fc73d0edcd56348e2739a7db6009ea9a14491c961e1f2dd0f77710"
 files = [
   "tools/agent_config/README.md",
   "tools/agent_config/VERSION",
