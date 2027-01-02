@@ -35,9 +35,9 @@ On Windows, `npm.cmd run smartflow:desktop` opens the native Qt editor. `npm.cmd
 
 [Run the browser replay](DEVELOPMENT.md#development) · [Build the Android preview](DEVELOPMENT.md#browser-and-android-previews) · [Open SmartFlow](DEVELOPMENT.md#local-smartflow) · [SmartFlow codebase](docs/smartflow-architecture.md)
 
-Contributors can use the [shared agent workflow](docs/agents/workflow.md) in Codex, Antigravity and Claude Code. Edit the [project notes](docs/agents/project.md) for SmartSmash-specific guidance. The [agent configuration](docs/agents/template.lock.toml) pins a reviewed WIP snapshot of the shared template. Run `python -B tools/agent_config/verify.py` and the [setup checks](docs/agents/workflow.md#maintain-this-setup) with Python 3.11+. Verification works offline. See [updating the shared configuration](tools/agent_config/README.md#compare-and-update-projects) for release changes.
+Contributors can use the [shared agent workflow](docs/agents/workflow.md) in Codex, Antigravity and Claude Code. Edit the [project notes](docs/agents/project.md) for SmartSmash-specific guidance. The [agent configuration](docs/agents/template.lock.toml) pins the shared template release. Run `python -B tools/agent_config/verify.py` and the [setup checks](docs/agents/workflow.md#maintain-this-setup) with Python 3.11+. Verification works offline. See [updating the shared configuration](tools/agent_config/README.md#compare-and-update-projects) for release changes.
 
-Ask about a system, module or code flow to use the [explanation skill](.agents/skills/smartsmash-explain/SKILL.md). Request a local interactive view or a saved guide when you need one.
+Ask about a system, module or code flow to use the [explanation skill](.agents/skills/smartsmash-explain/SKILL.md). With Archify installed, the skill opens an interactive diagram in a writable session by default. Ask for text only to stay in chat or request a saved guide.
 
 ## License
 
