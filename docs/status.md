@@ -85,7 +85,7 @@ The original [SmartFlow Sandbox integration](plans/sandbox-engine.md) pinned the
 
 ### Code structure and tooling
 
-- SmartSmash uses a [pinned WIP commit](agents/template.lock.toml) of `agents-config-template`. CI checks the snapshot and rendered clients locally. SmartSmash keeps its [project instructions](agents/project.md), permissions and Git rules. [Migration and checks](plans/agent-template.md)
+- SmartSmash pins a [tagged release](agents/template.lock.toml) of `agents-config-template`. CI checks the snapshot and rendered clients locally. SmartSmash keeps its [project instructions](agents/project.md), permissions and Git rules. [Migration and checks](plans/agent-template.md)
 - Codex, Antigravity and Claude Code share three roles and five skills, including visual architecture explanations. Codex launches testers and reviewers in [separate read-only sessions](codex-setup.md#read-only-roles). See the [setup checks](agents/workflow.md#maintain-this-setup).
 - Recording analysis lives under `src/analysis/`, grouped by court, players, and rally. [Module structure and verification](plans/analysis-module-structure.md)
 - The refactor in `19f145a` separates capture timing, flight-plane calibration, speed, ranking, rally strokes, and court movement. The review workflow owns session state and calls the algorithms through typed interfaces. [Architecture](architecture.md) · [Algorithm contracts](algorithms.md)
