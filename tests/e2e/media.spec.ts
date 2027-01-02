@@ -4,7 +4,7 @@ import type { BrowserFixtureManifest } from '../../src/media/contracts';
 
 const folder = new URL('../../.tmp/browser-fixtures/', import.meta.url);
 
-test('Chrome links FFprobe samples to real images and cancels stale reads', async ({ page }) => {
+test('Chrome links FFprobe samples to real images and cancels stale reads', { tag: '@smoke' }, async ({ page }) => {
   const recording = await readFile(new URL('synthetic-smashes.mp4', folder));
   const timing = await readFile(new URL('synthetic-smashes.timing.json', folder), 'utf8');
   const { captureMap, samples } = JSON.parse(timing) as BrowserFixtureManifest;

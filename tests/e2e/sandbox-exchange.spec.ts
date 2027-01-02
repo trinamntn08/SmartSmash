@@ -26,7 +26,7 @@ async function download(page: Page, command: string, workflow = false) {
   return JSON.parse(await readFile(await (await pending).path(), 'utf8'));
 }
 
-test('requires a connected workflow for either Sandbox export but still saves editable browser drafts', async ({ page }) => {
+test('requires a connected workflow for either Sandbox export but still saves editable browser drafts', { tag: '@smoke' }, async ({ page }) => {
   await page.goto('/rd-pipeline.html');
   await open(page, graph);
   await page.locator('[data-node-id="samples"]').getByRole('button', { name: /^Select / }).click();
@@ -105,11 +105,13 @@ test('opens a Sandbox workspace, edits a setting and exports the Windows layout 
   await expect(period).toHaveValue('450000');
   const file = page.getByRole('button', { name: 'File', exact: true });
   await file.press('ArrowDown');
-  await page.getByRole('menuitem', { name: 'Open recording…' }).press('End');
+  // The popover's toggle handler moves focus after the menu becomes visible.
+  await expect(page.getByRole('menuitem', { name: 'Open recording…' })).toBeFocused();
+  await page.keyboard.press('End');
   const save = page.getByRole('menuitem', { name: 'Export Sandbox workspace' });
   await expect(save).toBeFocused();
   const pending = page.waitForEvent('download');
-  await save.press('Enter');
+  await page.keyboard.press('Enter');
   const exported = await pending;
   expect(exported.suggestedFilename()).toBe('alternate-sampling.sandbox.workspace.json');
   const native = JSON.parse(await readFile(await exported.path(), 'utf8'));
