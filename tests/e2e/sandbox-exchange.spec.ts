@@ -26,7 +26,7 @@ async function download(page: Page, command: string, workflow = false) {
   return JSON.parse(await readFile(await (await pending).path(), 'utf8'));
 }
 
-test('requires a connected workflow for either Sandbox export but still saves editable browser drafts', async ({ page }) => {
+test('requires a connected workflow for either Sandbox export but still saves editable browser drafts', { tag: '@smoke' }, async ({ page }) => {
   await page.goto('/rd-pipeline.html');
   await open(page, graph);
   await page.locator('[data-node-id="samples"]').getByRole('button', { name: /^Select / }).click();

@@ -1,0 +1,109 @@
+name: Product checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '26 3 * * *'
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  product-checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # A PR checkout includes both parents of GitHub's test merge. On a
+          # push, a missing earlier tip selects full coverage.
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Choose product coverage
+        id: scope
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          mode=$(node scripts/ci-product-scope.mjs "$GITHUB_EVENT_NAME" "$BEFORE")
+          case "$mode" in
+            none|unit|smoke|full) ;;
+            *) echo "Unexpected product coverage selection" >&2; exit 1 ;;
+          esac
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "Product coverage: $mode" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check coverage selection
+        run: node --test tests/ci/product-scope.test.mjs
+      - uses: actions/setup-node@v4
+        if: steps.scope.outputs.mode != 'none'
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-python@v5
+        if: steps.scope.outputs.mode != 'none'
+        with:
+          python-version: '3.12'
+      - name: Cache pinned Sandbox WebAssembly
+        if: steps.scope.outputs.mode != 'none'
+        uses: actions/cache@v4
+        with:
+          path: .tmp/smartflow/*/smartflow.wasm
+          key: smartsmash-wasm-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('integrations/smartflow-desktop/sandbox.lock.json', 'scripts/prepare-sandbox.mjs') }}
+      - name: Install dependencies and verify Sandbox
+        if: steps.scope.outputs.mode != 'none'
+        run: npm ci
+      - name: Type check
+        if: steps.scope.outputs.mode != 'none'
+        run: npm run typecheck
+      - name: Unit tests
+        if: steps.scope.outputs.mode != 'none'
+        # Court-fitting cases have a fixed CPU-bound test budget.
+        run: npm run test:unit -- --maxWorkers=1
+      - name: Identify browser and fixture tools
+        id: browser
+        if: steps.scope.outputs.mode == 'smoke' || steps.scope.outputs.mode == 'full'
+        run: |
+          google-chrome --version
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          tool_versions=$(
+            node --version
+            ffmpeg -version
+            ffprobe -version
+          )
+          tool_versions=$(printf '%s\n' "$tool_versions" | sha256sum)
+          echo "fixture-tools=${tool_versions%% *}" >> "$GITHUB_OUTPUT"
+      - name: Cache synthetic browser fixtures
+        if: steps.browser.outcome == 'success'
+        uses: actions/cache@v4
+        with:
+          path: .tmp/browser-fixtures
+          key: smartsmash-browser-fixture-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.browser.outputs.fixture-tools }}-${{ hashFiles('scripts/generate-browser-fixture.mjs', 'tests/fixtures/browser-v1.json') }}
+      - name: Prepare synthetic browser fixtures
+        if: steps.browser.outcome == 'success'
+        run: |
+          for fixture in synthetic-smashes.mp4 synthetic-smashes.timing.json unverified-retimed.mp4 fragmented-avc.mp4; do
+            if [[ ! -s ".tmp/browser-fixtures/$fixture" ]]; then
+              npm run fixture:browser
+              break
+            fi
+          done
+      - name: Chrome smoke
+        if: steps.scope.outputs.mode == 'smoke'
+        run: npm run test:smoke
+      - name: Production build
+        if: steps.scope.outputs.mode == 'full'
+        run: npm run build:prepared
+      - name: Full Chrome suite
+        if: steps.scope.outputs.mode == 'full'
+        run: npx playwright test --workers=1

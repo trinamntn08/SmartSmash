@@ -4,13 +4,21 @@ These optional tools ship with SmartSmash. Run commands from the repository root
 
 ## Verify a change
 
-Install the [app prerequisites](../DEVELOPMENT.md#development) and run `npm ci` to prepare the pinned Sandbox module. Then run the combined local check.
+Install the [app prerequisites](../DEVELOPMENT.md#development) and run `npm ci` to prepare the pinned Sandbox module. Repeat dependency installation when the npm lockfile changes. If you only change the Sandbox pin, run `npm run sandbox:prepare`.
+
+While editing, run the affected tests with the existing install. For example, run the flow engine unit tests with `npx vitest run tests/unit/flow-engine.test.ts`. For browser work, generate the synthetic recordings once with `npm run fixture:browser`, then use `npm run test:smoke` or run a single spec with `npx playwright test tests/e2e/media.spec.ts --workers=1`. Regenerate the recordings after changing their generator, fixture definition, or FFmpeg tools.
+
+Use a checkout outside directories named `.worktrees` or `.tmp` for browser runs. The Vite dev server excludes those paths.
+
+Before handing off a change, run the combined local check.
 
 ```sh
 python tools/project.py check
 ```
 
 The command checks working-tree and staged Git diffs for whitespace errors, runs the TypeScript compiler, and runs SmartSmash’s unit tests. Use the checks listed in [AGENTS.md](../AGENTS.md#commands) for changes that require Chrome, a production build, or public reference validation.
+
+GitHub runs the source checks alongside [product checks](../.github/workflows/product-checks.yml). Docs and agent-only updates use source checks. Product updates run type and unit tests, with Chrome smoke tests for typical browser changes. Changes with broad browser impact, manual runs, nightly runs, and published releases get a production build and the full Chrome suite.
 
 To run the check on a schedule, point Windows Task Scheduler or cron at the absolute paths to Python and `tools/project.py`, with `check` as the script argument. The script runs from the Git root. Verify the command manually first, and make sure the scheduled environment can find Git and npm.
 
